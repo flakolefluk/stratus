@@ -13546,3 +13546,51 @@ canonical redirect and per-environment `forceHttps`.
   **200** with token, staging HTTP **200** (`Host: staging.siren.local`) and
   HTTPS **200** with local CA, disk **~3.9 GiB free** on `/`.
 - **Next candidate:** cover HTTPS `www.<apex>` custom-domain certificates.
+
+## HTTPS `www.<apex>` custom-domain certificates (loop 825)
+
+Covered HTTPS for the canonical `www.<apex>` alias of a custom domain: the
+issued certificate now carries the `www.<apex>` SAN and the gateway serves the
+apex certificate for a `www.<apex>` SNI before falling back to its default.
+
+- **Source:** `apps/control-plane/src/services/certificates.rs::dns_names`
+  adds `www.<apex>` for apex hostnames (not `www.*`, single-label, or IP
+  literals) to both the local-CA and cert-manager issuance paths; unit test
+  `apex_domains_also_cover_the_www_alias`. `services/gateway/src/tls.rs`
+  resolves SNI exact → wildcard → `www.<apex>` apex certificate before the
+  default certificate; unit test `resolves_exact_wildcard_and_www_apex_certificates`.
+  Tests control plane **373** (+1), gateway **50** (33 lib + 17 bin).
+- **Build/rollout:** control plane release rebuilt on the SSD warm target with
+  the watchdog (78.8s), copied to `/tmp` and restarted detached with
+  `/tmp/start-cp-keyfile.sh`. Gateway Linux binary compiled inside Docker from
+  the Zot `stratus/rust:1.100-bookworm` builder (offline cargo registry mount,
+  1m44s, target on the SSD); the current `gateway:linux` image was exported
+  from kind to host Docker as the base, the new binary layered on
+  (`sha256:808c8479…`), imported into kind (manifest
+  `sha256:d35d32926f2766dc6601a46482504498751466385db986027b8f3e94ea144cfc`),
+  the deployment rolled, and the 18084/18443 port-forwards restarted detached.
+- **Live:** throwaway `laravel-rust` app `loop825-www` / env
+  `loop825-www-main` deployed prebuilt `host.docker.internal:5050/siren:manual-250`
+  as deployment **370** (succeeded); custom domain `loop825.php.test` added
+  before deploy, applied CR hosts `["loop825-www.siren.local","loop825.php.test"]`.
+  `POST /api/domains/loop825.php.test/certificate` returned **200**
+  (`cert-manager:stratus-ca`); Certificate CR `spec.dnsNames`
+  `["loop825.php.test","www.loop825.php.test"]` Ready, target Secret SAN
+  `DNS:loop825.php.test, DNS:www.loop825.php.test`. `openssl s_client` with
+  SNI `www.loop825.php.test` and the local CA verified the same SAN. HTTPS
+  apex `/up` **200**; HTTPS `www.loop825.php.test` `/up?probe=1` **308**
+  `Location: https://loop825.php.test:18443/up?probe=1` with
+  `ssl_verify_result=0`, and `curl -L` ended **200** at the apex with
+  `num_redirects=1`. Plain HTTP apex `/up` **200**, HTTP www **308**
+  `http://loop825.php.test/up?probe=1`. Staging HTTP/HTTPS stayed **200**.
+- **Cleanup:** app deleted **204**; no loop825 Environment/Deployment/pod/
+  Secret/Domain/Certificate CR/target Secret remained; gateway certificate
+  secret back to its 13 baseline keys and the final gateway pod loaded **3**
+  per-domain certs; host Docker gateway/rust-builder images and temp files
+  removed; port-forwards restarted detached. Final: 6 default pods, 0 Jobs,
+  apps `[siren]`, 4 certificates, API health **401** (no token) / **200**
+  (token), staging HTTP/HTTPS **200**, disk **~3.7 GiB free** on `/`
+  (Docker VM **3.4 GiB**), Zot catalog `[siren, stratus/php, stratus/rust]`.
+- **Next candidate:** none known unblocked; the remaining work is
+  blocked/decision-bound (registry/publishing decision, fresh-host acceptance,
+  keyless cosign, multi-node HA, Actions billing, DNS-01 credentials).

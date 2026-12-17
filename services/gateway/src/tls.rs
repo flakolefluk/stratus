@@ -25,6 +25,25 @@ struct SniResolver {
     by_name: HashMap<String, Arc<CertifiedKey>>,
 }
 
+fn lookup_name<'a, T>(by_name: &'a HashMap<String, T>, name: &str) -> Option<&'a T> {
+    if let Some(cert) = by_name.get(name) {
+        return Some(cert);
+    }
+    if let Some((_, rest)) = name.split_once('.')
+        && let Some(cert) = by_name.get(&format!("*.{rest}"))
+    {
+        return Some(cert);
+    }
+    // Apex-domain certificates carry a `www.<apex>` SAN, so serve the apex
+    // certificate for its www alias instead of falling back to the default.
+    if let Some(apex) = name.strip_prefix("www.")
+        && let Some(cert) = by_name.get(apex)
+    {
+        return Some(cert);
+    }
+    None
+}
+
 impl ResolvesServerCert for SniResolver {
     fn resolve(&self, hello: ClientHello<'_>) -> Option<Arc<CertifiedKey>> {
         let Some(name) = hello.server_name() else {
@@ -32,16 +51,9 @@ impl ResolvesServerCert for SniResolver {
         };
         let name = name.to_ascii_lowercase();
 
-        if let Some(cert) = self.by_name.get(&name) {
-            return Some(cert.clone());
-        }
-        if let Some((_, rest)) = name.split_once('.')
-            && let Some(cert) = self.by_name.get(&format!("*.{rest}"))
-        {
-            return Some(cert.clone());
-        }
-
-        Some(self.default.clone())
+        lookup_name(&self.by_name, &name)
+            .cloned()
+            .or_else(|| Some(self.default.clone()))
     }
 }
 
@@ -126,5 +138,25 @@ pub async fn serve(app: Router, addr: &str, config: ServerConfig) -> anyhow::Res
                 warn!(%error, "tls connection error");
             }
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn resolves_exact_wildcard_and_www_apex_certificates() {
+        let by_name = HashMap::from([
+            ("example.test".to_string(), "example"),
+            ("*.wild.test".to_string(), "wildcard"),
+            ("www.explicit.test".to_string(), "explicit"),
+        ]);
+
+        assert_eq!(lookup_name(&by_name, "example.test"), Some(&"example"));
+        assert_eq!(lookup_name(&by_name, "www.example.test"), Some(&"example"));
+        assert_eq!(lookup_name(&by_name, "api.wild.test"), Some(&"wildcard"));
+        assert_eq!(lookup_name(&by_name, "www.explicit.test"), Some(&"explicit"));
+        assert_eq!(lookup_name(&by_name, "www.unknown.test"), None);
     }
 }

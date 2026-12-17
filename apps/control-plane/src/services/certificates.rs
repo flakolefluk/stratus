@@ -74,6 +74,16 @@ fn certificate_secret(hostname: &str) -> String {
     format!("stratus-cert-{hostname}")
 }
 
+/// DNS SANs for a hostname. An apex domain also covers its `www.` alias so the
+/// gateway can terminate HTTPS before redirecting it to the apex.
+fn dns_names(hostname: &str) -> Vec<String> {
+    let mut names = vec![hostname.to_string()];
+    if !hostname.starts_with("www.") && hostname.contains('.') && hostname.parse::<std::net::IpAddr>().is_err() {
+        names.push(format!("www.{hostname}"));
+    }
+    names
+}
+
 fn auto_issue_enabled() -> bool {
     std::env::var("STRATUS_AUTO_CERTIFICATES")
         .map(|value| value != "false" && value != "0")
@@ -228,7 +238,7 @@ pub async fn issue(hostname: &str) -> Result<CertificateInfo, String> {
 
     let now = OffsetDateTime::now_utc();
     let expires = now + time::Duration::days(CERTIFICATE_DAYS);
-    let mut params = CertificateParams::new(vec![hostname.clone()]).map_err(|error| error.to_string())?;
+    let mut params = CertificateParams::new(dns_names(&hostname)).map_err(|error| error.to_string())?;
     params.distinguished_name.push(DnType::CommonName, hostname.clone());
     params.not_before = now - StdDuration::from_secs(300);
     params.not_after = expires;
@@ -430,6 +440,7 @@ async fn issue_via_cert_manager(client: &Client, hostname: &str, issuer: &str) -
     let certificates: Api<DynamicObject> = Api::namespaced_with(client.clone(), &namespace, &certificate_resource());
     let name = certificate_name(hostname);
     let secret_name = certificate_secret(hostname);
+    let dns_names = dns_names(hostname);
 
     certificates
         .patch(
@@ -441,7 +452,7 @@ async fn issue_via_cert_manager(client: &Client, hostname: &str, issuer: &str) -
                 "metadata": { "name": name, "namespace": namespace },
                 "spec": {
                     "secretName": secret_name,
-                    "dnsNames": [hostname],
+                    "dnsNames": dns_names,
                     "issuerRef": {
                         "name": issuer,
                         "kind": "ClusterIssuer",
@@ -687,5 +698,16 @@ mod tests {
     fn cert_manager_certificate_and_target_secret_names() {
         assert_eq!(certificate_name("app.example.com"), "stratus-cert-app-example-com");
         assert_eq!(certificate_secret("app.example.com"), "stratus-cert-app.example.com");
+    }
+
+    #[test]
+    fn apex_domains_also_cover_the_www_alias() {
+        assert_eq!(
+            dns_names("example.com"),
+            vec!["example.com".to_string(), "www.example.com".to_string()]
+        );
+        assert_eq!(dns_names("www.example.com"), vec!["www.example.com".to_string()]);
+        assert_eq!(dns_names("localhost"), vec!["localhost".to_string()]);
+        assert_eq!(dns_names("127.0.0.1"), vec!["127.0.0.1".to_string()]);
     }
 }

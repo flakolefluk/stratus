@@ -6,7 +6,7 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **822 loops**. Loops 610-633 completed multi-cluster end to
+> Snapshot after **825 loops**. Loops 610-633 completed multi-cluster end to
 > end, closed the egress-enforcement proof, finished route telemetry, added
 > ACME issuance, completed the MySQL/Postgres story, and verified a CNPG
 > install. Loops 634-649 implemented the agent-first program (ADR-0010) end to
@@ -227,6 +227,7 @@
 > - **822** PHP fixture custom-domain `forceHttps` redirect through the gateway (HTTP 308 to `https://loop822.php.test/...`, `X-Forwarded-Proto: https` and HTTPS 200 with local-CA `stratus-ca`, toggle off restores HTTP 200, cleanup)
 > - **823** gateway `www.`→apex plus `forceHttps` single-hop redirect fix (`www.example.test` plain HTTP redirects straight to `https://example.test/...` when the apex forces HTTPS; global `GATEWAY_REDIRECT_HTTPS` too; gateway image rebuilt/imported/rolled, live custom-domain probe with local-CA TLS, cleanup)
 > - **824** full `make ci` parity with SSD target (all checks passed, no source drift; domain 64, control plane 372, operator 36, gateway 49, client 5, secrets 10, provider, docs-site 53/54; live API/staging 200, cleanup)
+> - **825** HTTPS `www.<apex>` custom-domain certificates (apex cert SANs include `www.<apex>` for local CA + cert-manager; gateway SNI resolves `www.<apex>` to the apex cert; control plane 373, gateway 50; live throwaway app cert SAN/CA verified and HTTPS www 308→apex 200 in one redirect, cleanup)
 
 > Remaining v1.0: published images, a real host, keyless cosign, and
 > multi-node HA.
@@ -281,13 +282,15 @@
   Terraform provider Go step from the workflow. The Terraform provider release
   workflow has never run.
 - **Live dev environment:** kind `stratus` (v1.32.2), one operator process, one
-  control plane (control plane restarted detached at loop 821 with the
-  custom-domain TLS cleanup fixes for cert-manager target Secrets and
-  app-delete certificate cascade; rebuilt on the SSD target from loop-820
-  source; same `/tmp/start-cp-keyfile.sh` and `/tmp/stratus-key`; loop 823
-  custom-domain `www.`→apex + `forceHttps` single-hop redirect probe (gateway
-  image rebuilt/imported/rolled, image digest `sha256:32e3de03…`, no
-  control-plane restart; port-forwards restarted); loop 822 custom-domain
+  control plane (control plane restarted detached at loop 825 with the apex
+  `www.` certificate SAN issuance source, rebuilt via watchdog on the SSD
+  warm target and copied to `/tmp`; same `/tmp/start-cp-keyfile.sh` and
+  `/tmp/stratus-key`; loop 825 HTTPS `www.<apex>` certificate probe (gateway
+  image rebuilt/imported/rolled, manifest digest `sha256:d35d3292…`, includes
+  the `www.<apex>` SNI apex-cert fallback; port-forwards restarted); loop 823
+  custom-domain `www.`→apex + `forceHttps` single-hop redirect probe (previous
+  gateway image digest `sha256:32e3de03…`, no control-plane restart;
+  port-forwards restarted); loop 822 custom-domain
   `forceHttps` redirect probe (no rebuild/restart; gateway rolled by cert
   issue/delete and port-forwards restarted); loop 820
   GitHub-stub probe; loop 819 PHP 8.5 Octane
@@ -300,10 +303,11 @@
   loop 806 managed-cache queue Redis env precedence + pod exec; loop 805
   failed-job pod-host FQDN matching; earlier restarts loop 804/803/801/799);
   gateway image
-  rebuilt/imported/rolled at loop 823 (`gateway:linux`, image digest
-  `sha256:32e3de03…`, built in Docker from the Zot rust builder, includes the
-  `www.`→apex + `forceHttps` redirect fix; earlier loop 810 image had binary
-  sha256 `972a4f0c…` with the loop-786 `waking` fix); operator rebuilt and
+  rebuilt/imported/rolled at loop 825 (`gateway:linux`, manifest digest
+  `sha256:d35d3292…`, built in Docker from the Zot rust builder, includes the
+  `www.<apex>` SNI apex-certificate fallback; the prior loop 823 image
+  `sha256:32e3de03…` had the `www.`→apex + `forceHttps` redirect fix, and the
+  loop 810 binary sha256 `972a4f0c…` had the loop-786 `waking` fix); operator rebuilt and
   restarted detached at loop 800 with `/tmp/stratus-key` (scheduler CronJob
   waits for a deployed image), rebuilt/restarted at loop 802 (preview secrets);
   MCP restarted loop 792); 6 pods (`smoke`,
@@ -319,11 +323,13 @@
   (`manual-180`, `manual-250`), `stratus/rust` (`1.100-bookworm`), and
   `stratus/php` (`8.5-fpm-bookworm`, `8.5-octane-bookworm`,
   `8.6-fpm-bookworm`, `8.6-octane-bookworm`); cert-manager v1.21.3
-  with the `stratus-ca` issuer; disk **~3.9 GiB free** on `/` at loop 823
+  with the `stratus-ca` issuer; disk **~3.7 GiB free** on `/` at loop 825
   (release target lives on the SSD `/Volumes/PortableSSD/stratus-release-target`;
   control plane/operator rebuilt there and copied to `/tmp`); control plane
-  restarted at loop 821 (custom-domain TLS cleanup fixes; gateway rolled by
-  cert issue/delete and port-forwards restarted), loop 822 (custom-domain
+  restarted at loop 825 (apex `www.` certificate SAN issuance source; gateway
+  rolled by cert issue/delete and port-forwards restarted), loop 821
+  (custom-domain TLS cleanup fixes; gateway rolled by cert issue/delete and
+  port-forwards restarted), loop 822 (custom-domain
   `forceHttps` probe; gateway rolled by cert issue/delete and port-forwards
   restarted, no control-plane restart), loop 820 (GitHub-stub
   doctor probe, restored to 8.6 FPM launcher), loop 819 (8.5 Octane fixture
@@ -379,8 +385,8 @@
 - **Tooling:** `kind` v0.33.0 is installed in `~/.local/bin` (a real second
   cluster is now easy); Helm is available. A second cluster needs its own
   operator process with that cluster's kubeconfig and the shared sealing key.
-- **Tests:** domain **64**, **372** control-plane + 36 operator, **5** generated Rust client,
-  gateway 49 (33 lib + 16 bin), Siren 93, secrets 10, 9 Go provider unit tests + 2 acceptance, php-image 1,
+- **Tests:** domain **64**, **373** control-plane + 36 operator, **5** generated Rust client,
+  gateway 50 (33 lib + 17 bin), Siren 93, secrets 10, 9 Go provider unit tests + 2 acceptance, php-image 1,
   291 MCP tools, CLI 6, fleet rehearsal 2, secret-scan/release-artifacts 6,
   docs-site 5; Rust client 243 models / 362 methods; 363 REST
   operations, 256 schemas (264 OpenAPI component definitions), 307 CLI
@@ -409,6 +415,38 @@
   `make ci` had drifted since the earlier loops (6 files unformatted plus 8
   clippy warnings in control-plane/operator code); this loop fixed them and
   `make ci` now passes end to end.
+- **Loop 825 shipped:** covered HTTPS `www.<apex>` custom-domain certificates.
+  `apps/control-plane/src/services/certificates.rs::dns_names` adds
+  `www.<apex>` for apex hostnames (not `www.*`, single-label, or IP
+  literals) to both local-CA and cert-manager issuance; unit test
+  `apex_domains_also_cover_the_www_alias`. `services/gateway/src/tls.rs`
+  resolves SNI exact → wildcard → `www.<apex>` apex certificate before the
+  default (unit test `resolves_exact_wildcard_and_www_apex_certificates`).
+  Tests control plane **373** (+1), gateway **50** (33 lib + 17 bin).
+  Rebuilt the control plane release via watchdog on the SSD warm target
+  (78.8s) and restarted detached with `/tmp/start-cp-keyfile.sh`; compiled the
+  gateway Linux binary inside Docker from the Zot rust builder (1m44s, target
+  on SSD), layered it onto the current `gateway:linux` exported from kind,
+  imported into kind (`sha256:d35d3292…`), rolled the deployment, and
+  restarted port-forwards detached. Live on kind with throwaway
+  `laravel-rust` app `loop825-www` / env `loop825-www-main` (prebuilt
+  `host.docker.internal:5050/siren:manual-250`, deployment **370** succeeded)
+  and domain `loop825.php.test`: `POST /api/domains/loop825.php.test/certificate`
+  **200** (`cert-manager:stratus-ca`), Certificate CR `dnsNames`
+  `["loop825.php.test","www.loop825.php.test"]` Ready, target Secret SAN
+  `DNS:loop825.php.test, DNS:www.loop825.php.test`, openssl `www` SNI verified
+  with the local CA; HTTPS apex `/up` **200**; HTTPS `www` `/up?probe=1`
+  **308** `https://loop825.php.test:18443/up?probe=1` with
+  `ssl_verify_result=0` and `curl -L` **200** `num_redirects=1`; HTTP apex
+  **200**, HTTP www **308** `http://loop825.php.test/up?probe=1`; staging
+  HTTP/HTTPS **200**. Cleanup: app delete **204** with no loop825
+  Environment/Deployment/pod/Secret/Domain/Certificate/target Secret; gateway
+  cert secret back to 13 baseline keys and final pod loaded **3** per-domain
+  certs; host Docker gateway/rust-builder images and temp files removed;
+  port-forwards restarted. Final: 6 pods, 0 Jobs, apps `[siren]`, 4 certs,
+  Zot catalog `[siren, stratus/php, stratus/rust]`, API health **401/200**,
+  staging HTTP/HTTPS **200**, disk **~3.7 GiB free** on `/` (Docker VM
+  **3.4 GiB**).
 - **Loop 824 shipped:** ran the full local CI gate with the SSD target and
   disk guard skipped (`STRATUS_CI_SKIP_DISK_CHECK=1
   STRATUS_CI_TARGET=/Volumes/PortableSSD/stratus-ci-target make ci`) ->
@@ -4231,10 +4269,12 @@ delete cascade), loop 822 live-verified environment `forceHttps` on a
 custom domain through the gateway (HTTP 308 to HTTPS, `X-Forwarded-Proto:
 https` honored, HTTPS 200 with the local-CA certificate, toggle off restores
 HTTP 200), loop 823 fixed and live-verified the `www.`→apex plus `forceHttps`
-single-hop redirect, and loop 824 ran the full `make ci` gate with the SSD
-target to confirm fmt/clippy/test parity (all checks passed, no drift). The
-next unblocked candidate is covering HTTPS `www.<apex>` custom-domain
-certificates; the publishing/cold-install blockers
+single-hop redirect, loop 824 ran the full `make ci` gate with the SSD
+target to confirm fmt/clippy/test parity (all checks passed, no drift), and
+loop 825 covered HTTPS `www.<apex>` custom-domain certificates (apex cert
+SANs include the `www.` alias, gateway SNI serves the apex cert for
+`www.<apex>`, live throwaway cert + HTTPS redirect verified and cleaned up).
+No unblocked candidate is known: the publishing/cold-install blockers
 (registry decision still open in `docs/33-decision-log.md`, fresh-host
 acceptance, keyless cosign, multi-node HA, Actions billing, DNS-01) remain
 blocked/decision-bound. If nothing new is unblocked, reply
@@ -5387,6 +5427,16 @@ vertical slice.
 > Composer/Node-Vite build, `/up` HTTP/HTTPS 200, `/fixture` healthy,
 > scheduler wake captured; cleanup and 8.6 FPM override restored. Completes
 > the 8.5/8.6 × FPM/Octane fixture matrix after loops 809/817.
+>
+> **Shipped at loop 825 — HTTPS `www.<apex>` custom-domain certificates.**
+> `certificates::dns_names` adds the `www.<apex>` SAN for apex hostnames in
+> both local-CA and cert-manager issuance, and the gateway TLS SNI resolver
+> serves the apex certificate for `www.<apex>` before its default. Rebuilt the
+> control plane on the SSD target and the gateway Linux binary in Docker from
+> the Zot rust builder, imported/rolled `gateway:linux` (`sha256:d35d3292…`);
+> live throwaway app cert showed both SANs verified with the local CA, HTTPS
+> `www` **308** to `https://<apex>` with `curl -L` **200** in one redirect;
+> full cleanup. Tests control plane **373**, gateway **50**.
 >
 > **Shipped at loop 823 — `www.`→apex plus `forceHttps` single-hop redirect.**
 > `www_redirect` promotes plain HTTP `www.<apex>` straight to
