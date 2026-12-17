@@ -326,14 +326,18 @@ pub async fn doctor(environment: Environment) -> Response {
         Ok(spec) => spec,
         Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
     };
-    let variables = crate::services::environments::variables_from_spec(&spec);
+    let applied_variables = crate::services::environments::variables_from_spec(&spec);
+    let variables = crate::services::config_staging::effective_env(
+        &applied_variables,
+        &crate::services::config_staging::pending(&environment),
+    );
     let reverb_enabled = crate::services::reverb::status_for(&environment)
         .await
         .ok()
         .and_then(|status| status.get("enabled").and_then(serde_json::Value::as_bool))
         .unwrap_or(false);
     let secret_keys = match EnvironmentSecrets::for_environment(&environment).await {
-        Ok(store) => store.keys(&environment.slug).await.unwrap_or_default(),
+        Ok(store) => crate::services::environments::env_from_secret_keys(&store, &environment.slug, &spec).await,
         Err(_) => Vec::new(),
     };
     let application = Application::query()
@@ -504,8 +508,12 @@ pub async fn show(environment: Environment, Query(query): Query<VariablesQuery>)
         )
         .await;
     }
+    let doctor_variables = crate::services::config_staging::effective_env(
+        &applied_variables,
+        &crate::services::config_staging::pending(&environment),
+    );
     let secret_keys = match EnvironmentSecrets::for_environment(&environment).await {
-        Ok(store) => store.keys(&environment.slug).await.unwrap_or_default(),
+        Ok(store) => crate::services::environments::env_from_secret_keys(&store, &environment.slug, &spec).await,
         Err(_) => Vec::new(),
     };
     let registry = match EnvironmentSecrets::for_environment(&environment).await {
@@ -535,7 +543,7 @@ pub async fn show(environment: Environment, Query(query): Query<VariablesQuery>)
         runtime: &runtime,
         application_slug: &application_slug,
         spec: &spec,
-        variables: &applied_variables,
+        variables: &doctor_variables,
         secret_keys: &secret_keys,
         reverb_enabled: reverb
             .get("enabled")

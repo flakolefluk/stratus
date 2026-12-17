@@ -648,7 +648,9 @@ Stratus use `DATABASE_URL`/`REDIS_URL`. The plan:
    explicit fix wording on the doctor messages, live API/CLI/MCP verification
    of the env blockers/warnings and repository facts via a local GitHub stub;
    missing `laravel/reverb` package check remains unit-tested; loop 814 made
-   missing `APP_KEY` reject deploys with a 422 before enqueueing)
+   missing `APP_KEY` reject deploys with a 422 before enqueueing, and loop 815
+   extended both doctor and deploy preflight to organization/attached-resource
+   `envFrom` secrets and pending staged env changes)
 9. ~~Lockfile-less Node fixture: `package.json` with a build script and no
    lockfile builds without `npm ci`.~~ (shipped loop 813: committed
    `fixtures/node-no-lock`; live kind deploy verified npm ci skipped and
@@ -693,6 +695,7 @@ not every legacy version or Octane at once.
 | 18 | ~~Composer-only build plan~~ (shipped loop 812): default PHP Dockerfile gates Node steps on `package.json`, runtime spec/snapshots updated, live minimal `laravel-app` deploy and stock Node/Vite regression on kind | 1 |
 | 19 | ~~Script/lockfile-aware Node steps~~ (shipped loop 813): PHP build plan runs `npm ci` only with `package-lock.json` and `npm run build` only with `scripts.build`; `fixtures/node-no-lock` fixture, snapshots/spec/doctor-independent checks, live Composer-only/lockfile-less/stock Node deploys | 1 |
 | 20 | ~~Missing-`APP_KEY` deploy preflight~~ (shipped loop 814): shared doctor/deploy message + `resolve_php_app_key`; `php-laravel` deploy returns 422 before enqueueing when `APP_KEY` is absent from applied env and the environment Secret; live throwaway env checks for missing/Secret/env sources and cleanup | 1 |
+| 21 | ~~`APP_KEY` from `envFrom` secrets and pending changes~~ (shipped loop 815): organization/resource/environment secret key collection in operator order + effective pending env for doctor and deploy preflight; live org-secret/resource-secret/pending-add/pending-removal probes | 1 |
 
 ## 9. Decisions and risks to settle before/while building
 

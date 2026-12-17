@@ -196,7 +196,14 @@ pub fn resolve_php_runtime(runtime: &str, variables: Option<&BTreeMap<String, St
 /// Doctor and deploy fix message for a Laravel PHP environment missing `APP_KEY`.
 pub const PHP_MISSING_APP_KEY_MESSAGE: &str = "APP_KEY is not set; sessions, encryption, and cookies fail at boot. Set APP_KEY (`php artisan key:generate --show`) as an environment secret.";
 
-/// Reject a Laravel PHP deploy that has no `APP_KEY` in its env or environment Secret.
+/// Whether a Laravel application key is present in explicit env or an injected Secret.
+pub fn php_app_key_available(variables: &BTreeMap<String, String>, secret_keys: &[String]) -> bool {
+    variables.get("APP_KEY").is_some_and(|value| !value.trim().is_empty())
+        || secret_keys.iter().any(|key| key == "APP_KEY")
+}
+
+/// Reject a Laravel PHP deploy that has no `APP_KEY` in its env or injected
+/// secrets (organization, attached resource, or environment Secret).
 ///
 /// Mirrors the doctor's `missing_app_key` blocker so a misconfigured deploy
 /// fails before enqueueing instead of booting a pod without an application key.
@@ -208,8 +215,7 @@ pub fn resolve_php_app_key(
     if RuntimeKind::parse(runtime) != Some(RuntimeKind::LaravelPhp) {
         return Ok(());
     }
-    let env_key = variables.get("APP_KEY").is_some_and(|value| !value.trim().is_empty());
-    if env_key || secret_keys.iter().any(|key| key == "APP_KEY") {
+    if php_app_key_available(variables, secret_keys) {
         return Ok(());
     }
     Err(PHP_MISSING_APP_KEY_MESSAGE.to_string())

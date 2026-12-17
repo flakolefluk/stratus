@@ -13134,3 +13134,38 @@ Shipped the loop-812 follow-up in `crates/domain/src/build.rs`:
 - **Next candidate:** extend the PHP `APP_KEY` doctor/deploy check to honor
   `APP_KEY` from organization and attached-resource `envFrom` secrets (and
   pending staged env changes) so shared secrets are not falsely rejected.
+
+## PHP APP_KEY from envFrom secrets and pending changes (loop 815)
+
+- Added `env_from_secret_names` / `env_from_secret_keys` in
+  `services/environments.rs` covering the exact operator `envFrom` order
+  (`org-<slug>-secrets`, attached `<resource>-env` secrets, then
+  `<environment>-secrets`); `env_from_sources` now reuses the same name list.
+- Added `build::php_app_key_available` shared by the PHP doctor and deploy
+  preflight. `handlers/deploy.rs` and both doctor paths (API and dashboard)
+  now evaluate `config_staging::effective_env` with pending staged env edits
+  and inspect keys across all injected Secrets.
+- Unit tests cover the operator-order secret names and doctor acceptance from
+  pending env `APP_KEY` plus an injected secret.
+- **Live on kind** with throwaway PHP apps/environments:
+  - Organization secret `APP_KEY`: doctor dropped `missing_app_key`; deploy
+    `{"commit":"HEAD"}` reached commit-validation **422** (preflight passed);
+    deleting the org secret restored doctor blocking and the **422**
+    `APP_KEY is not set` response.
+  - Attached-resource secret (`kubectl create secret generic probe-res-env`
+    with `APP_KEY=...`, env `resources: ["probe-res"]`): same pass-with-secret
+    and block-after-delete cycle.
+  - Pending staged env (`PATCH .../environments/{slug}` `{"env":{"APP_KEY":
+    ...}}`): doctor and deploy preflight accepted the pending add; `DELETE
+    .../pending` restored the blocker; pending removal (`PATCH {"env":{}}`) of
+    an applied inline `APP_KEY` made doctor and deploy report it missing.
+- **Tests:** control plane **371** (+2), `cargo fmt --check` and clippy
+  (`-D warnings`) clean. Control-plane release rebuilt via watchdog on the SSD
+  target (70s) and restarted detached.
+- **Cleanup:** all four probe apps deleted **204**, org secret and
+  `probe-res-env` removed, environment CRs only `production`, `siren-pr-7`,
+  `smoke`, `staging`; 6 pods, 0 Jobs, apps `[siren]`, API health 200, staging
+  HTTP/HTTPS 200, disk **~2.8 GiB free** on `/`.
+- **Next candidate:** refresh PHP runtime docs surfaces (docs/30 support
+  matrix, docs/31 roadmap, docs/18 release notes, docs/37 phase table) for
+  loops 808-815.

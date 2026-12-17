@@ -217,6 +217,7 @@
 > - **812** PHP build plan gates Node steps on `package.json` so Composer-only Laravel apps build; live `fixtures/laravel-app` deploy plus stock-Laravel npm/Vite regression verified
 > - **813** PHP Node steps script/lockfile-aware (`npm ci` only with `package-lock.json`, `npm run build` only with `scripts.build`); committed `fixtures/node-no-lock`, live Composer-only/lockfile-less/stock Node deploys verified
 > - **814** PHP missing-`APP_KEY` deploy preflight (shared doctor fix message; `php-laravel` deploy returns 422 before enqueueing when applied env and the environment Secret lack `APP_KEY`; live throwaway envs verified and cleaned up)
+> - **815** PHP `APP_KEY` from `envFrom` secrets and pending changes (organization + attached-resource `<resource>-env` keys, effective pending env in doctor and deploy preflight; live org/resource/pending add-and-remove probes verified)
 
 > Remaining v1.0: published images, a real host, keyless cosign, and
 > multi-node HA.
@@ -271,8 +272,9 @@
   Terraform provider Go step from the workflow. The Terraform provider release
   workflow has never run.
 - **Live dev environment:** kind `stratus` (v1.32.2), one operator process, one
-  control plane (control plane restarted detached at loop 814 with the same
-  `/tmp/start-cp-keyfile.sh` and `/tmp/stratus-key`, PHP missing-`APP_KEY`
+  control plane (control plane restarted detached at loop 815 with the same
+  `/tmp/start-cp-keyfile.sh` and `/tmp/stratus-key`, PHP `APP_KEY` org/resource
+  `envFrom` + pending checks; loop 814 PHP missing-`APP_KEY`
   deploy preflight; loop 813 script/lockfile-aware PHP Node steps; loop 812
   Composer-only PHP npm gate; loop 811 doctor image provenance; loop 810 temporary Octane
   base-image override for the wake proof then restored to the FPM override;
@@ -351,7 +353,7 @@
 - **Tooling:** `kind` v0.33.0 is installed in `~/.local/bin` (a real second
   cluster is now easy); Helm is available. A second cluster needs its own
   operator process with that cluster's kubeconfig and the shared sealing key.
-- **Tests:** domain **64**, **369** control-plane + 36 operator, **5** generated Rust client,
+- **Tests:** domain **64**, **371** control-plane + 36 operator, **5** generated Rust client,
   gateway 48 (33 lib + 15 bin), Siren 93, secrets 10, 9 Go provider unit tests + 2 acceptance, php-image 1,
   291 MCP tools, CLI 6, fleet rehearsal 2, secret-scan/release-artifacts 6,
   docs-site 5; Rust client 243 models / 362 methods; 362 REST
@@ -380,6 +382,28 @@
   `make ci` had drifted since the earlier loops (6 files unformatted plus 8
   clippy warnings in control-plane/operator code); this loop fixed them and
   `make ci` now passes end to end.
+- **Loop 815 shipped:** PHP `APP_KEY` doctor/deploy checks now honor
+  `envFrom` secrets and pending staged changes. `services/environments.rs` adds
+  `env_from_secret_names`/`env_from_secret_keys` (organization, attached
+  `<resource>-env`, then `<environment>-secrets`, matching operator order;
+  `env_from_sources` reuses the names) and `build.rs` adds
+  `php_app_key_available` shared by the PHP doctor and deploy preflight.
+  `handlers/deploy.rs` and both doctor paths use `effective_env` with pending
+  staged env edits and merged secret keys. Verified live on kind with
+  throwaway PHP apps/envs: org-secret `APP_KEY` satisfied doctor and passed
+  deploy preflight to commit validation; removing it blocked doctor and
+  returned 422 missing-`APP_KEY`; attached-resource `probe-res-env` secret
+  did the same add/remove cycle; pending staged `PATCH env` add satisfied
+  both and discard restored the blocker; pending deletion of an inline
+  `APP_KEY` made both report missing. Cleanup: all four apps deleted 204,
+  org secret and `probe-res-env` removed, env CRs only `production`,
+  `siren-pr-7`, `smoke`, `staging`; 6 pods, 0 Jobs, apps `[siren]`, API
+  health 200, staging HTTP/HTTPS 200, disk **~2.8 GiB free** on `/`.
+  Tests control plane **371** (+2), fmt/clippy `-D warnings` clean; release
+  rebuilt via watchdog (70s, SSD target) and restarted detached. Next
+  candidate: refresh the PHP runtime docs surfaces (docs/30 support matrix,
+  docs/31 roadmap, docs/18 release notes, docs/37 phase table) for loops
+  808-815; remaining v0.1 blockers are environment/decision-bound.
 - **Loop 814 shipped:** PHP `php-laravel` deploys now return **422** before
   enqueueing when `APP_KEY` is absent from applied env and the environment
   Secret. `services/build.rs` gained `PHP_MISSING_APP_KEY_MESSAGE` +
@@ -3942,12 +3966,14 @@ default runtime version. Loop 810 rebuilt/rolled the dev gateway image with
 the loop-786 `waking` fix and proved `sleepTimeoutSeconds: 5` scale-to-zero
 wake on the Octane and FPM PHP 8.6 fixtures. Loop 814 added the PHP
 missing-`APP_KEY` deploy preflight (422 before enqueueing, matching the PHP
-doctor). The next unblocked candidate is extending that check (and the doctor)
-to organization/attached-resource `envFrom` secrets and pending staged env
-changes; the publishing/cold-install blockers (registry decision still
-open in `docs/33-decision-log.md`, fresh-host acceptance, keyless cosign,
-multi-node HA, Actions billing, DNS-01) remain blocked/decision-bound. If
-nothing new is unblocked, reply `NO_UNBLOCKED_CANDIDATES` and edit no files.
+doctor), and loop 815 extended it to organization/attached-resource
+`envFrom` secrets and pending staged env changes. The next unblocked
+candidate is refreshing the PHP runtime docs surfaces (docs/30, docs/31,
+docs/18, docs/37) for loops 808-815; the publishing/cold-install blockers
+(registry decision still open in `docs/33-decision-log.md`, fresh-host
+acceptance, keyless cosign, multi-node HA, Actions billing, DNS-01) remain
+blocked/decision-bound. If nothing new is unblocked, reply
+`NO_UNBLOCKED_CANDIDATES` and edit no files.
 Keep the 750k stop rule in mind.
 
 ## Restart recipe
@@ -5054,14 +5080,21 @@ vertical slice.
 > verified missing, Secret, inline-env, and secret-removal paths and cleaned up.
 > Details in `docs/07` and the loop 814 handoff entry above.
 >
-> **Next candidate — shared `APP_KEY` from `envFrom` secrets.** Extend the
-> PHP `APP_KEY` doctor/deploy check to honor organization and attached-resource
-> `envFrom` secrets (and pending staged env changes) so a shared `APP_KEY` is
-> not falsely rejected; verify live with a throwaway org-secret-backed env.
-> Remaining v0.1 blockers (published images, real host, keyless cosign,
-> multi-node HA, DNS-01, Actions billing) are blocked/decision-bound.
+> **Shipped at loop 815 — PHP `APP_KEY` from `envFrom` secrets and pending
+> changes.** Shared `env_from_secret_names`/`env_from_secret_keys` helpers
+> cover organization, attached-resource, and environment Secrets in operator
+> order, and both doctor and deploy preflight evaluate `effective_env` with
+> pending staged env edits; live org-secret, resource-secret, pending-add,
+> and pending-removal probes passed and cleaned up. Details in `docs/07` and
+> the loop 815 handoff entry above.
 >
-> Keep disk headroom in mind (~2.8 GiB free on `/` at loop 814; use the SSD
+> **Next candidate — refresh PHP runtime docs surfaces.** Update docs/30
+> support matrix, docs/31 roadmap, docs/18 release notes, and docs/37 phase
+> table for loops 808-815; remaining v0.1 blockers (published images, real
+> host, keyless cosign, multi-node HA, DNS-01, Actions billing) are
+> blocked/decision-bound.
+>
+> Keep disk headroom in mind (~2.8 GiB free on `/` at loop 815; use the SSD
 > target `/Volumes/PortableSSD/stratus-release-target` and
 > `/Volumes/PortableSSD/stratus-ci-target`). Local Zot serves
 > `stratus/php:{8.5-fpm-bookworm,8.5-octane-bookworm,8.6-fpm-bookworm,8.6-octane-bookworm}`.

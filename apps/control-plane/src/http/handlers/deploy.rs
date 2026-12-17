@@ -474,13 +474,18 @@ async fn deploy(
         .get("requireApproval")
         .and_then(serde_json::Value::as_bool)
         .unwrap_or(false);
-    let variables = crate::services::environments::variables_from_spec(&spec);
+    let applied_variables = crate::services::environments::variables_from_spec(&spec);
+    let variables = crate::services::config_staging::effective_env(
+        &applied_variables,
+        &crate::services::config_staging::pending(&environment),
+    );
     let secret_keys =
         if stratus_domain::RuntimeKind::parse(&application.runtime) == Some(stratus_domain::RuntimeKind::LaravelPhp) {
-            crate::services::secrets::EnvironmentSecrets::with_client(cluster.client.clone(), cluster.namespace.clone())
-                .keys(&environment.slug)
-                .await
-                .map_err(|error| (StatusCode::SERVICE_UNAVAILABLE, error).into_response())?
+            let secrets = crate::services::secrets::EnvironmentSecrets::with_client(
+                cluster.client.clone(),
+                cluster.namespace.clone(),
+            );
+            crate::services::environments::env_from_secret_keys(&secrets, &environment.slug, &spec).await
         } else {
             Vec::new()
         };

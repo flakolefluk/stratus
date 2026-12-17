@@ -524,6 +524,30 @@ pub fn variables_from_spec(spec: &serde_json::Value) -> BTreeMap<String, String>
         .unwrap_or_default()
 }
 
+/// Names of `envFrom` Secrets mounted into an environment's pods, in increasing
+/// precedence order: organization secrets, attached `<resource>-env` secrets,
+/// then `<environment>-secrets`.
+pub fn env_from_secret_names(environment: &str, spec: &serde_json::Value) -> Vec<String> {
+    let mut names = Vec::new();
+    if let Some(organization) = spec
+        .get("organization")
+        .and_then(serde_json::Value::as_str)
+        .filter(|organization| !organization.is_empty())
+    {
+        names.push(crate::services::secrets::org_secret_name(organization));
+    }
+    if let Some(resources) = spec.get("resources").and_then(serde_json::Value::as_array) {
+        names.extend(
+            resources
+                .iter()
+                .filter_map(serde_json::Value::as_str)
+                .map(|resource| format!("{resource}-env")),
+        );
+    }
+    names.push(format!("{environment}-secrets"));
+    names
+}
+
 /// Environment variables injected through `envFrom` secrets, in the same
 /// order the operator mounts them into environment pods: organization secrets,
 /// attached `<resource>-env` secrets, then `<environment>-secrets`. Later
@@ -535,27 +559,27 @@ pub async fn env_from_sources(
 ) -> Vec<BTreeMap<String, String>> {
     let secrets = scope.secrets();
     let mut sources = Vec::new();
-    if let Some(organization) = spec
-        .get("organization")
-        .and_then(serde_json::Value::as_str)
-        .filter(|organization| !organization.is_empty())
-        && let Ok(values) = secrets
-            .values_named(&crate::services::secrets::org_secret_name(organization))
-            .await
-    {
-        sources.push(values);
-    }
-    if let Some(resources) = spec.get("resources").and_then(serde_json::Value::as_array) {
-        for resource in resources.iter().filter_map(serde_json::Value::as_str) {
-            if let Ok(values) = secrets.values_named(&format!("{resource}-env")).await {
-                sources.push(values);
-            }
+    for name in env_from_secret_names(environment, spec) {
+        if let Ok(values) = secrets.values_named(&name).await {
+            sources.push(values);
         }
     }
-    if let Ok(values) = secrets.values(environment).await {
-        sources.push(values);
-    }
     sources
+}
+
+/// Every key injected through an environment's `envFrom` Secrets.
+pub async fn env_from_secret_keys(
+    secrets: &crate::services::secrets::EnvironmentSecrets,
+    environment: &str,
+    spec: &serde_json::Value,
+) -> Vec<String> {
+    let mut keys = Vec::new();
+    for name in env_from_secret_names(environment, spec) {
+        if let Ok(found) = secrets.keys_named(&name).await {
+            keys.extend(found);
+        }
+    }
+    keys
 }
 
 /// Resolve one environment variable: explicit `spec.env` wins over injected
@@ -690,6 +714,27 @@ pub fn invalid_variable_key(key: &str) -> Option<&'static str> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn env_from_secret_names_follow_operator_priority() {
+        let spec = json!({
+            "organization": "acme",
+            "resources": ["siren-db", "siren-cache"],
+        });
+        assert_eq!(
+            env_from_secret_names("production", &spec),
+            vec![
+                "org-acme-secrets".to_string(),
+                "siren-db-env".to_string(),
+                "siren-cache-env".to_string(),
+                "production-secrets".to_string(),
+            ]
+        );
+        assert_eq!(
+            env_from_secret_names("production", &json!({})),
+            vec!["production-secrets".to_string()]
+        );
+    }
 
     #[test]
     fn reads_variables_from_the_spec() {

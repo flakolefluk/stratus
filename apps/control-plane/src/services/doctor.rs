@@ -31,7 +31,8 @@ pub struct RepositoryFacts {
 /// The spec-derived inputs a report needs.
 pub struct EnvironmentFacts<'a> {
     pub env: &'a BTreeMap<String, String>,
-    /// Keys that live in the environment's Kubernetes Secret.
+    /// Keys injected through `envFrom` Secrets: organization, attached
+    /// resource, and environment Secrets.
     pub secret_keys: &'a [String],
     pub replicas: u32,
     pub resources: Vec<String>,
@@ -259,7 +260,7 @@ fn diagnose_laravel_php(facts: &EnvironmentFacts<'_>) -> Vec<Check> {
         ));
     }
 
-    let app_key = facts.value("APP_KEY").is_some() || facts.secret_keys.iter().any(|key| key == "APP_KEY");
+    let app_key = crate::services::build::php_app_key_available(facts.env, facts.secret_keys);
     if !app_key {
         blockers.push(check(
             "missing_app_key",
@@ -746,6 +747,27 @@ mod tests {
                 .iter()
                 .any(|check| check.id == "queue_worker_guidance" && check.message.contains("90 s"))
         );
+    }
+
+    #[test]
+    fn php_app_key_can_come_from_pending_env_or_injected_secret() {
+        let base = std::collections::BTreeMap::from([
+            ("APP_ENV".to_string(), "production".to_string()),
+            ("FILESYSTEM_DISK".to_string(), "s3".to_string()),
+        ]);
+        let pending = std::collections::BTreeMap::from([
+            ("APP_ENV".to_string(), "production".to_string()),
+            ("APP_KEY".to_string(), "base64:pending".to_string()),
+            ("FILESYSTEM_DISK".to_string(), "s3".to_string()),
+        ]);
+        let checks = super::diagnose_for("php-laravel", &php_facts(&pending));
+        assert!(!ids(&checks).contains(&"missing_app_key"));
+
+        let injected = vec!["APP_KEY".to_string()];
+        let mut with_secret = php_facts(&base);
+        with_secret.secret_keys = &injected;
+        let checks = super::diagnose_for("php-laravel", &with_secret);
+        assert!(!ids(&checks).contains(&"missing_app_key"));
     }
 
     #[test]
