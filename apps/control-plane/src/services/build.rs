@@ -351,10 +351,7 @@ pub fn build_secret_env_key(secret_id: &str) -> Option<&'static str> {
 /// Resolve build secret values from environment variables for the secret ids a
 /// plan declares. Secrets travel to the build backend out of band: they are
 /// never rendered into the build plan, Dockerfile, or temporary build `.env`.
-pub fn build_secret_values(
-    secret_ids: &[String],
-    variables: &BTreeMap<String, String>,
-) -> BTreeMap<String, String> {
+pub fn build_secret_values(secret_ids: &[String], variables: &BTreeMap<String, String>) -> BTreeMap<String, String> {
     secret_ids
         .iter()
         .filter_map(|id| {

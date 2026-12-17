@@ -220,7 +220,10 @@ pub async fn queue_depth(
 
     let queue_name = spec["name"].as_str().unwrap_or("default");
     let env_from = crate::services::environments::env_from_sources(scope, environment, environment_spec).await;
-    let url = match std::env::var("STRATUS_QUEUE_REDIS_URL").ok().filter(|url| !url.is_empty()) {
+    let url = match std::env::var("STRATUS_QUEUE_REDIS_URL")
+        .ok()
+        .filter(|url| !url.is_empty())
+    {
         Some(url) => Some(url),
         None => crate::services::environments::resolve_variable(environment_spec, "REDIS_URL", &env_from),
     }

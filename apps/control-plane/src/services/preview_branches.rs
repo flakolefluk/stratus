@@ -276,5 +276,4 @@ mod tests {
         assert!(branch_database(&long, 9).len() <= 63);
         assert!(branch_database(&long, 9).ends_with("_pr_9"));
     }
-
 }

@@ -211,7 +211,16 @@ impl FailedJobs {
             ));
         }
 
-        push_redis(&self.client, &self.namespace, redis_url, &queue, &payload, prefix, braced).await?;
+        push_redis(
+            &self.client,
+            &self.namespace,
+            redis_url,
+            &queue,
+            &payload,
+            prefix,
+            braced,
+        )
+        .await?;
 
         let deleted = self
             .sql(
@@ -444,7 +453,10 @@ mod tests {
     #[test]
     fn chooses_the_queue_key_for_the_runtime() {
         assert_eq!(queue_key("", true, "default"), "queues:{default}");
-        assert_eq!(queue_key("horizonfixture-database-", false, "notifications"), "horizonfixture-database-queues:notifications");
+        assert_eq!(
+            queue_key("horizonfixture-database-", false, "notifications"),
+            "horizonfixture-database-queues:notifications"
+        );
     }
 
     #[test]

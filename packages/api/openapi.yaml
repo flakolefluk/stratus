@@ -8944,10 +8944,12 @@ components:
           minimum: 1
         env:
           type: object
+          description: Replaces the applied variable map; use PUT /environments/{environment}/variables to merge.
           additionalProperties:
             type: string
         secrets:
           type: object
+          description: Merges into the environment Secret and restarts the environment.
           additionalProperties:
             type: string
         scheduler:

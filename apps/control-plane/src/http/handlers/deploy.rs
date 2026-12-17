@@ -648,23 +648,22 @@ async fn start_deployment(
         })
     });
     let tag = build_tag(deployment_id);
-    let build_env = if stratus_domain::RuntimeKind::parse(&application.runtime)
-        == Some(stratus_domain::RuntimeKind::LaravelPhp)
-    {
-        let applied = crate::services::environments::EnvironmentTarget::with_client(
-            cluster.client.clone(),
-            cluster.namespace.clone(),
-        )
-        .variables(&environment.slug)
-        .await
-        .unwrap_or_default();
-        crate::services::config_staging::effective_env(
-            &applied,
-            &crate::services::config_staging::pending(&environment),
-        )
-    } else {
-        std::collections::BTreeMap::new()
-    };
+    let build_env =
+        if stratus_domain::RuntimeKind::parse(&application.runtime) == Some(stratus_domain::RuntimeKind::LaravelPhp) {
+            let applied = crate::services::environments::EnvironmentTarget::with_client(
+                cluster.client.clone(),
+                cluster.namespace.clone(),
+            )
+            .variables(&environment.slug)
+            .await
+            .unwrap_or_default();
+            crate::services::config_staging::effective_env(
+                &applied,
+                &crate::services::config_staging::pending(&environment),
+            )
+        } else {
+            std::collections::BTreeMap::new()
+        };
     let plan = match plan_for_runtime_with_root(
         &application.runtime,
         &application.slug,

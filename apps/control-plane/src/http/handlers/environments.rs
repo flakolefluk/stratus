@@ -1658,6 +1658,13 @@ fn mask_pending(pending: &serde_json::Value, reveal: bool) -> serde_json::Value 
     serde_json::Value::Object(sections)
 }
 
+fn merge_variable_changes(variables: &BTreeMap<String, String>) -> BTreeMap<String, Option<String>> {
+    variables
+        .iter()
+        .map(|(key, value)| (key.clone(), Some(value.clone())))
+        .collect()
+}
+
 async fn applied_variables(environment: &Environment) -> Result<BTreeMap<String, String>, Response> {
     let target = EnvironmentTarget::for_environment(environment)
         .await
@@ -1766,14 +1773,7 @@ pub async fn update_variables(environment: Environment, Valid(form): Valid<Varia
         Err(response) => return response,
     };
 
-    let mut changes = form
-        .variables
-        .iter()
-        .map(|(key, value)| (key.clone(), Some(value.clone())))
-        .collect::<BTreeMap<_, _>>();
-    for key in applied.keys() {
-        changes.entry(key.clone()).or_insert(None);
-    }
+    let changes = merge_variable_changes(&form.variables);
 
     match stage_variables(&environment, &applied, &changes).await {
         Ok(pending) => variables_response(&environment, applied, pending, false),
@@ -2054,10 +2054,7 @@ pub async fn import_variables(environment: Environment, Valid(form): Valid<Impor
         Err(response) => return response,
     };
 
-    let changes = variables
-        .into_iter()
-        .map(|(key, value)| (key, Some(value)))
-        .collect::<BTreeMap<_, _>>();
+    let changes = merge_variable_changes(&variables);
 
     match stage_variables(&environment, &applied, &changes).await {
         Ok(pending) => variables_response(&environment, applied, pending, false),
@@ -3422,6 +3419,15 @@ mod tests {
         assert_eq!(diff["only_right"][0]["key"], "RIGHT_ONLY");
         assert_eq!(diff["changed"][0]["left"], "old");
         assert_eq!(diff["changed"][0]["right"], "new");
+    }
+
+    #[test]
+    fn merges_variables_without_staging_removals() {
+        let applied = map(&[("APP_ENV", "production"), ("OLD", "1")]);
+        let changes = merge_variable_changes(&map(&[("NEW", "2")]));
+        let patch = crate::services::config_staging::stage(serde_json::json!({}), &applied, &changes);
+
+        assert_eq!(patch, serde_json::json!({ "env": { "NEW": "2" } }));
     }
 
     #[test]

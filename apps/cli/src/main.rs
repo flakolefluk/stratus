@@ -2872,7 +2872,6 @@ struct UpdateEnvironment {
     memory_request: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     memory_limit: Option<String>,
-    env: Option<std::collections::BTreeMap<String, String>>,
     secrets: Option<std::collections::BTreeMap<String, String>>,
 }
 
@@ -7560,6 +7559,7 @@ async fn run(cli: Cli, client: Client, config: &RepoConfig) -> anyhow::Result<()
             env,
             secrets,
         } => {
+            let variables = parse_env(&env)?;
             let updated: Environment = client
                 .patch(
                     &format!("/environments/{environment}"),
@@ -7615,11 +7615,19 @@ async fn run(cli: Cli, client: Client, config: &RepoConfig) -> anyhow::Result<()
                         cpu_limit,
                         memory_request,
                         memory_limit,
-                        env: parse_env(&env)?,
                         secrets: parse_env(&secrets)?,
                     },
                 )
                 .await?;
+
+            if let Some(variables) = variables {
+                let _: EnvironmentVariables = client
+                    .put(
+                        &format!("/environments/{environment}/variables"),
+                        &serde_json::json!({ "variables": variables }),
+                    )
+                    .await?;
+            }
 
             if cli.json {
                 println!("{}", serde_json::to_string_pretty(&updated)?);

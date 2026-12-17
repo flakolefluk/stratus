@@ -49,9 +49,7 @@ async fn queue_target(environment: &Environment, spec: &Value) -> (String, bool)
         .unwrap_or_default();
     if runtime == "php-laravel" {
         let prefix = match crate::services::clusters::ResourceScope::for_environment(environment).await {
-            Ok(scope) => {
-                crate::services::environments::laravel_redis_prefix_for(&scope, &environment.slug, spec).await
-            }
+            Ok(scope) => crate::services::environments::laravel_redis_prefix_for(&scope, &environment.slug, spec).await,
             Err(_) => crate::services::environments::laravel_redis_prefix(spec, &[]),
         };
         (prefix, false)

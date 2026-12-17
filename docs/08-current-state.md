@@ -206,6 +206,7 @@
 > - **801** Laravel PHP Octane fixture on stock Laravel (committed `laravel/octane` ^2.28 + `config/octane.php` + `frankenphp-worker.php` in `stock-laravel`, live `PHP_RUNTIME=octane` deploy with default 5/override 7 workers, 250/250 zero-downtime samples, scale-to-zero wake in 12.12s)
 > - **802** Laravel PHP stock fixture preview acceptance (live PR branch DB copy/refresh/drop, preview `.env`, isolated branch build, host routing, cleanup; operator now inherits base environment secrets into derived preview secrets with rotation/removal sync)
 > - **803** Laravel PHP Horizon fixture against external Valkey (worker deployment, job processing, failed-job API/CLI list + retry, queue autoscale 1->3->1; resource-secret env resolution and Laravel PHP Redis prefix/queue keys fixed)
+> - **804** environment variable merge semantics (PUT `/variables` merges again; CLI `env-update --env` routes through it; PATCH `env` replace documented)
 
 > Remaining v1.0: published images, a real host, keyless cosign, and
 > multi-node HA.
@@ -260,10 +261,9 @@
   Terraform provider Go step from the workflow. The Terraform provider release
   workflow has never run.
 - **Live dev environment:** kind `stratus` (v1.32.2), one operator process, one
-  control plane (control plane rebuilt/restarted detached at loop 803 with the
-  same `/tmp/start-cp-keyfile.sh` and `/tmp/stratus-key`; resource-secret env
-  resolution + Laravel PHP Redis queue key/prefix fixes; earlier restarts loop
-  799/801); operator rebuilt and
+  control plane (control plane rebuilt/restarted detached at loop 804 with the
+  same `/tmp/start-cp-keyfile.sh` and `/tmp/stratus-key`; environment variable
+  merge semantics; earlier restarts loop 803/799/801); operator rebuilt and
   restarted detached at loop 800 with `/tmp/stratus-key` (scheduler CronJob
   waits for a deployed image), rebuilt/restarted at loop 802 (preview secrets);
   MCP restarted loop 792); 6 pods (`smoke`,
@@ -327,7 +327,7 @@
 - **Tooling:** `kind` v0.33.0 is installed in `~/.local/bin` (a real second
   cluster is now easy); Helm is available. A second cluster needs its own
   operator process with that cluster's kubeconfig and the shared sealing key.
-- **Tests:** domain **64**, **360** control-plane + 36 operator,
+- **Tests:** domain **64**, **361** control-plane + 36 operator,
   gateway 48 (33 lib + 15 bin), Siren 93, secrets 10, 9 Go provider unit tests + 2 acceptance, php-image 1,
   291 MCP tools, CLI 6, fleet rehearsal 2, secret-scan/release-artifacts 6,
   docs-site 5; Rust client 243 models / 362 methods; 362 REST
@@ -356,6 +356,27 @@
   `make ci` had drifted since the earlier loops (6 files unformatted plus 8
   clippy warnings in control-plane/operator code); this loop fixed them and
   `make ci` now passes end to end.
+- **Loop 804 shipped:** environment variable merge semantics. `PUT
+  /environments/{environment}/variables` (and `import_variables`) now stages
+  only the supplied keys (`merge_variable_changes`) so existing applied
+  variables survive, matching its OpenAPI/CLI/MCP contract; `stratus env-update
+  --env` sends variables through that merge endpoint instead of the
+  replace-semantics PATCH `env` field, while PATCH `env` remains deletion-aware
+  for API/Terraform callers (OpenAPI description added; PATCH `secrets` merges
+  into the environment Secret as before). Verified live on kind with throwaway
+  `varmerge-probe` / `varmerge-env` (initial `KEEP_ONE`/`KEEP_TWO`): `env-update
+  --env NEW=three` staged only `{"NEW":"three"}` with `effective` keeping both
+  existing keys; `env-update --secret SECRET_ONE=alpha` plus a second
+  `--secret SECRET_TWO=beta` left both keys in `varmerge-env-secrets`;
+  `env-set SET_ONE=1` kept both existing keys and added `SET_ONE` to pending.
+  Cleanup: app delete 204 removed env CR/Secret; 6 pods, 0 Jobs, apps `[siren]`,
+  API health 200, staging HTTP/HTTPS 200, disk **~3.5 GiB free** on `/`.
+  Tests control plane **361** (+1); fmt normalized pre-existing 120-column
+  formatting drift in control-plane files; clippy `-D warnings` clean;
+  control-plane and CLI release binaries rebuilt via watchdog (75s/25s) and
+  restarted detached. Next candidate: Laravel PHP Horizon against a bundled
+  managed `Cache` resource (resource-secret `REDIS_URL`/`REDIS_*` aliases through
+  the operator-managed cache path; docs/37 §7 item 3 follow-up).
 - **Loop 803 shipped:** Laravel PHP Horizon fixture against external Valkey
   (docs/37 §7 item 3). Added `laravel/horizon` `^5.47` (lock v5.52.0) and
   published `config/horizon.php` to `deploy/images/php/fixtures/stock-laravel`
@@ -4655,12 +4676,21 @@ vertical slice.
 > Redis queue prefix/key conventions for failed jobs, depth, purge, and
 > autoscale. Details in `docs/07` and the loop 803 entry above.
 >
-> **Next candidate — CLI `env-update --env` merge semantics.** The CLI help
-> says "Environment variable to merge" and "Secret to merge" but PATCH
-> `env`/`secrets` replace the applied map (omitted keys become removals).
-> Make `stratus env-update --env/--secret` merge with the environment's
-> current variables/secrets (so `env-update --env X=1` does not remove other
-> applied vars), or correct the help/docs, and verify live.
+> **Shipped at loop 804 — environment variable merge semantics.** `PUT
+> /environments/{environment}/variables` and `import_variables` stage only the
+> supplied keys, so `env-set`/MCP `set_env_var` merge instead of replacing
+> applied variables; CLI `env-update --env` routes through that endpoint while
+> PATCH `env` keeps its documented replace semantics (OpenAPI description
+> added). Live probe verified env-update variable/secret merge and env-set
+> merge, then cleaned up.
+>
+> **Next candidate — Laravel PHP Horizon against a managed Cache.** Attach a
+> bundled managed `Cache` resource to the stock Laravel fixture, deploy Horizon
+> with the resource-generated `REDIS_URL`/`REDIS_*` aliases, and verify queue
+> processing, failed-job retry, and autoscale on the operator-managed cache
+> path (docs/37 §7 item 3 follow-up). A smaller fallback is regenerating the
+> committed Rust client so `generate-rust.py` matches
+> (`root_directory` `serde(default)` drift) and rerunning `make ci`.
 >
 > Keep disk headroom in mind (~3.3 GB free on `/` at loop 803; use the SSD
 > target `/Volumes/PortableSSD/stratus-release-target` and

@@ -665,7 +665,9 @@ async fn cleanup(
 /// A child Kubernetes object name kept within the 63-character limit.
 fn child_name(job: &str, suffix: &str) -> String {
     let keep = 63usize.saturating_sub(suffix.len() + 1);
-    format!("{}-{suffix}", &job[..job.len().min(keep)]).trim_end_matches('-').to_string()
+    format!("{}-{suffix}", &job[..job.len().min(keep)])
+        .trim_end_matches('-')
+        .to_string()
 }
 
 /// Remove build secret values from logs before storing or returning them.
@@ -1000,7 +1002,10 @@ mod tests {
             .find(|volume| volume.name == "build-secrets")
             .expect("secret volume");
         let secret = volume.secret.as_ref().expect("secret source");
-        assert_eq!(secret.secret_name.as_deref(), Some("php-private-build-manual-9-secrets"));
+        assert_eq!(
+            secret.secret_name.as_deref(),
+            Some("php-private-build-manual-9-secrets")
+        );
         assert_eq!(secret.default_mode, Some(0o440));
     }
 

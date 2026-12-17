@@ -802,7 +802,10 @@ async fn purge_queue(scope: &crate::services::clusters::ResourceScope, queue: &s
     let environments = EnvironmentTarget::with_client(scope.client.clone(), scope.namespace.clone());
     let spec = environments.spec(&environment).await?;
     let env_from = crate::services::environments::env_from_sources(scope, &environment, &spec).await;
-    let redis_url = match std::env::var("STRATUS_QUEUE_REDIS_URL").ok().filter(|url| !url.is_empty()) {
+    let redis_url = match std::env::var("STRATUS_QUEUE_REDIS_URL")
+        .ok()
+        .filter(|url| !url.is_empty())
+    {
         Some(url) => url,
         None => crate::services::environments::resolve_variable(&spec, "REDIS_URL", &env_from)
             .ok_or_else(|| "queue environment has no REDIS_URL".to_string())?,

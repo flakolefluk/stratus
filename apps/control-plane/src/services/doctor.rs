@@ -954,10 +954,7 @@ mod tests {
         ] {
             assert!(ids(&checks).contains(&id), "missing {id}");
         }
-        for id in [
-            "unsupported_php_requirement",
-            "missing_php_extension",
-        ] {
+        for id in ["unsupported_php_requirement", "missing_php_extension"] {
             assert!(!ids(&checks).contains(&id), "unexpected {id}");
         }
         let lock = checks

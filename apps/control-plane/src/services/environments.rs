@@ -561,11 +561,7 @@ pub async fn env_from_sources(
 /// Resolve one environment variable: explicit `spec.env` wins over injected
 /// `envFrom` secrets, and later secret sources override earlier ones. Blank
 /// values are ignored.
-pub fn resolve_variable(
-    spec: &serde_json::Value,
-    key: &str,
-    env_from: &[BTreeMap<String, String>],
-) -> Option<String> {
+pub fn resolve_variable(spec: &serde_json::Value, key: &str, env_from: &[BTreeMap<String, String>]) -> Option<String> {
     let non_empty = |value: &str| {
         let value = value.trim();
         (!value.is_empty()).then(|| value.to_string())
@@ -616,7 +612,11 @@ pub async fn laravel_redis_prefix_for(
 
 /// Candidate Redis list keys for a queue across Laravel PHP's prefixed
 /// standalone/cluster keys and Laravel Rust's unprefixed cluster-style key.
-pub fn queue_key_candidates(spec: &serde_json::Value, env_from: &[BTreeMap<String, String>], queue: &str) -> Vec<String> {
+pub fn queue_key_candidates(
+    spec: &serde_json::Value,
+    env_from: &[BTreeMap<String, String>],
+    queue: &str,
+) -> Vec<String> {
     let mut prefixes = vec![String::new()];
     let prefix = laravel_redis_prefix(spec, env_from);
     if !prefix.is_empty() {
@@ -732,7 +732,10 @@ mod tests {
             resolve_variable(&json!({}), "REDIS_URL", &[environment]).as_deref(),
             Some("redis://stratus-valkey:6379/6")
         );
-        assert_eq!(resolve_variable(&json!({ "env": { "DATABASE_URL": " " } }), "DATABASE_URL", &[]), None);
+        assert_eq!(
+            resolve_variable(&json!({ "env": { "DATABASE_URL": " " } }), "DATABASE_URL", &[]),
+            None
+        );
     }
 
     #[test]

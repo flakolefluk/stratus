@@ -12669,3 +12669,40 @@ Tests: control plane **360** (+2 net: env precedence/queue-key tests and
 failed-job queue-key test; preview test moved to shared helper), php-image 1
 extended; fmt clean; control-plane release rebuilt via watchdog (87s) and
 restarted detached.
+
+## Environment variable merge semantics (loop 804)
+
+Fixed the drift between the documented merge contract and the staged
+configuration path:
+
+- `PUT /api/environments/{environment}/variables` (and
+  `POST .../variables/import`) now stage only the supplied keys through
+  `merge_variable_changes`, so existing applied variables are preserved.
+  Previously the staging refactor inserted explicit `null` removals for every
+  applied key omitted from the request, turning `env-set` and MCP
+  `set_env_var` into replacements.
+- CLI `env-update --env` now sends variables through that merge endpoint
+  instead of PATCH `env`. PATCH `env` keeps its intentional deletion-aware
+  replace semantics for API/Terraform callers and the OpenAPI schema says so;
+  PATCH `secrets` keeps merging into the environment Secret.
+
+Verified live on kind with throwaway app `varmerge-probe` and env
+`varmerge-env` seeded with `KEEP_ONE=one`, `KEEP_TWO=two`:
+
+```
+stratus env-update varmerge-env --env NEW=three --secret SECRET_ONE=alpha
+  -> effective {KEEP_ONE, KEEP_TWO, NEW}, pending {env: {NEW: three}},
+     CR spec.env still {KEEP_ONE, KEEP_TWO}; keys [SECRET_ONE]
+stratus env-update varmerge-env --secret SECRET_TWO=beta
+  -> keys [SECRET_ONE, SECRET_TWO], secret data alpha/beta
+stratus env-set varmerge-env SET_ONE=1
+  -> effective {KEEP_ONE, KEEP_TWO, NEW, SET_ONE},
+     pending {env: {NEW: three, SET_ONE: 1}}
+cleanup: DELETE /api/applications/varmerge-probe -> 204 (env CR/Secret gone),
+  6 pods, 0 Jobs, apps [siren], API health 200, staging HTTP/HTTPS 200,
+  disk ~3.5 GiB free
+```
+
+Tests: control plane **361** (+1 `merges_variables_without_staging_removals`);
+fmt and clippy `-D warnings` clean; control-plane and CLI releases rebuilt via
+watchdog (75s/25s) and restarted detached.
