@@ -193,6 +193,7 @@
 > - **788** Laravel PHP runtime Phase 7 (`PHP_RUNTIME=fpm|octane` toggle + 422 guard, `-octane-bookworm` FrankenPHP base variant/Dockerfile.octane/CI matrix/build script, entrypoint Octane start/supervision/drain, memory-derived workers + `OCTANE_WORKERS`/`LARAVEL_CLOUD_OCTANE_WORKERS` override, live fixture deploy/override/health/scale-to-zero wake)
 > - **789** Laravel PHP runtime Phase 8 (PHP doctor rules for runtime/worker validation, prebuilt deploy command, lockfiles/PHP constraint/base extensions/Octane+Reverb packages via best-effort GitHub facts, queue/schedule guidance; effective `runtime` summary in doctor API + dashboard/CLI/MCP)
 > - **790** Laravel PHP runtime Phase 9 (git-built fixture E2E: migrate/`/up`/aliases/logs, queue worker + one-off job, scheduler run/list, preview branch DB copy/refresh/drop/cleanup with isolated branch build, scale-to-zero wake; preview database branching resolves resource/env secret `DATABASE_URL`)
+> - **791** Laravel PHP deploy-time `schedule:list` wake capture (one-shot capture Job + parsed UTC cron on Environment CR `scheduleWakeTimes`; operator wakes sleeping scale-to-zero envs at due cron, 15s requeue; doctor `onOneServer()` guidance; fixture `FIXTURE_SCHEDULE_CRON`/`FIXTURE_SCHEDULE_TASK`; live capture/redeploy/replace + sleeping-env wake verified)
 
 > Remaining v1.0: published images, a real host, keyless cosign, and
 > multi-node HA.
@@ -247,9 +248,10 @@
   Terraform provider Go step from the workflow. The Terraform provider release
   workflow has never run.
 - **Live dev environment:** kind `stratus` (v1.32.2), one operator process, one
-  control plane (control plane rebuilt/restarted detached at loop 790 with the
-  same `/tmp/start-cp-keyfile.sh` and `/tmp/stratus-key`; operator remains from
-  loop 787; MCP restarted loop 789); 6 pods (`smoke`,
+  control plane (control plane rebuilt/restarted detached at loop 791 with the
+  same `/tmp/start-cp-keyfile.sh` and `/tmp/stratus-key`; operator rebuilt and
+  restarted detached at loop 791 with `/tmp/stratus-key`; MCP restarted loop
+  789); 6 pods (`smoke`,
   `staging`, `staging-reverb`, gateway, postgres, valkey), 0 Jobs;
   health/staging HTTP+HTTPS all **200**; staging runs deployment 250 (`host.docker.internal:5050/siren:manual-250`, digest
   `sha256:ae1055d3ce7b2d03f279813a6ae3b15c4f6b04d56f3145db230515bafebb29af`,
@@ -262,7 +264,7 @@
   (`manual-180`, `manual-250`), `stratus/rust` (`1.100-bookworm`), and
   `stratus/php` (`8.5-fpm-bookworm`, Phase 3 entrypoint refreshed loop 784,
   Phase 7 Octane entrypoint refreshed loop 788); cert-manager v1.21.3
-  with the `stratus-ca` issuer; disk **~4.3 GB free** on `/` at loop 790
+  with the `stratus-ca` issuer; disk **~4.7 GB free** on `/` at loop 791
   (release target lives on the SSD `/Volumes/PortableSSD/stratus-release-target`;
   control plane/operator rebuilt there and copied to `/tmp`); control plane
   restarted at loop 790 (PHP Phase 9 preview branch URL fix,
@@ -303,7 +305,7 @@
 - **Tooling:** `kind` v0.33.0 is installed in `~/.local/bin` (a real second
   cluster is now easy); Helm is available. A second cluster needs its own
   operator process with that cluster's kubeconfig and the shared sealing key.
-- **Tests:** domain **58**, **345** control-plane + 32 operator,
+- **Tests:** domain **61**, **346** control-plane + 33 operator,
   gateway 48 (33 lib + 15 bin), Siren 93, secrets 10, 9 Go provider unit tests + 2 acceptance, php-image 1,
   291 MCP tools, CLI 5, fleet rehearsal 2, secret-scan/release-artifacts 6,
   docs-site 5; Rust client 243 models / 362 methods; 362 REST
@@ -332,6 +334,32 @@
   `make ci` had drifted since the earlier loops (6 files unformatted plus 8
   clippy warnings in control-plane/operator code); this loop fixed them and
   `make ci` now passes end to end.
+- **Loop 791 shipped:** Laravel PHP deploy-time `schedule:list` wake capture.
+  `crates/domain/src/schedule.rs` adds dependency-free 5-field UTC cron
+  validation/matching and `parse_schedule_list` (Laravel table/plain rows);
+  PHP deploys run `php artisan schedule:list` as a one-shot Job after rollout
+  (image + env/secrets/resources), parse its log, and patch
+  `spec.scheduleWakeTimes` on the `Environment` CR (best-effort; failure only
+  logs a warning). `EnvironmentSpec`/CRD add `scheduleWakeTimes`; operator
+  wakes sleeping `scaleToZero` envs (`replicas: 0`, `scheduler: true`, not
+  paused, outside asleep awake window) when a captured UTC cron is due by
+  patching `replicas: 1`, requeueing <=15 s while times are stored. Existing
+  scheduler APIs/dashboard/CLI/MCP stay unchanged; PHP doctor schedule guidance
+  now notes capture + `onOneServer()` caveat; fixture artisan supports
+  `FIXTURE_SCHEDULE_CRON`/`FIXTURE_SCHEDULE_TASK`. Verified live on kind with
+  throwaway `php-wake-probe`/`php-wake-probe-env` (prebuilt fixture image from
+  Zot PHP base): deploy 259 stored `["* * * * *"]`, deploy 260 with
+  `FIXTURE_SCHEDULE_CRON=15 1 * * *` replaced it with `["15 1 * * *"]`,
+  CronJob kept `php artisan schedule:run`; CR `replicas: 0` at 01:13:54 UTC
+  stayed asleep through 01:15:02 and operator logged wake + patched
+  `replicas: 1` at 01:15:09, Deployment `1/1` Ready; cleanup app 204 (CR/
+  CronJob/jobs/pods gone), Zot fixture manifest deleted (catalog
+  `[siren, stratus/php, stratus/rust]`), host/node fixture images/temp files
+  removed; 6 pods, 0 Jobs, health/API/staging HTTP+HTTPS 200, disk ~4.7 GiB.
+  Tests domain **61** (+3), control plane **346** (+1), operator **33** (+1);
+  fmt/clippy `-D warnings` clean. Next: PHP runtime follow-up — expose captured
+  wake times in environment status/dashboard (observability), or pick from
+  docs/10.
 - **Loop 790 shipped:** Laravel PHP runtime Phase 9 (fixture E2E + previews +
   scale-to-zero). Fixed preview database branching for resource-backed
   environments: `services/preview_branches.rs::resolve_database_url` /
@@ -4136,11 +4164,19 @@ vertical slice.
 > resource/env-secret `DATABASE_URL` (explicit sealed env first, then `envFrom`
 > order) with a unit test. Details in `docs/07` and the loop 790 entry above.
 >
-> **Next candidate — Laravel PHP runtime follow-up: deploy-time `schedule:list`
-> wake capture.** Capture `php artisan schedule:list` output at deploy time and
-> store deterministic wake times for sleeping environments (Laravel Cloud
-> model), preserving scheduler APIs/dashboard/CLI/MCP and doctor `onOneServer()`
-> guidance (docs/37 §5.4/§9). Follow-up only; Phase 9 is complete.
+> **Shipped at loop 791 — Laravel PHP runtime follow-up: deploy-time
+> `schedule:list` wake capture.** PHP deploys run `php artisan schedule:list`,
+> store parsed UTC cron expressions in CR `scheduleWakeTimes`, and the operator
+> wakes sleeping scale-to-zero environments at due times; scheduler APIs/
+> dashboard/CLI/MCP unchanged, doctor notes `onOneServer()`. Live capture,
+> redeploy replacement, sleeping-env wake (asleep through the non-due minute,
+> woke at 01:15 UTC), and cleanup verified; details in `docs/07` and the loop
+> 791 entry above.
+>
+> **Next candidate — PHP runtime wake-time observability.** Expose the captured
+> `scheduleWakeTimes` (and count) in environment status/API + dashboard/CLI so
+> operators can see why/when a sleeping environment will wake, with OpenAPI/
+> client/docs updates and a live probe. Unblocked; small vertical slice.
 >
 > Keep disk headroom in mind (~4.7 GB free on `/`; use the SSD target
 > `/Volumes/PortableSSD/stratus-release-target` and

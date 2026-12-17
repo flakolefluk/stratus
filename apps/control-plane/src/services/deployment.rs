@@ -242,6 +242,10 @@ impl OperatorDeployTarget {
 
 impl OperatorDeployTarget {
     async fn command_logs(&self, job: &str) -> Result<String, String> {
+        self.container_logs(job, "deploy").await
+    }
+
+    async fn container_logs(&self, job: &str, container: &str) -> Result<String, String> {
         let pods: Api<Pod> = Api::namespaced(self.client.clone(), &self.namespace);
         let list = pods
             .list(&kube::api::ListParams::default().labels(&format!("job-name={job}")))
@@ -257,7 +261,7 @@ impl OperatorDeployTarget {
         pods.logs(
             &name,
             &LogParams {
-                container: Some("deploy".to_string()),
+                container: Some(container.to_string()),
                 ..Default::default()
             },
         )
@@ -783,6 +787,153 @@ impl DeployTarget for OperatorDeployTarget {
         }
 
         Err("post-deploy command did not finish within 5 minutes".to_string())
+    }
+
+    async fn capture_schedule(&self, image: &str) -> Result<Option<Vec<String>>, String> {
+        let Some(environment) = self
+            .environments()
+            .get_opt(&self.environment)
+            .await
+            .map_err(|error| error.to_string())?
+        else {
+            return Ok(None);
+        };
+        let pull_secrets = pull_secrets_from(&environment.data);
+        let env = environment
+            .data
+            .pointer("/spec/env")
+            .and_then(serde_json::Value::as_object)
+            .map(|env| {
+                env.iter()
+                    .filter_map(|(key, value)| {
+                        value.as_str().map(|value| EnvVar {
+                            name: key.clone(),
+                            value: Some(crate::services::secrets_at_rest::open_value(value)),
+                            ..Default::default()
+                        })
+                    })
+                    .collect::<Vec<_>>()
+            })
+            .unwrap_or_default();
+        let mut env_from = vec![EnvFromSource {
+            secret_ref: Some(SecretEnvSource {
+                name: format!("{}-secrets", self.environment),
+                optional: Some(true),
+            }),
+            ..Default::default()
+        }];
+        for resource in environment
+            .data
+            .pointer("/spec/resources")
+            .and_then(serde_json::Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(serde_json::Value::as_str)
+        {
+            env_from.push(EnvFromSource {
+                secret_ref: Some(SecretEnvSource {
+                    name: format!("{resource}-env"),
+                    optional: Some(true),
+                }),
+                ..Default::default()
+            });
+        }
+
+        let stamp = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_nanos();
+        let name = format!("{}-schedule-{stamp}", self.environment);
+        let command = vec!["php".to_string(), "artisan".to_string(), "schedule:list".to_string()];
+        let job = Job {
+            metadata: ObjectMeta {
+                name: Some(name.clone()),
+                namespace: Some(self.namespace.clone()),
+                labels: Some(BTreeMap::from([(
+                    "stratus.dev/schedule-capture".to_string(),
+                    self.environment.clone(),
+                )])),
+                annotations: Some(BTreeMap::from([("stratus.dev/command".to_string(), command.join(" "))])),
+                ..Default::default()
+            },
+            spec: Some(JobSpec {
+                backoff_limit: Some(0),
+                ttl_seconds_after_finished: Some(600),
+                template: PodTemplateSpec {
+                    metadata: Some(ObjectMeta {
+                        labels: Some(BTreeMap::from([
+                            ("stratus.dev/component".to_string(), "schedule-capture".to_string()),
+                            ("stratus.dev/schedule-capture".to_string(), self.environment.clone()),
+                        ])),
+                        ..Default::default()
+                    }),
+                    spec: Some(PodSpec {
+                        restart_policy: Some("Never".to_string()),
+                        containers: vec![Container {
+                            name: "schedule".to_string(),
+                            image: Some(image.to_string()),
+                            command: Some(command),
+                            env: Some(env),
+                            env_from: Some(env_from),
+                            ..Default::default()
+                        }],
+                        image_pull_secrets: pull_secrets,
+                        ..Default::default()
+                    }),
+                },
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+
+        let jobs: Api<Job> = Api::namespaced(self.client.clone(), &self.namespace);
+        jobs.patch(
+            &name,
+            &PatchParams::apply("stratus-control-plane").force(),
+            &Patch::Apply(job),
+        )
+        .await
+        .map_err(|error| error.to_string())?;
+
+        let mut succeeded = false;
+        for _ in 0..45 {
+            if let Ok(Some(job)) = jobs.get_opt(&name).await {
+                let status = job.status.unwrap_or_default();
+                if status.succeeded.unwrap_or(0) > 0 {
+                    succeeded = true;
+                    break;
+                }
+                if status.failed.unwrap_or(0) > 0 {
+                    let logs = self.container_logs(&name, "schedule").await.unwrap_or_default();
+                    let _ = jobs.delete(&name, &DeleteParams::background()).await;
+                    return Err(format!("schedule:list failed: {logs}"));
+                }
+            }
+            tokio::time::sleep(Duration::from_secs(2)).await;
+        }
+
+        let logs = if succeeded {
+            self.container_logs(&name, "schedule").await.unwrap_or_default()
+        } else {
+            String::new()
+        };
+        let _ = jobs.delete(&name, &DeleteParams::background()).await;
+
+        if !succeeded {
+            return Err("schedule:list timed out".to_string());
+        }
+
+        let expressions = stratus_domain::parse_schedule_list(&logs);
+        self.environments()
+            .patch(
+                &self.environment,
+                &PatchParams::default(),
+                &Patch::Merge(json!({ "spec": { "scheduleWakeTimes": expressions } })),
+            )
+            .await
+            .map_err(|error| error.to_string())?;
+
+        Ok(Some(expressions))
     }
 }
 

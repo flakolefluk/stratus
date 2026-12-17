@@ -11996,3 +11996,47 @@ cleanup: app deleted 204 (cascade env/resources/queue/secrets/deployments),
 Tests: control plane **345** (+1 preview database URL resolution), client 5;
 fmt and clippy (`-D warnings`) clean. Next PHP follow-up: deploy-time
 `schedule:list` wake capture for sleeping environments.
+
+## Laravel PHP runtime — deploy-time `schedule:list` wake capture (loop 791)
+
+Closed the remaining PHP scheduler follow-up from `docs/37` §5.4/§9:
+
+- `crates/domain/src/schedule.rs` adds dependency-free 5-field UTC cron
+  validation/matching (lists, ranges, steps, Sunday 0/7, DOM/DOW OR semantics)
+  and `parse_schedule_list`, which extracts unique cron expressions from
+  Laravel/Symfony table rows or plain whitespace rows.
+- Deploy target captures `php artisan schedule:list` as a one-shot Job after
+  the PHP rollout (image + env/secrets/resources), parses its log, and patches
+  `spec.scheduleWakeTimes` on the `Environment` CR. Capture is best-effort: a
+  failed or timed-out capture logs a warning and never fails the deploy.
+  Rollback/retry/approval paths reuse the same deploy job.
+- `EnvironmentSpec`/CRD gain `scheduleWakeTimes`; the operator evaluates it in
+  UTC and wakes a sleeping scale-to-zero environment (`replicas: 0`,
+  `scheduler: true`, not paused, outside an asleep awake window) by patching
+  `replicas: 1`, requeueing at most every 15 s while wake times are stored.
+  Existing scheduler API/dashboard/CLI/MCP surfaces are unchanged; PHP doctor
+  schedule guidance mentions the capture and the `onOneServer()` caveat. The
+  fixture artisan supports `FIXTURE_SCHEDULE_CRON`/`FIXTURE_SCHEDULE_TASK`.
+- Verified live on kind with throwaway app `php-wake-probe` (`php-laravel`) +
+  env `php-wake-probe-env` (`scheduler: true`, `scaleToZero: true`, prebuilt
+  fixture image `host.docker.internal:5050/stratus/php-fixture:schedule` built
+  from the Zot PHP base):
+  - deploy 259 succeeded; capture Job logged the fixture table and the CR
+    stored `scheduleWakeTimes: ["* * * * *"]`.
+  - redeploy 260 with `FIXTURE_SCHEDULE_CRON=15 1 * * *` succeeded and replaced
+    the CR value with `["15 1 * * *"]`.
+  - User-visible scheduler preserved: CronJob `php-wake-probe-env-scheduler`
+    `* * * * *` command `["php","artisan","schedule:run"]`; gateway `/up` 200.
+  - patched CR `replicas: 0` at 01:13:54 UTC; operator kept it at 0 through
+    01:15:02 and logged `waking sleeping environment for scheduled task` at
+    01:15:09, patching `replicas: 1` and rolling the Deployment to `1/1` Ready.
+  - cleanup: app deleted 204 (env/CR/CronJob/pods gone), Zot
+    `stratus/php-fixture` manifest deleted (catalog back to
+    `[siren, stratus/php, stratus/rust]`), host/node fixture images and temp
+    files removed; 6 default pods, 0 Jobs, control-plane/gateway health 200,
+    staging HTTP/HTTPS 200, API auth 200, host disk ~4.7 GiB free.
+
+Tests: domain **61** (+3 cron parsing/matching), control plane **346** (+1 PHP
+deploy capture best-effort), operator **33** (+1 sleeping-env wake due);
+fmt and clippy (`-D warnings`) clean. Control plane and operator release
+binaries rebuilt via watchdog and restarted detached.

@@ -66,8 +66,13 @@
 > queue worker + one-off job, scheduler run/list, preview PR branch database
 > copy/refresh/drop with isolated branch build, scale-to-zero wake, and
 > preview database branching now resolves resource/env-secret `DATABASE_URL`
-> (explicit sealed env first, then `envFrom` priority). Remaining PHP follow-up:
-> deploy-time `schedule:list` wake capture.** v0.1 remains Laravel Rust only
+> (explicit sealed env first, then `envFrom` priority). The follow-up
+> deploy-time `schedule:list` wake capture shipped in loop 791: PHP deploys run
+> `php artisan schedule:list` after rollout, parse UTC cron expressions
+> (`stratus_domain::parse_schedule_list`) and store them on the Environment CR
+> as `scheduleWakeTimes`; the operator wakes a sleeping scale-to-zero
+> environment (`replicas: 0`) when a captured expression is due, and doctor
+> schedule guidance notes the capture plus the `onOneServer()` caveat.** v0.1 remains Laravel Rust only
 > (`docs/05-dogfood-siren.md`, `docs/30-support-matrix.md`) and its launch
 > checklist is unchanged. Nothing here changes the v0.1 scope or acceptance
 > checklist.
@@ -414,8 +419,18 @@ Stratus use `DATABASE_URL`/`REDIS_URL`. The plan:
   with no privilege escalation, and have a 90 s termination grace so the
   current job can finish on SIGTERM. The fixture artisan now supports
   `schedule:run` and `queue:work` (`--once`/`--stop-when-empty` records a job
-  row). Deploy-time schedule capture remains follow-up work before sleeping
-  environments can wake on scheduled tasks.
+  row). **Loop 791:** deploy-time schedule capture is live. After a PHP
+  rollout, the deploy target runs `php artisan schedule:list` as a one-shot
+  Job, parses unique 5-field UTC cron expressions from its output (Laravel
+  table or plain rows), and patches `spec.scheduleWakeTimes` on the
+  `Environment` CR (best-effort; capture failure never fails a deploy). The
+  operator evaluates those expressions each UTC minute and wakes a sleeping
+  `scaleToZero` environment (`replicas: 0`, not paused, outside an asleep
+  awake window) by patching `replicas: 1`, with a 15s requeue while wake
+  times are stored. Existing scheduler APIs/dashboard/CLI/MCP are unchanged,
+  and the doctor schedule guidance keeps the `onOneServer()` caveat. The
+  fixture supports `FIXTURE_SCHEDULE_CRON`/`FIXTURE_SCHEDULE_TASK` for
+  deterministic capture tests.
 
 ## 6. Control plane, doctor and interface work
 

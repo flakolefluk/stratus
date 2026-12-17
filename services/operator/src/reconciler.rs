@@ -27,8 +27,9 @@ use crate::resources::{
     database_replica_deployment_for_with_promotion, database_replica_pvc_for, database_replica_service_for,
     database_secret_for, database_service_for, database_wake_deployment_for, database_wal_pvc_for,
     deployment_for_with_replicas, egress_network_policy_for, environment_for_preview, pod_disruption_budget_for,
-    queue_deployment_for, reverb_deployment_for, reverb_service_for, scheduled_replicas, scheduler_cronjob_for,
-    service_for, wake_proxy_role, wake_proxy_role_binding, wake_proxy_service_account, within_awake_window,
+    queue_deployment_for, reverb_deployment_for, reverb_service_for, schedule_wake_due, scheduled_replicas,
+    scheduler_cronjob_for, service_for, wake_proxy_role, wake_proxy_role_binding, wake_proxy_service_account,
+    within_awake_window,
 };
 
 /// Apply the shared wake-proxy identity into a namespace.
@@ -107,19 +108,34 @@ pub async fn reconcile_environment(environment: Arc<Environment>, ctx: Arc<Conte
     let params = PatchParams::apply("stratus-operator").force();
 
     let deployments: Api<Deployment> = Api::namespaced(ctx.client.clone(), &namespace);
-    let now_minutes = ((std::time::SystemTime::now()
+    let environments: Api<Environment> = Api::namespaced(ctx.client.clone(), &namespace);
+    let now_seconds = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap_or_default()
-        .as_secs()
-        % 86_400)
-        / 60) as u16;
+        .as_secs() as i64;
+    let now_minutes = ((now_seconds % 86_400) / 60) as u16;
     let awake_window = awake_window(&environment);
     let scheduled_asleep = awake_window.is_some_and(|(start, end)| !within_awake_window(now_minutes, start, end));
+    let wake_now = !scheduled_asleep && schedule_wake_due(&environment, now_seconds);
+    if wake_now {
+        environments
+            .patch(
+                &name,
+                &PatchParams::default(),
+                &Patch::Merge(json!({ "spec": { "replicas": 1 } })),
+            )
+            .await?;
+        info!(environment = %name, "waking sleeping environment for scheduled task");
+    }
     let replica_schedule = scheduled_replicas(&environment, now_minutes);
     let replicas = if environment.spec.paused || scheduled_asleep {
         Some(0)
     } else if environment.spec.max_replicas.is_none() {
-        Some(replica_schedule.unwrap_or(environment.spec.replicas) as i32)
+        Some(if wake_now {
+            1
+        } else {
+            replica_schedule.unwrap_or(environment.spec.replicas) as i32
+        })
     } else {
         None
     };
@@ -262,7 +278,6 @@ pub async fn reconcile_environment(environment: Arc<Environment>, ctx: Arc<Conte
         canary_ready_replicas,
         url: Some(format!("https://{name}")),
     };
-    let environments: Api<Environment> = Api::namespaced(ctx.client.clone(), &namespace);
     environments
         .patch_status(
             &name,
@@ -280,6 +295,9 @@ pub async fn reconcile_environment(environment: Arc<Environment>, ctx: Arc<Conte
     };
     if awake_window.is_some() || environment.spec.scheduled_replicas.is_some() {
         requeue = requeue.min(60);
+    }
+    if !environment.spec.schedule_wake_times.is_empty() {
+        requeue = requeue.min(15);
     }
     Ok(Action::requeue(Duration::from_secs(requeue)))
 }

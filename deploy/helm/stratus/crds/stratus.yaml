@@ -122,6 +122,11 @@ spec:
                   type: array
                   items:
                     type: string
+                scheduleWakeTimes:
+                  type: array
+                  description: UTC cron expressions captured from schedule:list at deploy time
+                  items:
+                    type: string
                 deployCommand:
                   type: string
                 postDeployCommand:

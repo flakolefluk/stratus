@@ -175,7 +175,13 @@ if ($command === 'queue:work') {
 }
 
 if ($command === 'schedule:list') {
-    echo "fixture schedule: no scheduled commands\n";
+    $cron = fixture_env('FIXTURE_SCHEDULE_CRON', '0 3 * * *');
+    $task = fixture_env('FIXTURE_SCHEDULE_TASK', 'fixture:nightly');
+    echo "+------------------+---------------+----------------------+\n";
+    echo "| Task             | Expression    | Next Due             |\n";
+    echo "+------------------+---------------+----------------------+\n";
+    echo "| {$task} | {$cron} | Next Due: 1 day      |\n";
+    echo "+------------------+---------------+----------------------+\n";
     exit(0);
 }
 

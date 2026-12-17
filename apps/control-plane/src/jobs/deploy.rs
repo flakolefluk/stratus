@@ -36,6 +36,11 @@ pub trait DeployTarget {
     async fn wait_ready(&self, image: &str) -> Result<(), String>;
     async fn rollback(&self, image: &str, config: Option<&serde_json::Value>) -> Result<(), String>;
     async fn post_deploy(&self) -> Result<(), String>;
+    /// Capture the app's `schedule:list` after a rollout and store its wake
+    /// times. Best-effort: runtimes without support return `None`.
+    async fn capture_schedule(&self, _image: &str) -> Result<Option<Vec<String>>, String> {
+        Ok(None)
+    }
 }
 
 /// Persists the deployment status after every transition.
@@ -58,6 +63,7 @@ pub struct DeployJob<'a, B, T, S> {
     pub deployment_id: i64,
     pub application: &'a str,
     pub environment: &'a str,
+    pub runtime: &'a str,
     pub notifications_url: Option<&'a str>,
     pub notifications_secret: Option<&'a str>,
     pub notifications_email: Option<&'a str>,
@@ -173,6 +179,26 @@ where
 
         run.apply(DeployEvent::HealthPassed)?;
         persist(self.store, self.deployment_id, &run).await?;
+
+        if stratus_domain::RuntimeKind::parse(self.runtime) == Some(stratus_domain::RuntimeKind::LaravelPhp) {
+            match self.target.capture_schedule(&build.image).await {
+                Ok(Some(expressions)) => {
+                    tracing::info!(
+                        deployment_id = self.deployment_id,
+                        environment = self.environment,
+                        count = expressions.len(),
+                        "captured schedule wake times"
+                    );
+                }
+                Ok(None) => {}
+                Err(error) => tracing::warn!(
+                    deployment_id = self.deployment_id,
+                    environment = self.environment,
+                    %error,
+                    "schedule capture failed; continuing deployment"
+                ),
+            }
+        }
 
         if self.is_cancelled().await? {
             let _ = self.store.set_failure(self.deployment_id, "cancelled").await;
@@ -295,6 +321,7 @@ mod tests {
         fail_rollout: bool,
         fail_ready: bool,
         fail_post: bool,
+        fail_capture: bool,
     }
 
     impl DeployTarget for FakeTarget {
@@ -333,6 +360,14 @@ mod tests {
                 return Err("post deploy failed".to_string());
             }
             Ok(())
+        }
+
+        async fn capture_schedule(&self, _image: &str) -> Result<Option<Vec<String>>, String> {
+            self.calls.lock().unwrap().push("capture_schedule");
+            if self.fail_capture {
+                return Err("schedule failed".to_string());
+            }
+            Ok(Some(vec!["0 3 * * *".to_string()]))
         }
     }
 
@@ -388,6 +423,7 @@ mod tests {
             deployment_id: 7,
             application: "siren",
             environment: "production",
+            runtime: "laravel-rust",
             notifications_url: None,
             notifications_secret: None,
             notifications_email: None,
@@ -433,6 +469,40 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn php_deploy_captures_schedule_but_keeps_going_on_failure() {
+        let plan = plan();
+        let backend = FakeBuildBackend::default();
+        let target = FakeTarget {
+            fail_capture: true,
+            ..Default::default()
+        };
+        let store = FakeStore::default();
+        let context = PathBuf::from("/workspace");
+
+        let job = DeployJob {
+            deployment_id: 7,
+            application: "phpfx",
+            environment: "production",
+            runtime: "php-laravel",
+            notifications_url: None,
+            notifications_secret: None,
+            notifications_email: None,
+            notifications_slack: None,
+            previous_image: None,
+            previous_config: None,
+            plan: &plan,
+            context: &context,
+            backend: &backend,
+            target: &target,
+            store: &store,
+        };
+        let state = job.run().await.unwrap();
+
+        assert_eq!(state, DeploymentState::Succeeded);
+        assert!(target.calls.lock().unwrap().contains(&"capture_schedule"));
+    }
+
+    #[tokio::test]
     async fn build_failure_stops_before_rollout() {
         struct FailingBackend;
 
@@ -452,6 +522,7 @@ mod tests {
             deployment_id: 7,
             application: "siren",
             environment: "production",
+            runtime: "laravel-rust",
             notifications_url: None,
             notifications_secret: None,
             notifications_email: None,

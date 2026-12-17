@@ -164,6 +164,7 @@ pub fn environment_for_preview(preview: &Preview, base: Option<&Environment>) ->
         resources: Vec::new(),
         scheduler: false,
         scheduler_command: Vec::new(),
+        schedule_wake_times: Vec::new(),
         deploy_command: None,
         post_deploy_command: None,
         canary_weight: None,
@@ -329,6 +330,20 @@ pub fn scheduled_replicas(environment: &Environment, minutes: u16) -> Option<u32
     let replicas = environment.spec.scheduled_replicas?;
 
     within_awake_window(minutes, start, end).then_some(replicas)
+}
+
+/// Whether a sleeping scale-to-zero environment is due to wake for a captured
+/// scheduled task at `epoch_seconds` (UTC).
+pub fn schedule_wake_due(environment: &Environment, epoch_seconds: i64) -> bool {
+    environment.spec.scheduler
+        && environment.spec.scale_to_zero
+        && !environment.spec.paused
+        && environment.spec.replicas == 0
+        && environment
+            .spec
+            .schedule_wake_times
+            .iter()
+            .any(|expression| stratus_domain::cron_matches(expression, epoch_seconds))
 }
 
 /// Whether `minutes` (UTC) is inside a window, handling windows that cross midnight.
@@ -2742,6 +2757,7 @@ mod tests {
                 resources: vec!["siren-db".to_string()],
                 scheduler: false,
                 scheduler_command: Vec::new(),
+                schedule_wake_times: Vec::new(),
                 deploy_command: None,
                 post_deploy_command: None,
                 canary_weight: None,
@@ -4052,6 +4068,28 @@ mod tests {
                 .iter()
                 .any(|mount| mount.mount_path == "/data")
         );
+    }
+
+    #[test]
+    fn sleeping_environments_wake_when_a_captured_schedule_is_due() {
+        let mut env = environment();
+        env.spec.replicas = 0;
+        env.spec.scale_to_zero = true;
+        env.spec.scheduler = true;
+        env.spec.schedule_wake_times = vec!["0 3 * * *".to_string()];
+        // 2026-12-17 03:00:00 UTC.
+        let due = 1_797_476_400;
+        assert!(schedule_wake_due(&env, due));
+        assert!(!schedule_wake_due(&env, due + 60));
+
+        env.spec.replicas = 1;
+        assert!(!schedule_wake_due(&env, due));
+        env.spec.replicas = 0;
+        env.spec.scale_to_zero = false;
+        assert!(!schedule_wake_due(&env, due));
+        env.spec.scale_to_zero = true;
+        env.spec.paused = true;
+        assert!(!schedule_wake_due(&env, due));
     }
 
     #[test]

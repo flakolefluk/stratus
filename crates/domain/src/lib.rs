@@ -12,6 +12,7 @@ pub mod orchestrator;
 pub mod preview;
 pub mod resources;
 pub mod runtime;
+pub mod schedule;
 
 pub use autoscale::Runtime;
 pub use build::{
@@ -23,3 +24,4 @@ pub use env::{EnvSource, EnvVar, ResolvedEnv, resolve};
 pub use orchestrator::{DeployEvent, DeploymentRun};
 pub use resources::{database_env_aliases, redis_env_aliases, sync_database_aliases, sync_redis_aliases};
 pub use runtime::RuntimeKind;
+pub use schedule::{cron_matches, parse_schedule_list, valid_cron};

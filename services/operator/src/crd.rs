@@ -60,6 +60,10 @@ pub struct EnvironmentSpec {
     pub scheduler: bool,
     #[serde(default)]
     pub scheduler_command: Vec<String>,
+    /// UTC cron expressions captured from `schedule:list` at deploy time;
+    /// sleeping environments wake when a task is due.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub schedule_wake_times: Vec<String>,
     /// Command run as a one-shot Job before the new image takes traffic.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub deploy_command: Option<String>,

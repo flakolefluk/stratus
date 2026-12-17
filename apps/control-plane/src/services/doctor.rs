@@ -372,7 +372,7 @@ fn diagnose_laravel_php(facts: &EnvironmentFacts<'_>) -> Vec<Check> {
     info.push(check(
         "schedule_guidance",
         "info",
-        "The scheduler runs `php artisan schedule:run` every minute and `schedule:list` runs `php artisan schedule:list`.",
+        "The scheduler runs `php artisan schedule:run` every minute; deploys capture `php artisan schedule:list` UTC wake times so scale-to-zero environments wake for due tasks. Use `onOneServer()` for tasks that must not overlap across replicas.",
     ));
 
     info.push(check(

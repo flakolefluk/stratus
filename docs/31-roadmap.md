@@ -51,8 +51,8 @@ with real credentials, keyless cosign, and a fresh-host acceptance run. See
   sizing+override, live fixture verify/scale-to-zero wake loop 788, Phase 8
   per-runtime doctor rules + effective runtime summary on API/dashboard/CLI/
   MCP loop 789, Phase 9 git-built fixture E2E + preview branch DB aliases/
-  refresh/drop + queue/scheduler + scale-to-zero wake loop 790; next:
-  deploy-time `schedule:list` wake capture).
+  refresh/drop + queue/scheduler + scale-to-zero wake loop 790, deploy-time
+  `schedule:list` wake capture + sleeping-env scheduled wake loop 791).
 - Runtime catalog and per-runtime doctor rules.
 - ~~Fleet load test (many tokens, concurrent requests, approval storms,
   budget exhaustion) and capacity guidance.~~ Done (loop 763:

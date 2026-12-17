@@ -742,6 +742,7 @@ async fn start_deployment(
         .and_then(crate::services::snapshots::open_json);
     let application_slug = application.slug.clone();
     let environment_slug = environment.slug.clone();
+    let runtime = application.runtime.clone();
     let notifications_url = application.notifications_url.clone();
     let notifications_secret = application.notifications_secret.clone();
     let notifications_email = application.notifications_email.clone();
@@ -752,6 +753,7 @@ async fn start_deployment(
             deployment_id,
             application: &application_slug,
             environment: &environment_slug,
+            runtime: &runtime,
             notifications_url: notifications_url.as_deref(),
             notifications_secret: notifications_secret.as_deref(),
             notifications_email: notifications_email.as_deref(),
