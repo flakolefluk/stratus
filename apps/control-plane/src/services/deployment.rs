@@ -6,12 +6,13 @@
 use std::collections::BTreeMap;
 use std::time::Duration;
 
-use k8s_openapi::api::apps::v1::Deployment as K8sDeployment;
+use k8s_openapi::api::apps::v1::{Deployment as K8sDeployment, DeploymentStatus};
 use k8s_openapi::api::batch::v1::{Job, JobSpec};
 use k8s_openapi::api::core::v1::{
     Container, EnvFromSource, EnvVar, LocalObjectReference, Pod, PodSpec, PodTemplateSpec, SecretEnvSource,
 };
 use k8s_openapi::apimachinery::pkg::apis::meta::v1::ObjectMeta;
+use k8s_openapi::chrono::{DateTime, Utc};
 use kube::api::{Api, ApiResource, DeleteParams, DynamicObject, LogParams, Patch, PatchParams};
 use laravel::model::update;
 use serde_json::json;
@@ -77,6 +78,22 @@ pub fn duration_bucket(seconds: i64) -> &'static str {
     } else {
         "over_10m"
     }
+}
+
+/// Whether a Deployment's Progressing condition reports a failure for the
+/// rollout that started at or after `since`. A stale `ProgressDeadlineExceeded`
+/// condition left by an earlier failed rollout must not fail a fresh deploy.
+fn rollout_failed(status: &DeploymentStatus, since: DateTime<Utc>) -> bool {
+    status.conditions.as_ref().is_some_and(|conditions| {
+        conditions.iter().any(|condition| {
+            condition.type_ == "Progressing"
+                && (condition.status == "False" || condition.reason.as_deref() == Some("ProgressDeadlineExceeded"))
+                && condition
+                    .last_update_time
+                    .as_ref()
+                    .is_some_and(|updated| updated.0 >= since)
+        })
+    })
 }
 
 /// Seconds from the deployment start to its finish (or last status update).
@@ -533,6 +550,7 @@ impl DeployTarget for OperatorDeployTarget {
 
     async fn wait_ready(&self, image: &str) -> Result<(), String> {
         let deployments: Api<K8sDeployment> = Api::namespaced(self.client.clone(), &self.namespace);
+        let since = Utc::now();
 
         for _ in 0..90 {
             if let Ok(Some(deployment)) = deployments.get_opt(&self.environment).await {
@@ -554,13 +572,7 @@ impl DeployTarget for OperatorDeployTarget {
                 let updated = status.updated_replicas.unwrap_or(0);
                 let available = status.available_replicas.unwrap_or(0);
                 let unavailable = status.unavailable_replicas.unwrap_or(0);
-                let failed = status.conditions.unwrap_or_default().iter().any(|condition| {
-                    condition.type_ == "Progressing"
-                        && (condition.status == "False"
-                            || condition.reason.as_deref() == Some("ProgressDeadlineExceeded"))
-                });
-
-                if failed {
+                if rollout_failed(&status, since) {
                     return Err("rollout deadline exceeded".to_string());
                 }
 
@@ -939,8 +951,13 @@ impl DeployTarget for OperatorDeployTarget {
 
 #[cfg(test)]
 mod tests {
-    use super::{deploy_command, duration_bucket, duration_summary, pull_secrets_from, staged_or_applied};
+    use super::{
+        deploy_command, duration_bucket, duration_summary, pull_secrets_from, rollout_failed, staged_or_applied,
+    };
     use crate::services::build::plan_for;
+    use k8s_openapi::api::apps::v1::{DeploymentCondition, DeploymentStatus};
+    use k8s_openapi::apimachinery::pkg::apis::meta::v1::Time;
+    use k8s_openapi::chrono::{DateTime, Utc};
 
     #[test]
     fn labels_duration_buckets_at_boundaries() {
@@ -1034,5 +1051,49 @@ mod tests {
         let plan = plan_for("siren", "dev", "siren", "registry.local");
 
         assert_eq!(deploy_command(None, &plan, true), None);
+    }
+
+    #[test]
+    fn stale_progress_deadline_condition_does_not_fail_a_fresh_rollout() {
+        let since: DateTime<Utc> = DateTime::parse_from_rfc3339("2026-12-17T16:33:15Z")
+            .unwrap()
+            .with_timezone(&Utc);
+        let condition = |updated: &str, reason: &str, status: &str| DeploymentCondition {
+            type_: "Progressing".to_string(),
+            status: status.to_string(),
+            reason: Some(reason.to_string()),
+            last_update_time: Some(Time(DateTime::parse_from_rfc3339(updated).unwrap().with_timezone(&Utc))),
+            ..Default::default()
+        };
+
+        let stale = DeploymentStatus {
+            conditions: Some(vec![condition(
+                "2026-12-17T14:50:00Z",
+                "ProgressDeadlineExceeded",
+                "False",
+            )]),
+            ..Default::default()
+        };
+        assert!(!rollout_failed(&stale, since));
+
+        let fresh = DeploymentStatus {
+            conditions: Some(vec![condition(
+                "2026-12-17T16:34:00Z",
+                "ProgressDeadlineExceeded",
+                "False",
+            )]),
+            ..Default::default()
+        };
+        assert!(rollout_failed(&fresh, since));
+
+        let healthy = DeploymentStatus {
+            conditions: Some(vec![condition(
+                "2026-12-17T16:34:00Z",
+                "NewReplicaSetAvailable",
+                "True",
+            )]),
+            ..Default::default()
+        };
+        assert!(!rollout_failed(&healthy, since));
     }
 }

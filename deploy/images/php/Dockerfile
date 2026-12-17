@@ -2,12 +2,12 @@
 # Stratus Laravel PHP base image: Nginx + PHP-FPM + Composer + Node.
 #
 # Build args:
-#   PHP_VERSION   8.5 (default) or 8.6  -> ghcr.io/stratus/php:<version>-fpm-bookworm
+#   PHP_VERSION   8.6 (default) or 8.5  -> ghcr.io/stratus/php:<version>-fpm-bookworm
 #   NODE_VERSION  22 (default) or 24
 #
 # See deploy/images/php/README.md and docs/37-laravel-php-runtime-plan.md.
 
-ARG PHP_VERSION=8.5
+ARG PHP_VERSION=8.6
 ARG NODE_VERSION=22
 
 FROM php:${PHP_VERSION}-fpm-bookworm
@@ -41,6 +41,7 @@ RUN set -eux; \
         libfreetype6-dev \
         libicu-dev \
         libjpeg62-turbo-dev \
+        libonig-dev \
         libpng-dev \
         libpq-dev \
         libzip-dev; \
@@ -57,7 +58,23 @@ RUN set -eux; \
         pdo_pgsql \
         pgsql \
         zip; \
-    pecl install redis; \
+    if ! php -m | grep -qx mbstring; then \
+        docker-php-ext-install mbstring; \
+    fi; \
+    if command -v pecl >/dev/null 2>&1; then \
+        pecl install redis; \
+    else \
+        # PHP 8.6 images dropped PEAR/PECL and phpredis 6.3 does not compile on ZTS 8.6. \
+        curl -fsSL https://pecl.php.net/get/redis-6.4.0RC3.tgz -o /tmp/redis.tgz; \
+        tar -xzf /tmp/redis.tgz -C /tmp; \
+        cd /tmp/redis-6.4.0RC3; \
+        phpize; \
+        ./configure --enable-redis; \
+        make -j"$(nproc)"; \
+        make install; \
+        cd /; \
+        rm -rf /tmp/redis-6.4.0RC3 /tmp/redis.tgz; \
+    fi; \
     docker-php-ext-enable redis; \
     php -r 'foreach (["bcmath","ctype","curl","dom","exif","fileinfo","gd","intl","mbstring","openssl","pcntl","pdo_mysql","pdo_pgsql","pgsql","redis","sodium","xml","zip","opcache"] as $e) { $loaded = $e === "opcache" ? extension_loaded("Zend OPcache") : extension_loaded($e); if (!$loaded) { fwrite(STDERR, "missing PHP extension: $e\n"); exit(1); } }'; \
     rm -rf /tmp/pear /var/lib/apt/lists/*

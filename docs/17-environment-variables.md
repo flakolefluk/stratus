@@ -260,7 +260,7 @@
 
 | Variable | Source |
 | --- | --- |
-| `PHP_VERSION` | Laravel PHP environment setting (`8.5`/`8.6`, patch forms normalize; unsupported -> 422 on build-plan/deploy) |
+| `PHP_VERSION` | Laravel PHP environment setting (`8.5`/`8.6`, default `8.6`, patch forms normalize; unsupported -> 422 on build-plan/deploy) |
 | `PHP_RUNTIME` | Laravel PHP server mode (`fpm` default / `octane` FrankenPHP base variant; unsupported -> 422 on build-plan/deploy; read by `deploy/images/php/php-entrypoint`) |
 | `OCTANE_WORKERS` | Optional Octane worker override (1..512; wins over the Laravel Cloud alias and the `floor(fpm_workers/3)` default) |
 | `LARAVEL_CLOUD_OCTANE_WORKERS` | Laravel Cloud alias for `OCTANE_WORKERS` (effective only when `OCTANE_WORKERS` is unset; filtered from `.env`) |

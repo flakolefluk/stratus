@@ -130,7 +130,7 @@ pub fn config_cache_override(runtime: &str, lookup: impl Fn(&str) -> Option<Stri
 }
 
 /// Default PHP version when the environment does not pin `PHP_VERSION`.
-pub const DEFAULT_PHP_VERSION: &str = "8.5";
+pub const DEFAULT_PHP_VERSION: &str = "8.6";
 
 /// Normalize a PHP version to the base-image `major.minor` tag.
 ///
@@ -157,7 +157,7 @@ pub fn normalize_php_version(raw: &str) -> Option<String> {
 /// Resolve the PHP base-image version for a runtime from environment settings.
 ///
 /// Laravel Rust ignores `PHP_VERSION`. Laravel PHP reads `PHP_VERSION` from
-/// the environment variables and defaults to `8.5`; unsupported values return
+/// the environment variables and defaults to `8.6`; unsupported values return
 /// a clear error instead of building against a missing base tag.
 pub fn resolve_php_version(runtime: &str, variables: Option<&BTreeMap<String, String>>) -> Result<String, String> {
     if RuntimeKind::parse(runtime) != Some(RuntimeKind::LaravelPhp) {
@@ -570,7 +570,7 @@ mod tests {
         assert_eq!(plan.binary, "php-entrypoint");
         assert_eq!(plan.binary_path, "/usr/local/bin/php-entrypoint");
         assert_eq!(plan.deploy_command, "php artisan migrate --force");
-        assert!(plan.dockerfile.contains("FROM ghcr.io/stratus/php:8.5-fpm-bookworm"));
+        assert!(plan.dockerfile.contains("FROM ghcr.io/stratus/php:8.6-fpm-bookworm"));
         assert!(plan.dockerfile.contains("composer install --no-dev"));
         assert!(!plan.dockerfile.contains("cargo build"));
     }
@@ -800,6 +800,7 @@ mod tests {
         assert!(plan.dockerfile.contains("FROM ghcr.io/stratus/php:8.6-fpm-bookworm"));
         assert_eq!(plan.deploy_command, "php artisan migrate --force");
         assert_eq!(normalize_php_version(" 8.5.13 "), Some("8.5".to_string()));
+        assert_eq!(resolve_php_version("php-laravel", None).unwrap(), "8.6");
     }
 
     #[test]
@@ -819,7 +820,7 @@ mod tests {
 
         assert!(error.contains("8.2"));
         assert!(error.contains("use 8.5 or 8.6"));
-        assert_eq!(resolve_php_version("laravel-rust", Some(&env)).unwrap(), "8.5");
+        assert_eq!(resolve_php_version("laravel-rust", Some(&env)).unwrap(), "8.6");
         assert_eq!(runtime_health_defaults("php-laravel"), (Some(10), Some(5)));
         assert_eq!(runtime_health_defaults("laravel-rust"), (None, None));
     }
@@ -842,7 +843,7 @@ mod tests {
         )
         .expect("octane plan");
 
-        assert!(plan.dockerfile.contains("FROM ghcr.io/stratus/php:8.5-octane-bookworm"));
+        assert!(plan.dockerfile.contains("FROM ghcr.io/stratus/php:8.6-octane-bookworm"));
         assert!(plan.dockerfile.contains("ENV PHP_RUNTIME=octane"));
         assert_eq!(
             resolve_php_runtime("php-laravel", Some(&env)).unwrap(),

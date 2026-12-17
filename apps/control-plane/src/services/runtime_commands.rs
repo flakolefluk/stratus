@@ -277,7 +277,7 @@ mod tests {
         let variables = BTreeMap::new();
         let summary = runtime_summary("php-laravel", "phpfx", &json!({ "memoryLimit": "512Mi" }), &variables);
         assert_eq!(summary.runtime, "php-laravel");
-        assert_eq!(summary.php_version.as_deref(), Some("8.5"));
+        assert_eq!(summary.php_version.as_deref(), Some("8.6"));
         assert_eq!(summary.server.as_deref(), Some("fpm"));
         assert_eq!(summary.octane_workers, None);
         assert_eq!(summary.schedule_command, "php artisan schedule:run");

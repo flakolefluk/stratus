@@ -3,12 +3,12 @@
 # The shared php-entrypoint runs `php artisan octane:start` when PHP_RUNTIME=octane.
 #
 # Build args:
-#   PHP_VERSION   8.5 (default) or 8.6  -> ghcr.io/stratus/php:<version>-octane-bookworm
+#   PHP_VERSION   8.6 (default) or 8.5  -> ghcr.io/stratus/php:<version>-octane-bookworm
 #   NODE_VERSION  22 (default) or 24
 #
 # See deploy/images/php/README.md and docs/37-laravel-php-runtime-plan.md.
 
-ARG PHP_VERSION=8.5
+ARG PHP_VERSION=8.6
 ARG NODE_VERSION=22
 
 FROM dunglas/frankenphp:1-php${PHP_VERSION}-bookworm
@@ -38,7 +38,8 @@ RUN set -eux; \
         gnupg \
         unzip \
         default-mysql-client \
-        postgresql-client; \
+        postgresql-client \
+        libonig-dev; \
     curl -fsSL "https://deb.nodesource.com/setup_${NODE_VERSION}.x" | bash -; \
     apt-get install -y --no-install-recommends nodejs; \
     install-php-extensions \
@@ -50,8 +51,25 @@ RUN set -eux; \
         pdo_mysql \
         pdo_pgsql \
         pgsql \
-        redis \
         zip; \
+    if ! php -m | grep -qx mbstring; then \
+        docker-php-ext-install mbstring; \
+    fi; \
+    if command -v pecl >/dev/null 2>&1; then \
+        pecl install redis; \
+    else \
+        # PHP 8.6 images dropped PEAR/PECL and phpredis 6.3 does not compile on ZTS 8.6. \
+        curl -fsSL https://pecl.php.net/get/redis-6.4.0RC3.tgz -o /tmp/redis.tgz; \
+        tar -xzf /tmp/redis.tgz -C /tmp; \
+        cd /tmp/redis-6.4.0RC3; \
+        phpize; \
+        ./configure --enable-redis; \
+        make -j"$(nproc)"; \
+        make install; \
+        cd /; \
+        rm -rf /tmp/redis-6.4.0RC3 /tmp/redis.tgz; \
+    fi; \
+    docker-php-ext-enable redis; \
     php -r 'foreach (["bcmath","ctype","curl","dom","exif","fileinfo","gd","intl","mbstring","openssl","pcntl","pdo_mysql","pdo_pgsql","pgsql","redis","sodium","xml","zip","opcache"] as $e) { $loaded = $e === "opcache" ? extension_loaded("Zend OPcache") : extension_loaded($e); if (!$loaded) { fwrite(STDERR, "missing PHP extension: $e\n"); exit(1); } }'; \
     rm -rf /tmp/pear /var/lib/apt/lists/*
 

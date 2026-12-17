@@ -16,7 +16,7 @@ versions:
   php:
     supported: ["8.5", "8.6"]
     legacy: ["8.3", "8.4"] # security-supported only; add for pinned apps
-    default: "8.5" # move to 8.6 once the Laravel fixture passes
+    default: "8.6" # stock Laravel 13 fixture verified on 8.6 (loop 808)
     source: composer.json config.platform.php / require.php / app setting
   node: ["22", "24"]
 

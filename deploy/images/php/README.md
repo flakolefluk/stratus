@@ -14,13 +14,19 @@ Images are multi-arch (`linux/amd64`, `linux/arm64`) and run as `1000:1000` in
 
 `NODE_VERSION=24` is supported through the build arg for custom builds. The
 Octane variant is `Dockerfile.octane` (based on the official FrankenPHP image);
-build it with `scripts/build-php-image.sh --server octane 8.5`.
+build it with `scripts/build-php-image.sh --server octane 8.6`.
+
+**PHP 8.6 is the default** (`packages/runtime-specs/php-laravel.yaml`); PHP
+8.5 remains supported for apps pinned to it. Official `php:8.6` images dropped
+PEAR/PECL and omit `mbstring`, so the Dockerfiles install `libonig-dev` and
+compile `mbstring` when missing, and build `phpredis` 6.4.0RC3 from source when
+`pecl` is unavailable.
 
 ## Build
 
 ```sh
-docker build --build-arg PHP_VERSION=8.5 --build-arg NODE_VERSION=22 \
-  -t stratus/php:8.5-fpm-bookworm deploy/images/php
+docker build --build-arg PHP_VERSION=8.6 --build-arg NODE_VERSION=22 \
+  -t stratus/php:8.6-fpm-bookworm deploy/images/php
 ```
 
 Multi-arch builds are defined in `.github/workflows/images.yml`. Local dev
@@ -28,14 +34,14 @@ uses `scripts/build-php-image.sh`, which builds the image and can push it to
 the dev Zot registry and/or load it into kind:
 
 ```sh
-scripts/build-php-image.sh --push 8.5          # build + push 127.0.0.1:5050/stratus/php:8.5-fpm-bookworm
+scripts/build-php-image.sh --push 8.6          # build + push 127.0.0.1:5050/stratus/php:8.6-fpm-bookworm
 scripts/build-php-image.sh --push --load-kind 8.5 8.6
 ```
 
 Then point the control plane at the local image tag instead of `ghcr.io`:
 
 ```sh
-STRATUS_BUILD_BASE_IMAGE_PHP=host.docker.internal:5050/stratus/php:8.5-fpm-bookworm
+STRATUS_BUILD_BASE_IMAGE_PHP=host.docker.internal:5050/stratus/php:8.6-fpm-bookworm
 ```
 
 The Laravel Rust base image still uses `STRATUS_BUILD_BASE_IMAGE`; the two
@@ -104,7 +110,7 @@ php artisan octane:start --server="${OCTANE_SERVER:-frankenphp}" \
 ## Smoke check
 
 ```sh
-docker run --rm stratus/php:8.5-fpm-bookworm php-entrypoint --check
+docker run --rm stratus/php:8.6-fpm-bookworm php-entrypoint --check
 ```
 
 The check validates PHP, Composer, Node, Nginx, the generated PHP-FPM pool

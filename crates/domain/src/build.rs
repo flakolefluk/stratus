@@ -235,7 +235,7 @@ impl BuildSpec {
         }
     }
 
-    /// The default Laravel PHP plan (PHP 8.5, Nginx + PHP-FPM entrypoint).
+    /// The default Laravel PHP plan (PHP 8.6, Nginx + PHP-FPM entrypoint).
     pub fn laravel_php(php_version: impl Into<String>) -> Self {
         Self::laravel_php_with(php_version, PhpServer::Fpm)
     }
@@ -271,7 +271,7 @@ impl BuildSpec {
     pub fn for_runtime(runtime: crate::RuntimeKind, binary: impl Into<String>) -> Self {
         match runtime {
             crate::RuntimeKind::LaravelRust => Self::laravel_rust(binary),
-            crate::RuntimeKind::LaravelPhp => Self::laravel_php("8.5"),
+            crate::RuntimeKind::LaravelPhp => Self::laravel_php("8.6"),
         }
     }
 
@@ -579,7 +579,7 @@ mod tests {
         let php = BuildSpec::for_runtime(crate::RuntimeKind::LaravelPhp, "ignored");
         let rust = BuildSpec::for_runtime(crate::RuntimeKind::LaravelRust, "siren");
 
-        assert!(render_dockerfile(&php).contains("ghcr.io/stratus/php:8.5-fpm-bookworm"));
+        assert!(render_dockerfile(&php).contains("ghcr.io/stratus/php:8.6-fpm-bookworm"));
         assert_eq!(rust.binary, "siren");
         assert!(render_dockerfile(&rust).contains("cargo build --release"));
     }

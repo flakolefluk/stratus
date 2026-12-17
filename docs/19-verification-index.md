@@ -435,8 +435,22 @@
 | 791 | Laravel PHP runtime — deploy-time `schedule:list` wake capture | 12000 |
 | 792 | Laravel PHP runtime — wake-time observability | 12044 |
 | 793 | Laravel PHP runtime — next scheduled wake time | 12080 |
+| 794 | Laravel PHP runtime — Reverb fixture injection and WebSocket routing | 12126 |
+| 795 | Laravel PHP runtime — Reverb fixture publish and gateway fan-out | 12174 |
+| 796 | Laravel PHP runtime — monorepo root-directory fixture | 12222 |
+| 797 | Laravel PHP negative/doctor fixtures | 12379 |
+| 798 | Laravel PHP private Composer authentication live proof | 12327 |
+| 799 | Laravel PHP private npm authentication live proof | 12275 |
+| 800 | Laravel PHP runtime — stock Laravel 13 fixture | 12431 |
+| 801 | Laravel PHP runtime — Octane fixture on stock Laravel | 12496 |
+| 802 | Laravel PHP runtime — stock fixture preview acceptance | 12547 |
+| 803 | Laravel PHP runtime — Horizon fixture against external Valkey | 12607 |
+| 804 | Environment variable merge semantics | 12673 |
+| 805 | Laravel PHP runtime — Horizon against bundled managed Cache | 12710 |
+| 806 | Managed-cache queue depth/purge/autoscale through the cache pod | 12765 |
+| 807 | Rust client regeneration and `make ci` parity | 12798 |
+| 808 | PHP 8.6 stock Laravel fixture and default promotion | 12825 |
 
 The handoff and live state are in `docs/08-current-state.md`; the fleet
 runbook is `docs/14-agent-fleet-operations.md` and the failure-recovery runbook
 is `docs/36-operations-runbook.md`.
-| 794 | Laravel PHP runtime — Reverb fixture injection and WebSocket routing | 12126 |

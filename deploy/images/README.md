@@ -8,9 +8,9 @@ Planned images:
 |---|---|
 | `ghcr.io/stratus/rust:1.100-bookworm` | Rust 1.100, cargo, Node 22, npm, git, ca-certificates |
 | `ghcr.io/stratus/php:8.5-fpm-bookworm` | PHP 8.5 FPM, Nginx, Composer, Node 22, Laravel extensions (`php/`, v0.3) |
-| `ghcr.io/stratus/php:8.6-fpm-bookworm` | PHP 8.6 FPM, Nginx, Composer, Node 22, Laravel extensions (`php/`, v0.3) |
+| `ghcr.io/stratus/php:8.6-fpm-bookworm` | PHP 8.6 FPM (default), Nginx, Composer, Node 22, Laravel extensions (`php/`, v0.3) |
 | `ghcr.io/stratus/php:8.5-octane-bookworm` | PHP 8.5 FrankenPHP/Caddy Octane variant, Composer, Node 22, Laravel extensions (`php/`, v0.3) |
-| `ghcr.io/stratus/php:8.6-octane-bookworm` | PHP 8.6 FrankenPHP/Caddy Octane variant, Composer, Node 22, Laravel extensions (`php/`, v0.3) |
+| `ghcr.io/stratus/php:8.6-octane-bookworm` | PHP 8.6 FrankenPHP/Caddy Octane variant (default), Composer, Node 22, Laravel extensions (`php/`, v0.3) |
 | `ghcr.io/stratus/node:26-bookworm` | Post-v0.1 |
 | `ghcr.io/stratus/python:3.14-bookworm` | Post-v0.1 |
 | `ghcr.io/stratus/ruby:4.0-bookworm` | Post-v0.1 |
@@ -38,10 +38,10 @@ Build the PHP base image from `deploy/images/php` locally (or push to the
 dev Zot and load into kind):
 
 ```sh
-scripts/build-php-image.sh --push 8.5 8.6
+scripts/build-php-image.sh --push 8.6
 ```
 
-Then set `STRATUS_BUILD_BASE_IMAGE_PHP=host.docker.internal:5050/stratus/php:8.5-fpm-bookworm`
-(or `8.6`). Add `--server octane` to build the FrankenPHP variant
-(`8.5-octane-bookworm`). See `php/README.md` for labels, smoke checks, and the
-Node 24 build arg.
+Then set `STRATUS_BUILD_BASE_IMAGE_PHP=host.docker.internal:5050/stratus/php:8.6-fpm-bookworm`
+(or `8.5`). PHP 8.6 is the default runtime-spec version. Add `--server octane`
+to build the FrankenPHP variant (`8.6-octane-bookworm`). See `php/README.md`
+for labels, smoke checks, and the Node 24 build arg.

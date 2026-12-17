@@ -3,7 +3,7 @@
 # local Zot registry and/or load it into the dev kind cluster.
 #
 #   scripts/build-php-image.sh                       # build 8.5 + 8.6 locally
-#   scripts/build-php-image.sh 8.5                   # one version
+#   scripts/build-php-image.sh 8.6                   # one version (8.6 is the default runtime)
 #   scripts/build-php-image.sh --push 8.5            # also push to Zot
 #   scripts/build-php-image.sh --push --load-kind 8.5 8.6
 #   scripts/build-php-image.sh --node 24 8.5         # Node 24 variant

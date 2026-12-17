@@ -113,7 +113,19 @@
 > resource secrets and understands Laravel PHP's prefixed Redis queue keys.
 > Loop 805 verified the same Horizon path against a bundled operator-managed
 > `Cache` with secret `REDIS_URL`/`REDIS_*` aliases and fixed failed-job pod
-> host FQDN matching for managed resources.
+> host FQDN matching for managed resources. Loop 808 promoted **PHP 8.6 to the
+> default**: both base-image variants were built and pushed to Zot
+> (`8.6-fpm-bookworm`, `8.6-octane-bookworm`; PHP 8.6 images dropped PEAR/PECL
+> and omit `mbstring`, so the Dockerfiles install `libonig-dev` + `mbstring`
+> and build `phpredis` 6.4.0RC3 from source when `pecl` is absent), the
+> runtime spec / control-plane / domain defaults moved to `8.6`, and the
+> committed `stock-laravel` fixture passed live on PHP 8.6.0 (ZTS): build from
+> Git, default migrate, `/up` HTTP+HTTPS 200, `/fixture` Laravel 13.48 /
+> `php: 8.6.0` / `db_ok` / migrations 4 / scheduler events / config cache /
+> writable storage, and cleanup. The deploy wait now ignores a stale
+> `ProgressDeadlineExceeded` condition from an earlier failed rollout (unit
+> test), so retrying a deployment no longer reports `health_failed` while the
+> new rollout succeeds.
 > v0.1 remains Laravel Rust only
 > (`docs/05-dogfood-siren.md`, `docs/30-support-matrix.md`) and its launch
 > checklist is unchanged. Nothing here changes the v0.1 scope or acceptance
@@ -193,7 +205,7 @@ versions:
   php:
     supported: ["8.5", "8.6"]
     legacy: ["8.3", "8.4"]     # security-supported only; add for pinned apps
-    default: "8.5"             # move to 8.6 once the Laravel fixture passes
+    default: "8.6"             # promoted loop 808 after stock Laravel 13 fixture passed
     source: composer.json config.platform.php / require.php / app setting
   node: ["22", "24"]
 
@@ -252,17 +264,17 @@ scheduler:
     - "Use schedule:work on an always-on worker or schedule:run on a one-minute CronJob."
 ```
 
-Defaults for the first PHP slice: **PHP 8.5** + the current Laravel fixture,
-with **PHP 8.6** in the same image matrix and promoted to default once the
-fixture passes. PHP 8.4 is not the starting point: its active support ends
+Defaults: **PHP 8.6** (promoted in loop 808 after the stock Laravel 13 fixture
+passed live on 8.6), with **PHP 8.5** still supported in the same image
+matrix. PHP 8.4 is not the starting point: its active support ends
 **2026-12-31** (still security-supported to 2028-12-31, so keep it as an
 optional legacy tag for pinned apps). PHP versions and support windows as of
 2026-12-16:
 
 | Branch | Released | Active support until | Security support until | Plan |
 |---|---|---|---|---|
-| 8.6 | 2026-11-19 | 2028-12-31 | 2030-12-31 | Supported; default after fixture passes |
-| 8.5 | 2025-11-20 | 2027-12-31 | 2029-12-31 | Supported; first-slice default |
+| 8.6 | 2026-11-19 | 2028-12-31 | 2030-12-31 | Supported; **default** (loop 808) |
+| 8.5 | 2025-11-20 | 2027-12-31 | 2029-12-31 | Supported; previous default |
 | 8.4 | 2024-11-21 | **2026-12-31** | 2028-12-31 | Optional legacy tag only |
 | 8.3 | 2023-11-23 | 2025-12-31 | 2027-12-31 | Optional legacy tag only |
 | 8.2 | 2022-12-08 | 2024-12-31 | 2026-12-31 | Not planned (EOL) |
@@ -418,11 +430,13 @@ Stratus use `DATABASE_URL`/`REDIS_URL`. The plan:
   `REDIS_CACHE_DB` (`REDIS_CACHE_DB=1` for the default DB). Preview database
   branches rewrite `DATABASE_URL` and derived aliases, preserving explicit
   user overrides. Reverb already injects both `REVERB_*` and `PUSHER_*`.
-- **PHP version setting (shipped loop 785):** the environment variable
-  `PHP_VERSION` (`8.5` or `8.6`, patch forms like `8.5.13` normalize to
-  `8.5`) selects the base image; default remains `8.5`. Unsupported values
-  return 422 on build-plan and deploy. `STRATUS_BUILD_BASE_IMAGE_PHP` still
-  overrides the full base image for local/dev builds.
+- **PHP version setting (shipped loop 785; default 8.6 loop 808):** the
+  environment variable `PHP_VERSION` (`8.5` or `8.6`, patch forms like
+  `8.5.13` normalize to `8.5`) selects the base image; default is `8.6`
+  (promoted after the stock Laravel 13 fixture passed live on PHP 8.6.0).
+  Unsupported values return 422 on build-plan and deploy.
+  `STRATUS_BUILD_BASE_IMAGE_PHP` still overrides the full base image for
+  local/dev builds.
 - **Health defaults (shipped loop 785):** PHP environments created without an
   explicit probe override get `healthInitialDelaySeconds=10` and
   `healthPeriodSeconds=5` against `/up`.
@@ -562,7 +576,9 @@ Stratus use `DATABASE_URL`/`REDIS_URL`. The plan:
    `fixture:event scheduler` task); live kind build/deploy verified `/up`,
    `/`, `/fixture`, migrate output, queue job, scheduler run/CronJob capture,
    zero-downtime v1->v2 redeploy, rollback, and cleanup; also fixed the
-   operator creating the scheduler CronJob before the first image existed)
+   operator creating the scheduler CronJob before the first image existed.
+   Loop 808 verified the same fixture live on **PHP 8.6.0** (ZTS) and promoted
+   8.6 to the default runtime version)
 2. ~~Laravel + Octane (FrankenPHP/Caddy): toggle on, workers sizing, health,
    zero-downtime, wake latency.~~ (shipped loop 801: stock fixture requires
    `laravel/octane` ^2.28 and publishes `config/octane.php` +
@@ -652,15 +668,16 @@ not every legacy version or Octane at once.
 | 14 | ~~Stock fixture preview fixture acceptance~~ (shipped loop 802): live PR branch DB copy/refresh/drop, preview `.env`, isolated branch build, host routing, and cleanup on `stock-laravel`; operator preview secret inheritance (base env secrets -> `<preview>-secrets`, rotation/removal sync, preview overrides preserved, ownership GC), 2 unit tests | 1 |
 | 15 | ~~Laravel Horizon + external Valkey fixture~~ (shipped loop 803): `laravel/horizon` ^5.52 + `config/horizon.php` + failing/backlog fixture jobs; live worker deployment, job processed, failed-job surface/retry, queue autoscale 1->3->1; resource-secret env resolution and Laravel PHP Redis prefix/queue keys fixed | 1 |
 | 16 | ~~Laravel Horizon + bundled managed Cache acceptance~~ (shipped loop 805): operator-managed Cache `<cache>-env` `REDIS_URL`/`REDIS_*` aliases, live Horizon deploy/job/failed-job retry, queue depth 58 and autoscale 1->3->1 on managed Valkey; failed-job pod lookup strips managed service FQDN | 1 |
+| 17 | ~~PHP 8.6 fixture acceptance + default promotion~~ (shipped loop 808): PHP 8.6 FPM/Octane Dockerfiles (phpredis 6.4.0RC3 source build + mbstring fallback for images without PECL), both 8.6 tags built/pushed to Zot, live `stock-laravel` deploy on PHP 8.6.0 with `/up`/`/fixture`/migrate/scheduler verified, default moved to 8.6 across runtime spec/control plane/domain, stale `ProgressDeadlineExceeded` retry fix | 1 |
 
 ## 9. Decisions and risks to settle before/while building
 
-- **PHP version matrix:** start with PHP 8.5 + the current Laravel fixture,
-  add PHP 8.6 in the same matrix and promote it to default once the fixture
-  passes. Do not default to 8.4 (active support ends 2026-12-31); optional
-  legacy 8.3/8.4 tags only for apps pinned there, and no 8.2 (EOL
-  2026-12-31). Base images are multi-arch. Decide whether PHP version is an
-  env setting, application field, or both.
+- **PHP version matrix (resolved loop 808):** PHP 8.6 is the default and
+  passed the stock Laravel 13 fixture live; PHP 8.5 remains supported in the
+  same image matrix. Do not default to 8.4 (active support ends 2026-12-31);
+  optional legacy 8.3/8.4 tags only for apps pinned there, and no 8.2 (EOL
+  2026-12-31). Base images are multi-arch. `PHP_VERSION` is the environment
+  setting (with composer.json detection fallback).
 - **Config cache vs runtime env:** Laravel's `config:cache` bakes env; decide
   "no config cache by default, run `optimize` at start after env render" vs
   "build-time env matches runtime" — prefer correctness first and document

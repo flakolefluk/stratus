@@ -61,7 +61,7 @@ def main() -> int:
 
     # Runtime spec matches the snapshot.
     check('supported: ["8.5", "8.6"]' in spec, "runtime spec should list PHP 8.5/8.6")
-    check('default: "8.5"' in spec, "runtime spec default PHP version")
+    check('default: "8.6"' in spec, "runtime spec default PHP version")
     check('node: ["22", "24"]' in spec, "runtime spec should list Node 22/24")
     check("workdir: /workspace" in spec, "runtime spec workdir")
     check("port: 8080" in spec, "runtime spec port")
@@ -76,7 +76,6 @@ def main() -> int:
     check("config_cache: runtime" in spec, "runtime spec config cache decision")
 
     # Dockerfile matrix and build arguments.
-    check("ARG PHP_VERSION=8.5" in dockerfile, "Dockerfile default PHP_VERSION")
     check("ARG NODE_VERSION=22" in dockerfile, "Dockerfile default NODE_VERSION")
     check(f"ARG PHP_VERSION={fixture['default_php_version']}" in dockerfile, "fixture default PHP matches Dockerfile")
     check(f"ARG NODE_VERSION={fixture['default_node_version']}" in dockerfile, "fixture default Node matches Dockerfile")
@@ -92,6 +91,11 @@ def main() -> int:
 
     # Octane/FrankenPHP base variant (Phase 7).
     octane_dockerfile = (IMAGE_DIR / "Dockerfile.octane").read_text()
+    check("ARG PHP_VERSION=8.6" in octane_dockerfile, "Octane Dockerfile default PHP_VERSION")
+    check("ARG PHP_VERSION=8.6" in dockerfile, "Dockerfile default PHP_VERSION")
+    check("redis-6.4.0RC3" in dockerfile and "redis-6.4.0RC3" in octane_dockerfile, "Dockerfiles build phpredis on PHP 8.6")
+    check("docker-php-ext-install mbstring" in dockerfile and "docker-php-ext-install mbstring" in octane_dockerfile, "Dockerfiles install mbstring when PHP 8.6 omits it")
+    check("libonig-dev" in dockerfile and "libonig-dev" in octane_dockerfile, "Dockerfiles install oniguruma for mbstring on PHP 8.6")
     check("FROM dunglas/frankenphp:1-php${PHP_VERSION}-bookworm" in octane_dockerfile, "octane Dockerfile base FROM")
     check("docker.io/dunglas/frankenphp:1-php${PHP_VERSION}-bookworm" in octane_dockerfile, "octane base image label")
     check('dev.stratus.php.server="octane"' in octane_dockerfile, "octane server label")

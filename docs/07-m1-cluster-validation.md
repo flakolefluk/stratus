@@ -12821,3 +12821,52 @@ generator and the local CI mirror passes end to end again.
 - Live re-check: API health 200 with token, staging HTTP/HTTPS 200, 6 default
   pods, 0 Jobs, only `siren` app, disk **~3.0 GiB free** on `/` after the CI
   run; no throwaway resources were created.
+
+## PHP 8.6 stock Laravel fixture and default promotion (loop 808)
+
+Completed the loop-8 candidate after the 3h ralph pass stopped on an OrbStack
+outage. PHP 8.6 base images were already built/pushed to Zot by the aborted
+iteration; this loop finished verification, fixed a retry bug, and promoted
+8.6 to the default.
+
+- **Base images:** official `php:8.6` dropped PEAR/PECL and omits `mbstring`.
+  `deploy/images/php/Dockerfile` and `Dockerfile.octane` now install
+  `libonig-dev`, compile `mbstring` when missing, and build `phpredis`
+  6.4.0RC3 from source when `pecl` is absent. Zot serves
+  `stratus/php:{8.6-fpm-bookworm,8.6-octane-bookworm}` alongside the 8.5 tags
+  (tags list verified via `/v2/stratus/php/tags/list`).
+- **Default promotion:** `php-laravel.yaml`, control-plane
+  `DEFAULT_PHP_VERSION`/`resolve_php_version`, domain `BuildSpec::for_runtime`,
+  `deploy/images/php` Dockerfile defaults, and
+  `fixtures/expected-images.json` moved to **8.6**; `PHP_VERSION=8.5` remains
+  supported and unit-tested. READMEs, `docs/17`, `docs/30`, `docs/37` updated.
+- **Live verification (kind, throwaway `php86-stock` / `php86-env`, external
+  Postgres `php86_stock`):** deployment **352 succeeded** with
+  `host.docker.internal:5050/php86-stock:manual-352`; pod PHP
+  `8.6.0 (cli) (built: Nov 24 2026) (ZTS)` with `mbstring` and `redis`
+  extensions; `/workspace/.env` mode 0600; `/up` HTTP+HTTPS **200**;
+  `/fixture` reported `laravel 13.48.0`, `php 8.6.0`,
+  `release php86-default`, `db_ok true`, `migrations 4`, `config_cached true`,
+  `storage_writable true`, scheduler events recorded; scheduler CronJob Jobs
+  completed. Build plan rendered `FROM host.docker.internal:5050/stratus/php:8.6-fpm-bookworm`
+  (dev override) and unit tests assert the default `ghcr.io/stratus/php:8.6-fpm-bookworm`
+  plus the 8.6 Octane base.
+- **Retry fix:** deployment 351 succeeded at rollout but was recorded
+  `health_failed` (`rollout deadline exceeded`) because `wait_ready` read a
+  stale `ProgressDeadlineExceeded` condition left by the earlier failed
+  rollout. `services/deployment.rs::rollout_failed` now ignores Progressing
+  failure conditions updated before the current wait started; new unit test
+  covers stale vs fresh conditions. Control plane rebuilt via watchdog
+  (176s) on the SSD target and restarted detached.
+- **Recovery/cleanup:** OrbStack restarted, port-forwards (55432/56379/
+  18084/18443) and operator restarted detached; leftover `php86-env` pod/Job
+  and failed deployment 285/318 artifacts removed. Final cleanup: app delete
+  **204**, `php86_stock` dropped, Zot `php86-stock` manifests + dir removed,
+  node images `manual-318/351/352` removed, git daemon stopped, leftover build
+  secret/configmaps deleted. Final state: 6 default pods, 0 Jobs, apps
+  `[siren]`, API health 200, staging HTTP/HTTPS 200, Zot catalog
+  `[siren, stratus/php, stratus/rust]`, disk **~4.4 GiB free** on `/`.
+- **Tests:** control plane **366** (+1), domain 64, `scripts/test-php-image.py`
+  passes (4 tags, 19 extensions, stock fixture snapshot); full
+  `STRATUS_CI_SKIP_DISK_CHECK=1 STRATUS_CI_TARGET=/Volumes/PortableSSD/stratus-ci-target make ci`
+  passed end to end.

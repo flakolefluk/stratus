@@ -4,7 +4,7 @@
   "port": 8080,
   "user": "1000:1000",
   "entrypoint": "/usr/local/bin/php-entrypoint",
-  "default_php_version": "8.5",
+  "default_php_version": "8.6",
   "default_node_version": "22",
   "extensions": [
     "bcmath",

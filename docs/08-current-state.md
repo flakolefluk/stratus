@@ -6,7 +6,7 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **807 loops**. Loops 610-633 completed multi-cluster end to
+> Snapshot after **808 loops**. Loops 610-633 completed multi-cluster end to
 > end, closed the egress-enforcement proof, finished route telemetry, added
 > ACME issuance, completed the MySQL/Postgres story, and verified a CNPG
 > install. Loops 634-649 implemented the agent-first program (ADR-0010) end to
@@ -210,6 +210,7 @@
 > - **805** Laravel PHP Horizon against bundled managed Cache (operator `<cache>-env` REDIS_URL/REDIS_* aliases, failed-job retry FQDN pod host, live worker/job/retry/depth/autoscale on managed Valkey)
 > - **806** queue depth/purge/autoscale prefer the environment's REDIS_URL (attached resource secret) over `STRATUS_QUEUE_REDIS_URL` and run `redis-cli` in the matching Redis/cache pod, so managed caches work without a port-forward
 > - **807** regenerate the committed Rust client for `BuildPlan.root_directory` and restore `make ci` parity (fmt drift in control plane/operator)
+> - **808** PHP 8.6 stock Laravel fixture live on 8.6.0 + promote 8.6 to default (8.6 FPM/Octane Dockerfiles build phpredis 6.4.0RC3 from source + mbstring fallback; Zot 8.6 tags; deploy 352 succeeded with `/up`/`/fixture`/migrate/scheduler; stale `ProgressDeadlineExceeded` retry fix)
 
 > Remaining v1.0: published images, a real host, keyless cosign, and
 > multi-node HA.
@@ -281,12 +282,13 @@
   on `127.0.0.1:5050` with a fresh SSD registry tree
   (`/Volumes/PortableSSD/stratus-zot/registry`) and serves `siren`
   (`manual-180`, `manual-250`), `stratus/rust` (`1.100-bookworm`), and
-  `stratus/php` (`8.5-fpm-bookworm`, Phase 3 entrypoint refreshed loop 784,
-  Phase 7 Octane entrypoint refreshed loop 788); cert-manager v1.21.3
-  with the `stratus-ca` issuer; disk **~3.0 GiB free** on `/` at loop 807
+  `stratus/php` (`8.5-fpm-bookworm`, `8.5-octane-bookworm`,
+  `8.6-fpm-bookworm`, `8.6-octane-bookworm`); cert-manager v1.21.3
+  with the `stratus-ca` issuer; disk **~4.4 GiB free** on `/` at loop 808
   (release target lives on the SSD `/Volumes/PortableSSD/stratus-release-target`;
   control plane/operator rebuilt there and copied to `/tmp`); control plane
-  restarted at loop 806 (queue Redis env precedence + cache-pod exec), loop
+  restarted at loop 808 (PHP 8.6 default + stale rollout-condition retry fix),
+  loop 806 (queue Redis env precedence + cache-pod exec), loop
   805 (managed-cache failed-job retry pod host; shuffled from
   loop 804/803), loop 799 (private npm build
   secrets + dynamic registry npmrc +
@@ -361,6 +363,32 @@
   `make ci` had drifted since the earlier loops (6 files unformatted plus 8
   clippy warnings in control-plane/operator code); this loop fixed them and
   `make ci` now passes end to end.
+- **Loop 808 shipped:** PHP 8.6 stock Laravel fixture + default promotion
+  (docs/37 §7 item 1 follow-up / §9 decision). PHP 8.6 FPM and Octane
+  Dockerfiles handle official `php:8.6` images without PEAR/PECL/`mbstring`
+  (install `libonig-dev`, compile `mbstring` when missing, build `phpredis`
+  6.4.0RC3 from source when `pecl` is absent); Zot serves
+  `stratus/php:{8.6-fpm-bookworm,8.6-octane-bookworm}`. Promoted PHP 8.6 to
+  the default in `php-laravel.yaml`, control-plane `DEFAULT_PHP_VERSION`/
+  `resolve_php_version`, domain `BuildSpec::for_runtime`, Dockerfile defaults,
+  and `expected-images.json` (8.5 remains supported/tested). Live on kind with
+  throwaway `php86-stock` / `php86-env` and external Postgres `php86_stock`:
+  deployment **352 succeeded** with `manual-352`, pod PHP 8.6.0 (ZTS) with
+  `mbstring`/`redis`, `/up` HTTP+HTTPS 200, `/fixture` Laravel 13.48 /
+  `php 8.6.0` / `db_ok true` / migrations 4 / `config_cached true` /
+  `storage_writable true` / scheduler events, scheduler Jobs complete. Fixed
+  deploy retry after a failed rollout: `services/deployment.rs::rollout_failed`
+  ignores stale `ProgressDeadlineExceeded` conditions older than the current
+  wait (unit test). Recovery from the aborted loop-8 run: restarted OrbStack,
+  port-forwards, operator, and control plane (release rebuilt via watchdog
+  176s on SSD target); cleaned `php86` app/DB/Zot manifests/node images/git
+  daemon/build secret+configmaps. Final: 6 default pods, 0 Jobs, apps
+  `[siren]`, API health 200, staging HTTP/HTTPS 200, Zot catalog
+  `[siren, stratus/php, stratus/rust]`, disk **~4.4 GiB free** on `/`.
+  Tests control plane **366** (+1), domain 64, `scripts/test-php-image.py`
+  passes; full `make ci` passed end to end. Next candidate: live-verify the
+  Laravel Octane/FrankenPHP fixture on the new PHP 8.6 default
+  (`stratus/php:8.6-octane-bookworm`).
 - **Loop 807 shipped:** restored generated-client and `make ci` parity. Ran
   `python3 packages/api-client/generate-rust.py` + `cargo fmt`; the committed
   `packages/api-client/rust/src/lib.rs` dropped the stale `#[serde(default)]`
@@ -3717,9 +3745,9 @@ Staging's env carries `SERVER_HOST=0.0.0.0` and `SERVER_PORT=8080` from loop 351
 Read `AGENTS.md`, this file, then `docs/09-session-performance.md`. Run the
 restart recipe and live checks below. Current state: 6 default pods, deployment 250 on
 staging (`host.docker.internal:5050/siren:manual-250`, laravel-rust 0.4.0),
-production at 0, 0 Jobs/approvals, CI/doctor green (last run loop 775), disk ~3.2 GB free on the
-host, Zot restored on `127.0.0.1:5050` with `stratus/php:8.5-fpm-bookworm`
-(Phase 3 entrypoint refreshed loop 784). The
+production at 0, 0 Jobs/approvals, CI/doctor green (last run loop 807), disk ~4.4 GB free on the
+host, Zot restored on `127.0.0.1:5050` with `stratus/php` 8.5/8.6 FPM + Octane
+tags (PHP 8.6 default promoted loop 808). The
 dashboard deliverables are complete (loops 705 and 735), and the local-image
 harness covers external Postgres, bundled CNPG (633), the bundled Zot registry
 (737), and BuildKit (738). The chart also has an opt-in admission-time image
@@ -3738,9 +3766,11 @@ Laravel PHP runtime Phase 0 abstraction (loop 780), Phase 1 base image
 matrix (loop 782; `stratus/php:8.5-fpm-bookworm` is in local Zot), Phase 2
 build plan/Dockerfile (loop 783), and Phase 3 runtime entrypoint (loop 784).
 Loop 796 shipped the Laravel PHP monorepo root-directory fixture
-(`root_directory` build-plan/Dockerfile/detection + live in-cluster deploy).
-The next unblocked candidate is the Laravel PHP negative/doctor fixtures
-(docs/37 §7 item 8; verify each doctor blocker loudly live);
+(`root_directory` build-plan/Dockerfile/detection + live in-cluster deploy),
+and loop 808 verified `stock-laravel` on PHP 8.6.0 and promoted 8.6 to the
+default runtime version. The next unblocked candidate is live verification of
+the Laravel Octane/FrankenPHP fixture on the PHP 8.6 default
+(`stratus/php:8.6-octane-bookworm`);
 the publishing/cold-install blockers (registry decision still
 open in `docs/33-decision-log.md`, fresh-host acceptance, keyless cosign,
 multi-node HA, Actions billing, DNS-01) remain blocked/decision-bound. If
@@ -4785,21 +4815,34 @@ vertical slice.
 > STRATUS_CI_TARGET=/Volumes/PortableSSD/stratus-ci-target make ci` passes
 > end to end.
 >
-> **Next candidate — PHP 8.6 stock Laravel fixture + default promotion.** The
-> PHP 8.5 fixture, Octane, Horizon, Reverb, previews, monorepo, private auth,
-> and negative/doctor acceptance all pass; Zot currently has
-> `stratus/php:{8.5-fpm-bookworm,8.5-octane-bookworm}`. Build/load
-> `8.6-fpm-bookworm` (and Octane variant if needed), run a live
-> `stock-laravel` deploy with `PHP_VERSION=8.6`, then promote 8.6 to the
-> default runtime-spec version if it passes (docs/37 §9 decision). Remaining
-> v0.1 blockers (published images, real host, keyless cosign, multi-node HA,
-> DNS-01, Actions billing) are blocked/decision-bound.
+> **Shipped at loop 808 — PHP 8.6 stock Laravel fixture + default
+> promotion.** PHP 8.6 FPM/Octane base images built and pushed to Zot
+> (`stratus/php:{8.6-fpm-bookworm,8.6-octane-bookworm}`), with Dockerfile
+> fallbacks for PHP 8.6 images without PEAR/PECL/`mbstring` (`libonig-dev` +
+> `mbstring`, `phpredis` 6.4.0RC3 source build). Live on kind with
+> `stock-laravel` and `PHP_VERSION` default: deployment 352 succeeded, pod
+> PHP 8.6.0 (ZTS), `/up` HTTP+HTTPS 200, `/fixture` Laravel 13.48 / php 8.6.0
+> / `db_ok` / migrations 4 / config cache / scheduler events, scheduler Jobs
+> complete. Default moved to 8.6 across runtime spec, control plane, domain,
+> Dockerfiles, and fixtures; deploy `wait_ready` now ignores stale
+> `ProgressDeadlineExceeded` conditions from an earlier failed rollout (unit
+> test). Details in `docs/07` and the loop 808 entry above.
 >
-> Keep disk headroom in mind (~3.3 GB free on `/` at loop 803; use the SSD
+> **Next candidate — Octane/FrankenPHP fixture live on PHP 8.6 default.**
+> Loop 801 verified Octane live on PHP 8.5 and loop 808 built/pushed
+> `stratus/php:8.6-octane-bookworm` and promoted 8.6 to default, but the
+> Octane fixture has not yet been deployed live on the 8.6 Octane base image.
+> Run `PHP_RUNTIME=octane` with the default PHP version on `stock-laravel`
+> (workers/health/`/fixture`/scale-to-zero wake) and record the result;
+> remaining v0.1 blockers (published images, real host, keyless cosign,
+> multi-node HA, DNS-01, Actions billing) are blocked/decision-bound.
+>
+> Keep disk headroom in mind (~4.4 GB free on `/` at loop 808; use the SSD
 > target `/Volumes/PortableSSD/stratus-release-target` and
-> `/Volumes/PortableSSD/stratus-ci-target`). `stratus/php:8.5-fpm-bookworm`
-> (Phase 7 entrypoint refreshed loop 788) is in local Zot. If a slice exceeds
-> the iteration, commit a clean compiling stage and record the next step here.
+> `/Volumes/PortableSSD/stratus-ci-target`). Local Zot serves
+> `stratus/php:{8.5-fpm-bookworm,8.5-octane-bookworm,8.6-fpm-bookworm,8.6-octane-bookworm}`.
+> If a slice exceeds the iteration, commit a clean compiling stage and record
+> the next step here.
 
 1. ~~**Git-source builds in an in-cluster build Job**~~ (done, loop 407;
    commit pinning in 410; shared BuildKit cache in 426). Remaining: run the
