@@ -217,83 +217,324 @@ if ($command === 'reverb:start') {
         }
         return chr(0x80 | $opcode) . chr(127) . pack('J', $length) . $payload;
     };
+    $write = static function ($socket, string $data): bool {
+        $offset = 0;
+        $length = strlen($data);
+        while ($offset < $length) {
+            $written = @fwrite($socket, substr($data, $offset));
+            if ($written === false || $written === 0) {
+                return false;
+            }
+            $offset += $written;
+        }
+        return true;
+    };
+    $clients = [];
+    $nextClient = 1;
+    $broadcast = static function (string $event, string $channel, $payload) use (&$clients, $frame, $write): int {
+        $message = json_encode([
+            'event' => $event,
+            'channel' => $channel,
+            'data' => $payload,
+        ], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+        $wire = $frame($message);
+        $delivered = 0;
+        foreach ($clients as $id => $client) {
+            if (!$client['ws'] || !isset($client['channels'][$channel])) {
+                continue;
+            }
+            if ($write($client['socket'], $wire)) {
+                $delivered++;
+            } else {
+                @fclose($client['socket']);
+                unset($clients[$id]);
+            }
+        }
+        return $delivered;
+    };
+    $publish = static function (array $payload) use ($broadcast): array {
+        $events = [];
+        if (isset($payload['batch']) && is_array($payload['batch'])) {
+            $events = $payload['batch'];
+        } elseif (isset($payload['name'])) {
+            $events = [$payload];
+        }
+        if (!$events) {
+            return [400, ['error' => 'missing_event']];
+        }
+        $published = 0;
+        $recipients = 0;
+        foreach ($events as $event) {
+            if (!is_array($event) || !isset($event['name']) || !is_string($event['name'])) {
+                continue;
+            }
+            $channels = [];
+            if (isset($event['channels']) && is_array($event['channels'])) {
+                $channels = $event['channels'];
+            } elseif (isset($event['channel']) && is_string($event['channel'])) {
+                $channels = [$event['channel']];
+            }
+            $data = $event['data'] ?? '';
+            foreach ($channels as $channel) {
+                if (!is_string($channel) || $channel === '') {
+                    continue;
+                }
+                $delivered = $broadcast($event['name'], $channel, $data);
+                echo "fixture reverb:start published event={$event['name']} channel={$channel} recipients={$delivered}\n";
+                flush();
+                $recipients += $delivered;
+                $published++;
+            }
+        }
+        if ($published === 0) {
+            return [400, ['error' => 'missing_channel']];
+        }
+        return [200, ['published' => $published, 'recipients' => $recipients]];
+    };
+    $parseFrames = static function (string &$buffer, callable $onFrame): bool {
+        while (true) {
+            $length = strlen($buffer);
+            if ($length < 2) {
+                return true;
+            }
+            $first = ord($buffer[0]);
+            $second = ord($buffer[1]);
+            $opcode = $first & 0x0f;
+            $masked = ($second & 0x80) !== 0;
+            $payloadLength = $second & 0x7f;
+            $offset = 2;
+            if ($payloadLength === 126) {
+                if ($length < 4) {
+                    return true;
+                }
+                $payloadLength = unpack('n', substr($buffer, 2, 2))[1];
+                $offset = 4;
+            } elseif ($payloadLength === 127) {
+                if ($length < 10) {
+                    return true;
+                }
+                $payloadLength = unpack('J', substr($buffer, 2, 8))[1];
+                $offset = 10;
+            }
+            $maskLength = $masked ? 4 : 0;
+            if ($length < $offset + $maskLength + $payloadLength) {
+                return true;
+            }
+            $mask = $masked ? substr($buffer, $offset, 4) : '';
+            $payload = substr($buffer, $offset + $maskLength, $payloadLength);
+            if ($masked && $mask !== '') {
+                $unmasked = '';
+                for ($i = 0; $i < $payloadLength; $i++) {
+                    $unmasked .= $payload[$i] ^ $mask[$i % 4];
+                }
+                $payload = $unmasked;
+            }
+            $buffer = substr($buffer, $offset + $maskLength + $payloadLength);
+            if (!$onFrame($opcode, $payload)) {
+                return false;
+            }
+        }
+    };
     while ($running) {
         if (function_exists('pcntl_signal_dispatch')) {
             pcntl_signal_dispatch();
         }
         $read = [$server];
-        $write = null;
+        foreach ($clients as $client) {
+            $read[] = $client['socket'];
+        }
+        $writeSet = null;
         $except = null;
-        $ready = @stream_select($read, $write, $except, 1);
+        $ready = @stream_select($read, $writeSet, $except, 1);
         if ($ready === false) {
             break;
         }
         if ($ready === 0) {
             continue;
         }
-        $client = @stream_socket_accept($server, 1);
-        if ($client === false) {
-            continue;
-        }
-        stream_set_timeout($client, 5);
-        $request = '';
-        while (!str_contains($request, "\r\n\r\n") && strlen($request) < 16384) {
-            $chunk = fread($client, 4096);
-            if ($chunk === '' || $chunk === false) {
-                break;
-            }
-            $request .= $chunk;
-        }
-        $headers = [];
-        $lines = preg_split("/\r\n/", $request) ?: [];
-        foreach (array_slice($lines, 1) as $line) {
-            if (str_contains($line, ':')) {
-                [$name, $value] = explode(':', $line, 2);
-                $headers[strtolower(trim($name))] = trim($value);
-            }
-        }
-        $key = $headers['sec-websocket-key'] ?? '';
-        if (strtolower($headers['upgrade'] ?? '') === 'websocket' && $key !== '') {
-            $accept = base64_encode(sha1($key . '258EAFA5-E914-47DA-95CA-C5AB0DC85B11', true));
-            fwrite(
-                $client,
-                "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: {$accept}\r\n\r\n"
-            );
-            $data = json_encode(['socket_id' => 'fixture.' . substr($appKey, 0, 4), 'activity_timeout' => 120]);
-            $event = json_encode(['event' => 'pusher:connection_established', 'data' => $data]);
-            fwrite($client, $frame($event));
-            while ($running) {
-                $chunk = @fread($client, 8192);
-                if ($chunk === '' || $chunk === false) {
-                    if (feof($client)) {
-                        break;
-                    }
-                    $meta = stream_get_meta_data($client);
-                    if ($meta['timed_out']) {
-                        break;
-                    }
-                    continue;
+        foreach ($read as $socket) {
+            if ($socket === $server) {
+                while (($connection = @stream_socket_accept($server, 0)) !== false) {
+                    stream_set_blocking($connection, false);
+                    $clients[$nextClient++] = [
+                        'socket' => $connection,
+                        'buffer' => '',
+                        'ws' => false,
+                        'channels' => [],
+                    ];
                 }
-                $opcode = ord($chunk[0]) & 0x0f;
-                if ($opcode === 0x8) {
-                    fwrite($client, $frame('', 0x8));
+                continue;
+            }
+            $clientId = null;
+            foreach ($clients as $id => $client) {
+                if ($client['socket'] === $socket) {
+                    $clientId = $id;
                     break;
                 }
-                if ($opcode === 0x9) {
-                    fwrite($client, $frame('', 0xA));
-                }
             }
-            fclose($client);
-            continue;
+            if ($clientId === null) {
+                continue;
+            }
+            $chunk = @fread($socket, 8192);
+            if ($chunk === '' || $chunk === false) {
+                if ($chunk === false || feof($socket)) {
+                    @fclose($socket);
+                    unset($clients[$clientId]);
+                }
+                continue;
+            }
+            $buffer = $clients[$clientId]['buffer'] . $chunk;
+
+            if (!$clients[$clientId]['ws']) {
+                $headerEnd = strpos($buffer, "\r\n\r\n");
+                if ($headerEnd === false) {
+                    $clients[$clientId]['buffer'] = $buffer;
+                    continue;
+                }
+                $head = substr($buffer, 0, $headerEnd);
+                $lines = preg_split("/\r\n/", $head) ?: [];
+                $requestLine = array_shift($lines) ?: '';
+                $parts = explode(' ', $requestLine);
+                $method = strtoupper($parts[0] ?? 'GET');
+                $target = $parts[1] ?? '/';
+                $path = parse_url($target, PHP_URL_PATH) ?: '/';
+                $headers = [];
+                foreach ($lines as $line) {
+                    if (str_contains($line, ':')) {
+                        [$name, $value] = explode(':', $line, 2);
+                        $headers[strtolower(trim($name))] = trim($value);
+                    }
+                }
+                $contentLength = (int) ($headers['content-length'] ?? 0);
+                $bodyStart = $headerEnd + 4;
+                if (strlen($buffer) < $bodyStart + $contentLength) {
+                    $clients[$clientId]['buffer'] = $buffer;
+                    continue;
+                }
+                $body = substr($buffer, $bodyStart, $contentLength);
+                $key = $headers['sec-websocket-key'] ?? '';
+                if (strtolower($headers['upgrade'] ?? '') === 'websocket' && $key !== '') {
+                    $accept = base64_encode(sha1($key . '258EAFA5-E914-47DA-95CA-C5AB0DC85B11', true));
+                    $write(
+                        $socket,
+                        "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: {$accept}\r\n\r\n"
+                    );
+                    $data = json_encode(['socket_id' => 'fixture.' . substr($appKey, 0, 4), 'activity_timeout' => 120]);
+                    $event = json_encode(['event' => 'pusher:connection_established', 'data' => $data]);
+                    $write($socket, $frame($event));
+                    $clients[$clientId]['ws'] = true;
+                    $clients[$clientId]['buffer'] = substr($buffer, $bodyStart + $contentLength);
+                    echo 'fixture reverb:start websocket connected socket_id=fixture.' . substr($appKey, 0, 4) . "\n";
+                    flush();
+                    continue;
+                }
+                $status = 404;
+                $payload = ['error' => 'not_found', 'path' => $path];
+                if (
+                    $method === 'POST'
+                    && str_starts_with($path, '/apps/')
+                    && (str_ends_with($path, '/events') || str_ends_with($path, '/batch_events'))
+                ) {
+                    $decoded = json_decode($body, true);
+                    if (!is_array($decoded)) {
+                        $status = 400;
+                        $payload = ['error' => 'invalid_json'];
+                    } else {
+                        [$status, $payload] = $publish($decoded);
+                    }
+                } elseif ($path === '/health' || $path === '/up') {
+                    $status = 200;
+                    $payload = ['status' => 'ok'];
+                } elseif ($path === '/') {
+                    $status = 200;
+                    $payload = ['service' => 'fixture-reverb'];
+                }
+                $encoded = json_encode($payload);
+                $reason = $status === 200 ? 'OK' : ($status === 400 ? 'Bad Request' : 'Not Found');
+                $write(
+                    $socket,
+                    "HTTP/1.1 {$status} {$reason}\r\nContent-Type: application/json\r\nContent-Length: "
+                        . strlen($encoded)
+                        . "\r\nConnection: close\r\n\r\n{$encoded}"
+                );
+                @fclose($socket);
+                unset($clients[$clientId]);
+                continue;
+            }
+
+            $closed = false;
+            $parseFrames($buffer, static function (int $opcode, string $payload) use (
+                &$clients,
+                $clientId,
+                $socket,
+                $frame,
+                $write,
+                &$closed
+            ): bool {
+                if ($opcode === 0x8) {
+                    $write($socket, $frame('', 0x8));
+                    $closed = true;
+                    return false;
+                }
+                if ($opcode === 0x9) {
+                    $write($socket, $frame($payload, 0xA));
+                    return true;
+                }
+                if ($opcode !== 0x1) {
+                    return true;
+                }
+                $message = json_decode($payload, true);
+                if (!is_array($message)) {
+                    return true;
+                }
+                $event = $message['event'] ?? '';
+                $data = $message['data'] ?? [];
+                if (is_string($data)) {
+                    $decodedData = json_decode($data, true);
+                    if (is_array($decodedData)) {
+                        $data = $decodedData;
+                    }
+                }
+                if ($event === 'pusher:ping') {
+                    $write($socket, $frame(json_encode(['event' => 'pusher:pong', 'data' => new stdClass()])));
+                    return true;
+                }
+                if ($event === 'pusher:subscribe' && is_array($data)) {
+                    $channel = $data['channel'] ?? null;
+                    if (is_string($channel) && $channel !== '') {
+                        $clients[$clientId]['channels'][$channel] = true;
+                        $response = json_encode([
+                            'event' => 'pusher_internal:subscription_succeeded',
+                            'channel' => $channel,
+                            'data' => new stdClass(),
+                        ]);
+                        $write($socket, $frame($response));
+                        echo "fixture reverb:start subscribed channel={$channel}\n";
+                        flush();
+                    }
+                    return true;
+                }
+                if ($event === 'pusher:unsubscribe' && is_array($data)) {
+                    $channel = $data['channel'] ?? null;
+                    if (is_string($channel)) {
+                        unset($clients[$clientId]['channels'][$channel]);
+                    }
+                    return true;
+                }
+                return true;
+            });
+            if ($closed) {
+                @fclose($socket);
+                unset($clients[$clientId]);
+                continue;
+            }
+            $clients[$clientId]['buffer'] = $buffer;
         }
-        $body = 'fixture reverb';
-        fwrite(
-            $client,
-            "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: " . strlen($body) . "\r\nConnection: close\r\n\r\n{$body}"
-        );
-        fclose($client);
     }
-    fclose($server);
+    foreach ($clients as $client) {
+        @fclose($client['socket']);
+    }
+    @fclose($server);
     echo "fixture reverb:start stopped\n";
     exit(0);
 }

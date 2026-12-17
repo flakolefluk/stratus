@@ -197,6 +197,7 @@
 > - **792** PHP wake-time observability (`schedule_wake_times` + `schedule_wake_count` in environment status API/OpenAPI/Rust client, dashboard Scaling and scheduler section, CLI `env-status`; live API/CLI/MCP/dashboard probe)
 > - **793** next scheduled wake timestamp (domain `next_cron_occurrence`/`format_utc`, `schedule_next_wake_at` on environment status API/OpenAPI/Rust client, dashboard, CLI `env-status`; live API/CLI/MCP/dashboard probe)
 > - **794** Laravel PHP fixture Reverb injection and gateway WebSocket routing (`php artisan reverb:start` runtime command, fixture `.env` `REVERB_*`/`VITE_REVERB_*`/`PUSHER_*` reporting, fixture Pusher WebSocket handshake; live deploy/attach/WS upgrade/detach verified)
+> - **795** Laravel PHP fixture Reverb publish and gateway fan-out (concurrent fixture Pusher server: channel subscribe, ping/pong, `/apps/<id>/events` + `/batch_events` publish, event delivery; live 2-replica gateway fan-out publish/WS receive verified)
 
 > Remaining v1.0: published images, a real host, keyless cosign, and
 > multi-node HA.
@@ -338,6 +339,35 @@
   `make ci` had drifted since the earlier loops (6 files unformatted plus 8
   clippy warnings in control-plane/operator code); this loop fixed them and
   `make ci` now passes end to end.
+- **Loop 795 shipped:** Laravel PHP fixture Reverb publish and gateway
+  fan-out. `deploy/images/php/fixtures/laravel-app/artisan`'s `reverb:start`
+  server is now a non-blocking `stream_select` event loop that handles
+  WebSocket clients and HTTP requests concurrently: Pusher `pusher:subscribe`/
+  `pusher:unsubscribe` track channels and answer
+  `pusher_internal:subscription_succeeded`, `pusher:ping` answers
+  `pusher:pong`, and `POST /apps/<id>/events` (single/channels/batch_events)
+  broadcasts `{event, channel, data}` frames to subscribed sockets and returns
+  JSON `{published, recipients}` (plus `/health`, `/up`, `/`). Logs report
+  `fixture reverb:start subscribed channel=...` and `published event=...
+  channel=... recipients=...`. `scripts/test-php-image.py` snapshots the new
+  subscribe/publish/ping markers. Verified live on kind with throwaway
+  `php-reverb-fanout` (`php-laravel`) + `php-reverb-fanout-env` (prebuilt
+  fixture image from Zot PHP base): deploy 262 succeeded; `POST .../reverb`
+  replicas 2 returned host `ws.php-reverb-fanout-env.siren.local` and two Reverb
+  pods Ready; a raw WS probe through gateway `18084` subscribed to `orders`,
+  got pong, published `POST /apps/10001/events` `order.created` through the
+  gateway (`200 {"published":1,"recipients":1}`), received the event frame on
+  the subscribed socket, gateway logged `fanned out reverb event
+  host=ws.php-reverb-fanout-env.siren.local endpoints=2`, subscriber pod logged
+  `subscribed channel=orders`/`published ... recipients=1` and the other pod
+  `published ... recipients=0`. Cleanup: detach 200, app delete 204 (Reverb/
+  env Deployments + pods gone), Zot `stratus/php-fixture:fanout` manifest
+  deleted (catalog `[siren, stratus/php, stratus/rust]`), node/Docker fixture
+  images and temp probe/build dirs removed; 6 pods, 0 Jobs, gateway/staging
+  HTTP+HTTPS 200, API 200, disk **~4.4 GiB free** on `/`. Tests unchanged
+  (fixture snapshot script extended; control plane 349); no Rust rebuild
+  needed. Next candidate: Laravel PHP monorepo root-directory fixture
+  (`composer.json` in a subdirectory, docs/37 §7 item 6).
 - **Loop 794 shipped:** Laravel PHP fixture Reverb injection and gateway
   WebSocket routing. `services/reverb.rs::reverb_command` runs
   `["php","artisan","reverb:start"]` for `php-laravel` and keeps
@@ -3320,8 +3350,8 @@ rollout (loop 779), the v0.1 → v0.2 upgrade rehearsal (loop 771), and the
 Laravel PHP runtime Phase 0 abstraction (loop 780), Phase 1 base image
 matrix (loop 782; `stratus/php:8.5-fpm-bookworm` is in local Zot), Phase 2
 build plan/Dockerfile (loop 783), and Phase 3 runtime entrypoint (loop 784).
-The next unblocked candidate is Laravel PHP fixture Reverb injection
-(`REVERB_*`/`PUSHER_*`) and gateway WebSocket routing (docs/37 §7 item 4);
+The next unblocked candidate is the Laravel PHP monorepo root-directory
+fixture (`composer.json` in a subdirectory, docs/37 §7 item 6);
 the publishing/cold-install blockers (registry decision still
 open in `docs/33-decision-log.md`, fresh-host acceptance, keyless cosign,
 multi-node HA, Actions billing, DNS-01) remain blocked/decision-bound. If
@@ -4270,10 +4300,18 @@ vertical slice.
 > `artisan reverb:start` serves the Pusher handshake so gateway WebSocket
 > routing was verified live. Details in `docs/07` and the loop 794 entry above.
 >
-> **Next candidate — Laravel PHP Reverb publish/fan-out.** Exercise the fixture
-> Reverb server's Pusher HTTP publish path through the gateway fan-out
-> (`POST /apps/<id>/events`) with a WebSocket client receiving the event;
-> unblocked, vertical slice extending loop 794. Other v1.0 items remain
+> **Shipped at loop 795 — Laravel PHP Reverb publish/fan-out.** The fixture
+> `reverb:start` server is now concurrent (non-blocking `stream_select`),
+> tracks Pusher channel subscriptions, answers ping/pong, and accepts
+> `POST /apps/<id>/events` + `/batch_events` to broadcast event frames to
+> subscribed WebSocket clients. Live 2-replica Reverb behind the gateway
+> verified HTTP publish fan-out to both pods and event receipt on the
+> subscribed pod; details in `docs/07` and the loop 795 entry above.
+>
+> **Next candidate — Laravel PHP monorepo root-directory fixture.** Exercise
+> an application whose `composer.json` lives in a subdirectory (`root_directory`)
+> through build-plan, in-cluster build, and deploy (docs/37 §7 item 6);
+> unblocked, vertical slice extending the PHP fixture. Other v1.0 items remain
 > blocked/decision-bound per the list above.
 >
 > Keep disk headroom in mind (~4.5 GB free on `/`; use the SSD target

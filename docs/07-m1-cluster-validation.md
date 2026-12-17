@@ -12170,3 +12170,51 @@ detached; frontend types/build clean.
 Tests: control plane **349** (+1 PHP/Rust Reverb command); fixture snapshot
 test extended; fmt clean. Control plane release binary rebuilt via watchdog
 (77s) and restarted detached.
+
+## Laravel PHP runtime — Reverb fixture publish and gateway fan-out (loop 795)
+
+- `deploy/images/php/fixtures/laravel-app/artisan` `reverb:start` is now a
+  non-blocking `stream_select` server handling WebSocket clients and HTTP
+  requests concurrently. WebSocket frames: `pusher:subscribe` /
+  `pusher:unsubscribe` track channel membership and answer
+  `pusher_internal:subscription_succeeded`; `pusher:ping` answers
+  `pusher:pong`; close/ping frames are handled. HTTP: `POST
+  /apps/<id>/events` (single `channel` or `channels` array) and
+  `/batch_events` (`batch` list) JSON `{name, channel(s), data}` broadcast
+  `{event, channel, data}` frames to subscribed sockets for each channel and
+  return `{"published": n, "recipients": n}`; `/health`, `/up`, and `/` return
+  JSON status. Logs emit `fixture reverb:start websocket connected`,
+  `subscribed channel=...`, and `published event=... channel=...
+  recipients=...`.
+- `scripts/test-php-image.py` snapshots the new subscription, publish/fan-out,
+  and ping/pong markers.
+- Verified live on kind with throwaway app `php-reverb-fanout`
+  (`php-laravel`) and env `php-reverb-fanout-env` (prebuilt fixture image
+  `host.docker.internal:5050/stratus/php-fixture:fanout` built from the Zot
+  PHP base, `deployCommand: php artisan optimize`):
+  - deploy 262 succeeded; `/up` 200; `POST
+    /api/environments/php-reverb-fanout-env/reverb` with `replicas: 2`,
+    `allowed_origins: "127.0.0.1"` returned 200, host
+    `ws.php-reverb-fanout-env.siren.local`, two Reverb pods Ready
+    (`10.244.0.41`, `10.244.0.43`).
+  - Raw WS probe through gateway `127.0.0.1:18084` with host
+    `ws.php-reverb-fanout-env.siren.local`, path `/app/<key>?protocol=7`,
+    origin `http://127.0.0.1`: `101 Switching Protocols`,
+    `pusher:connection_established` (`socket_id: fixture.ILPM`), subscribed to
+    `orders` (`pusher_internal:subscription_succeeded`), ping -> pong, then
+    `POST /apps/10001/events` `{"name":"order.created","channel":"orders",
+    "data":"{\"message\":\"hello-fanout\",\"seq\":1}"}` through the gateway
+    returned `200 {"published":1,"recipients":1}` and the subscribed socket
+    received `{"event":"order.created","channel":"orders","data":...}`.
+  - Gateway log confirmed `fanned out reverb event
+    host=ws.php-reverb-fanout-env.siren.local endpoints=2`; subscriber pod
+    logged `websocket connected`, `subscribed channel=orders`, `published ...
+    recipients=1`, while the other pod logged `published ... recipients=0`.
+  - Cleanup: `DELETE .../reverb` 200 `enabled: false`, app delete 204 (Reverb
+    CR/Deployment, env Deployments/pods gone), Zot fixture manifest deleted
+    (catalog `[siren, stratus/php, stratus/rust]`), node/Docker fixture images
+    and temp files removed; 6 pods, 0 Jobs, health/API/staging HTTP+HTTPS 200,
+    disk ~4.4 GiB free.
+
+Tests: fixture snapshot script extended (no Rust code changed; control plane
+349, no rebuild needed).
