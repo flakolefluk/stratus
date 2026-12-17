@@ -1,0 +1,10 @@
+{
+  "name": "stratus-php-private-npm-fixture",
+  "private": true,
+  "scripts": {
+    "build": "node -e \"console.log('fixture npm build ok')\""
+  },
+  "dependencies": {
+    "@acme/private-ui": "1.0.0"
+  }
+}

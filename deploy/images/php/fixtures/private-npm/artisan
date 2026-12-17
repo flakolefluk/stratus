@@ -1,0 +1,566 @@
+#!/usr/bin/env php
+<?php
+// Minimal Laravel-contract artisan for the Stratus PHP deploy fixture.
+// Supports `optimize`, `migrate --force`, and `schedule:list` without
+// pulling the full framework; it reads runtime env or the rendered .env.
+
+function fixture_load_env_file(string $path): array
+{
+    if (!is_file($path) || !is_readable($path)) {
+        return [];
+    }
+    $values = [];
+    foreach (file($path, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) as $line) {
+        $line = trim($line);
+        if ($line === '' || str_starts_with($line, '#') || !str_contains($line, '=')) {
+            continue;
+        }
+        [$key, $value] = explode('=', $line, 2);
+        $key = trim($key);
+        if (!preg_match('/^[A-Za-z_][A-Za-z0-9_]*$/', $key)) {
+            continue;
+        }
+        $value = trim($value);
+        if (strlen($value) >= 2 && $value[0] === '"' && $value[strlen($value) - 1] === '"') {
+            $value = stripcslashes(substr($value, 1, -1));
+        } elseif (strlen($value) >= 2 && $value[0] === "'" && $value[strlen($value) - 1] === "'") {
+            $value = substr($value, 1, -1);
+        }
+        $values[$key] = $value;
+    }
+    return $values;
+}
+
+function fixture_env(string $key, ?string $default = null): ?string
+{
+    $value = getenv($key);
+    if ($value === false || $value === '') {
+        return $default;
+    }
+    return $value;
+}
+
+$root = __DIR__;
+$fileEnv = fixture_load_env_file($root . '/.env');
+foreach ($fileEnv as $key => $value) {
+    if (getenv($key) === false) {
+        putenv($key . '=' . $value);
+    }
+}
+
+$args = $argv;
+array_shift($args);
+$command = $args[0] ?? '';
+
+if ($command === 'optimize') {
+    $cacheDir = $root . '/bootstrap/cache';
+    if (!is_dir($cacheDir)) {
+        mkdir($cacheDir, 0775, true);
+    }
+    $config = [
+        'app_env' => fixture_env('APP_ENV', 'production'),
+        'app_url' => fixture_env('APP_URL', ''),
+        'db_host' => fixture_env('DB_HOST', ''),
+        'db_database' => fixture_env('DB_DATABASE', ''),
+        'release' => fixture_env('FIXTURE_RELEASE', 'unset'),
+        'rendered_at' => gmdate('c'),
+    ];
+    file_put_contents($cacheDir . '/config.php', "<?php return " . var_export($config, true) . ";\n");
+    echo "fixture optimize ok release=" . $config['release'] . "\n";
+    exit(0);
+}
+
+if ($command === 'migrate') {
+    $host = fixture_env('DB_HOST');
+    $database = fixture_env('DB_DATABASE');
+    if (!$host || !$database) {
+        fwrite(STDERR, "fixture migrate: DB_HOST/DB_DATABASE missing (DB_* aliases not injected)\n");
+        exit(1);
+    }
+    $dsn = sprintf(
+        'pgsql:host=%s;port=%s;dbname=%s',
+        $host,
+        fixture_env('DB_PORT', '5432'),
+        $database
+    );
+    try {
+        $pdo = new PDO($dsn, fixture_env('DB_USERNAME', 'postgres'), fixture_env('DB_PASSWORD', ''), [
+            PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+        ]);
+        $pdo->exec(
+            'CREATE TABLE IF NOT EXISTS stratus_fixture_migrations ('
+            . 'id serial PRIMARY KEY, release text NOT NULL, '
+            . 'migrated_at timestamptz NOT NULL DEFAULT now())'
+        );
+        $count = (int) $pdo->query('SELECT count(*) FROM stratus_fixture_migrations')->fetchColumn();
+        if ($count === 0) {
+            $statement = $pdo->prepare('INSERT INTO stratus_fixture_migrations (release) VALUES (?)');
+            $statement->execute([fixture_env('FIXTURE_RELEASE', 'unknown')]);
+            $count = 1;
+        }
+        echo "fixture migrate ok table=stratus_fixture_migrations rows={$count}\n";
+        exit(0);
+    } catch (Throwable $error) {
+        fwrite(STDERR, 'fixture migrate failed: ' . $error->getMessage() . "\n");
+        exit(1);
+    }
+}
+
+if ($command === 'schedule:run') {
+    echo "fixture schedule:run ok\n";
+    exit(0);
+}
+
+if ($command === 'queue:work') {
+    $queue = 'default';
+    $once = false;
+    foreach (array_slice($args, 1) as $arg) {
+        if (str_starts_with($arg, '--queue=')) {
+            $queue = substr($arg, 8);
+        }
+        if ($arg === '--once' || $arg === '--stop-when-empty') {
+            $once = true;
+        }
+    }
+    if ($once) {
+        $host = fixture_env('DB_HOST');
+        $database = fixture_env('DB_DATABASE');
+        if (!$host || !$database) {
+            fwrite(STDERR, "fixture queue:work: DB_HOST/DB_DATABASE missing\n");
+            exit(1);
+        }
+        try {
+            $dsn = sprintf(
+                'pgsql:host=%s;port=%s;dbname=%s',
+                $host,
+                fixture_env('DB_PORT', '5432'),
+                $database
+            );
+            $pdo = new PDO($dsn, fixture_env('DB_USERNAME', 'postgres'), fixture_env('DB_PASSWORD', ''), [
+                PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+            ]);
+            $pdo->exec(
+                'CREATE TABLE IF NOT EXISTS stratus_fixture_jobs ('
+                . 'id serial PRIMARY KEY, queue text NOT NULL, '
+                . 'processed_at timestamptz NOT NULL DEFAULT now())'
+            );
+            $statement = $pdo->prepare('INSERT INTO stratus_fixture_jobs (queue) VALUES (?)');
+            $statement->execute([$queue]);
+            echo "fixture queue:work ok queue={$queue}\n";
+            exit(0);
+        } catch (Throwable $error) {
+            fwrite(STDERR, 'fixture queue:work failed: ' . $error->getMessage() . "\n");
+            exit(1);
+        }
+    }
+    echo "fixture queue:work started queue={$queue}\n";
+    $running = true;
+    if (function_exists('pcntl_async_signals')) {
+        pcntl_async_signals(true);
+        pcntl_signal(SIGTERM, function () use (&$running) {
+            $running = false;
+        });
+        pcntl_signal(SIGINT, function () use (&$running) {
+            $running = false;
+        });
+    }
+    while ($running) {
+        sleep(30);
+        if (function_exists('pcntl_signal_dispatch')) {
+            pcntl_signal_dispatch();
+        }
+    }
+    echo "fixture queue:work stopped queue={$queue}\n";
+    exit(0);
+}
+
+if ($command === 'schedule:list') {
+    $cron = fixture_env('FIXTURE_SCHEDULE_CRON', '0 3 * * *');
+    $task = fixture_env('FIXTURE_SCHEDULE_TASK', 'fixture:nightly');
+    echo "+------------------+---------------+----------------------+\n";
+    echo "| Task             | Expression    | Next Due             |\n";
+    echo "+------------------+---------------+----------------------+\n";
+    echo "| {$task} | {$cron} | Next Due: 1 day      |\n";
+    echo "+------------------+---------------+----------------------+\n";
+    exit(0);
+}
+
+if ($command === 'reverb:start') {
+    $host = fixture_env('REVERB_SERVER_HOST', '0.0.0.0');
+    $port = (int) fixture_env('REVERB_SERVER_PORT', '8080');
+    $appKey = fixture_env('REVERB_APP_KEY', 'key');
+    $running = true;
+    if (function_exists('pcntl_async_signals')) {
+        pcntl_async_signals(true);
+        pcntl_signal(SIGTERM, function () use (&$running) {
+            $running = false;
+        });
+        pcntl_signal(SIGINT, function () use (&$running) {
+            $running = false;
+        });
+    }
+    $server = @stream_socket_server("tcp://{$host}:{$port}", $errno, $errstr);
+    if ($server === false) {
+        fwrite(STDERR, "fixture reverb:start failed: {$errstr}\n");
+        exit(1);
+    }
+    stream_set_blocking($server, false);
+    echo "fixture reverb:start listening host={$host} port={$port}\n";
+    flush();
+    $frame = static function (string $payload, int $opcode = 0x1): string {
+        $length = strlen($payload);
+        if ($length < 126) {
+            return chr(0x80 | $opcode) . chr($length) . $payload;
+        }
+        if ($length <= 0xFFFF) {
+            return chr(0x80 | $opcode) . chr(126) . pack('n', $length) . $payload;
+        }
+        return chr(0x80 | $opcode) . chr(127) . pack('J', $length) . $payload;
+    };
+    $write = static function ($socket, string $data): bool {
+        $offset = 0;
+        $length = strlen($data);
+        while ($offset < $length) {
+            $written = @fwrite($socket, substr($data, $offset));
+            if ($written === false || $written === 0) {
+                return false;
+            }
+            $offset += $written;
+        }
+        return true;
+    };
+    $clients = [];
+    $nextClient = 1;
+    $broadcast = static function (string $event, string $channel, $payload) use (&$clients, $frame, $write): int {
+        $message = json_encode([
+            'event' => $event,
+            'channel' => $channel,
+            'data' => $payload,
+        ], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+        $wire = $frame($message);
+        $delivered = 0;
+        foreach ($clients as $id => $client) {
+            if (!$client['ws'] || !isset($client['channels'][$channel])) {
+                continue;
+            }
+            if ($write($client['socket'], $wire)) {
+                $delivered++;
+            } else {
+                @fclose($client['socket']);
+                unset($clients[$id]);
+            }
+        }
+        return $delivered;
+    };
+    $publish = static function (array $payload) use ($broadcast): array {
+        $events = [];
+        if (isset($payload['batch']) && is_array($payload['batch'])) {
+            $events = $payload['batch'];
+        } elseif (isset($payload['name'])) {
+            $events = [$payload];
+        }
+        if (!$events) {
+            return [400, ['error' => 'missing_event']];
+        }
+        $published = 0;
+        $recipients = 0;
+        foreach ($events as $event) {
+            if (!is_array($event) || !isset($event['name']) || !is_string($event['name'])) {
+                continue;
+            }
+            $channels = [];
+            if (isset($event['channels']) && is_array($event['channels'])) {
+                $channels = $event['channels'];
+            } elseif (isset($event['channel']) && is_string($event['channel'])) {
+                $channels = [$event['channel']];
+            }
+            $data = $event['data'] ?? '';
+            foreach ($channels as $channel) {
+                if (!is_string($channel) || $channel === '') {
+                    continue;
+                }
+                $delivered = $broadcast($event['name'], $channel, $data);
+                echo "fixture reverb:start published event={$event['name']} channel={$channel} recipients={$delivered}\n";
+                flush();
+                $recipients += $delivered;
+                $published++;
+            }
+        }
+        if ($published === 0) {
+            return [400, ['error' => 'missing_channel']];
+        }
+        return [200, ['published' => $published, 'recipients' => $recipients]];
+    };
+    $parseFrames = static function (string &$buffer, callable $onFrame): bool {
+        while (true) {
+            $length = strlen($buffer);
+            if ($length < 2) {
+                return true;
+            }
+            $first = ord($buffer[0]);
+            $second = ord($buffer[1]);
+            $opcode = $first & 0x0f;
+            $masked = ($second & 0x80) !== 0;
+            $payloadLength = $second & 0x7f;
+            $offset = 2;
+            if ($payloadLength === 126) {
+                if ($length < 4) {
+                    return true;
+                }
+                $payloadLength = unpack('n', substr($buffer, 2, 2))[1];
+                $offset = 4;
+            } elseif ($payloadLength === 127) {
+                if ($length < 10) {
+                    return true;
+                }
+                $payloadLength = unpack('J', substr($buffer, 2, 8))[1];
+                $offset = 10;
+            }
+            $maskLength = $masked ? 4 : 0;
+            if ($length < $offset + $maskLength + $payloadLength) {
+                return true;
+            }
+            $mask = $masked ? substr($buffer, $offset, 4) : '';
+            $payload = substr($buffer, $offset + $maskLength, $payloadLength);
+            if ($masked && $mask !== '') {
+                $unmasked = '';
+                for ($i = 0; $i < $payloadLength; $i++) {
+                    $unmasked .= $payload[$i] ^ $mask[$i % 4];
+                }
+                $payload = $unmasked;
+            }
+            $buffer = substr($buffer, $offset + $maskLength + $payloadLength);
+            if (!$onFrame($opcode, $payload)) {
+                return false;
+            }
+        }
+    };
+    while ($running) {
+        if (function_exists('pcntl_signal_dispatch')) {
+            pcntl_signal_dispatch();
+        }
+        $read = [$server];
+        foreach ($clients as $client) {
+            $read[] = $client['socket'];
+        }
+        $writeSet = null;
+        $except = null;
+        $ready = @stream_select($read, $writeSet, $except, 1);
+        if ($ready === false) {
+            break;
+        }
+        if ($ready === 0) {
+            continue;
+        }
+        foreach ($read as $socket) {
+            if ($socket === $server) {
+                while (($connection = @stream_socket_accept($server, 0)) !== false) {
+                    stream_set_blocking($connection, false);
+                    $clients[$nextClient++] = [
+                        'socket' => $connection,
+                        'buffer' => '',
+                        'ws' => false,
+                        'channels' => [],
+                    ];
+                }
+                continue;
+            }
+            $clientId = null;
+            foreach ($clients as $id => $client) {
+                if ($client['socket'] === $socket) {
+                    $clientId = $id;
+                    break;
+                }
+            }
+            if ($clientId === null) {
+                continue;
+            }
+            $chunk = @fread($socket, 8192);
+            if ($chunk === '' || $chunk === false) {
+                if ($chunk === false || feof($socket)) {
+                    @fclose($socket);
+                    unset($clients[$clientId]);
+                }
+                continue;
+            }
+            $buffer = $clients[$clientId]['buffer'] . $chunk;
+
+            if (!$clients[$clientId]['ws']) {
+                $headerEnd = strpos($buffer, "\r\n\r\n");
+                if ($headerEnd === false) {
+                    $clients[$clientId]['buffer'] = $buffer;
+                    continue;
+                }
+                $head = substr($buffer, 0, $headerEnd);
+                $lines = preg_split("/\r\n/", $head) ?: [];
+                $requestLine = array_shift($lines) ?: '';
+                $parts = explode(' ', $requestLine);
+                $method = strtoupper($parts[0] ?? 'GET');
+                $target = $parts[1] ?? '/';
+                $path = parse_url($target, PHP_URL_PATH) ?: '/';
+                $headers = [];
+                foreach ($lines as $line) {
+                    if (str_contains($line, ':')) {
+                        [$name, $value] = explode(':', $line, 2);
+                        $headers[strtolower(trim($name))] = trim($value);
+                    }
+                }
+                $contentLength = (int) ($headers['content-length'] ?? 0);
+                $bodyStart = $headerEnd + 4;
+                if (strlen($buffer) < $bodyStart + $contentLength) {
+                    $clients[$clientId]['buffer'] = $buffer;
+                    continue;
+                }
+                $body = substr($buffer, $bodyStart, $contentLength);
+                $key = $headers['sec-websocket-key'] ?? '';
+                if (strtolower($headers['upgrade'] ?? '') === 'websocket' && $key !== '') {
+                    $accept = base64_encode(sha1($key . '258EAFA5-E914-47DA-95CA-C5AB0DC85B11', true));
+                    $write(
+                        $socket,
+                        "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: {$accept}\r\n\r\n"
+                    );
+                    $data = json_encode(['socket_id' => 'fixture.' . substr($appKey, 0, 4), 'activity_timeout' => 120]);
+                    $event = json_encode(['event' => 'pusher:connection_established', 'data' => $data]);
+                    $write($socket, $frame($event));
+                    $clients[$clientId]['ws'] = true;
+                    $clients[$clientId]['buffer'] = substr($buffer, $bodyStart + $contentLength);
+                    echo 'fixture reverb:start websocket connected socket_id=fixture.' . substr($appKey, 0, 4) . "\n";
+                    flush();
+                    continue;
+                }
+                $status = 404;
+                $payload = ['error' => 'not_found', 'path' => $path];
+                if (
+                    $method === 'POST'
+                    && str_starts_with($path, '/apps/')
+                    && (str_ends_with($path, '/events') || str_ends_with($path, '/batch_events'))
+                ) {
+                    $decoded = json_decode($body, true);
+                    if (!is_array($decoded)) {
+                        $status = 400;
+                        $payload = ['error' => 'invalid_json'];
+                    } else {
+                        [$status, $payload] = $publish($decoded);
+                    }
+                } elseif ($path === '/health' || $path === '/up') {
+                    $status = 200;
+                    $payload = ['status' => 'ok'];
+                } elseif ($path === '/') {
+                    $status = 200;
+                    $payload = ['service' => 'fixture-reverb'];
+                }
+                $encoded = json_encode($payload);
+                $reason = $status === 200 ? 'OK' : ($status === 400 ? 'Bad Request' : 'Not Found');
+                $write(
+                    $socket,
+                    "HTTP/1.1 {$status} {$reason}\r\nContent-Type: application/json\r\nContent-Length: "
+                        . strlen($encoded)
+                        . "\r\nConnection: close\r\n\r\n{$encoded}"
+                );
+                @fclose($socket);
+                unset($clients[$clientId]);
+                continue;
+            }
+
+            $closed = false;
+            $parseFrames($buffer, static function (int $opcode, string $payload) use (
+                &$clients,
+                $clientId,
+                $socket,
+                $frame,
+                $write,
+                &$closed
+            ): bool {
+                if ($opcode === 0x8) {
+                    $write($socket, $frame('', 0x8));
+                    $closed = true;
+                    return false;
+                }
+                if ($opcode === 0x9) {
+                    $write($socket, $frame($payload, 0xA));
+                    return true;
+                }
+                if ($opcode !== 0x1) {
+                    return true;
+                }
+                $message = json_decode($payload, true);
+                if (!is_array($message)) {
+                    return true;
+                }
+                $event = $message['event'] ?? '';
+                $data = $message['data'] ?? [];
+                if (is_string($data)) {
+                    $decodedData = json_decode($data, true);
+                    if (is_array($decodedData)) {
+                        $data = $decodedData;
+                    }
+                }
+                if ($event === 'pusher:ping') {
+                    $write($socket, $frame(json_encode(['event' => 'pusher:pong', 'data' => new stdClass()])));
+                    return true;
+                }
+                if ($event === 'pusher:subscribe' && is_array($data)) {
+                    $channel = $data['channel'] ?? null;
+                    if (is_string($channel) && $channel !== '') {
+                        $clients[$clientId]['channels'][$channel] = true;
+                        $response = json_encode([
+                            'event' => 'pusher_internal:subscription_succeeded',
+                            'channel' => $channel,
+                            'data' => new stdClass(),
+                        ]);
+                        $write($socket, $frame($response));
+                        echo "fixture reverb:start subscribed channel={$channel}\n";
+                        flush();
+                    }
+                    return true;
+                }
+                if ($event === 'pusher:unsubscribe' && is_array($data)) {
+                    $channel = $data['channel'] ?? null;
+                    if (is_string($channel)) {
+                        unset($clients[$clientId]['channels'][$channel]);
+                    }
+                    return true;
+                }
+                return true;
+            });
+            if ($closed) {
+                @fclose($socket);
+                unset($clients[$clientId]);
+                continue;
+            }
+            $clients[$clientId]['buffer'] = $buffer;
+        }
+    }
+    foreach ($clients as $client) {
+        @fclose($client['socket']);
+    }
+    @fclose($server);
+    echo "fixture reverb:start stopped\n";
+    exit(0);
+}
+
+if ($command === 'octane:start') {
+    $host = '0.0.0.0';
+    $port = '8080';
+    $workers = '1';
+    $server = 'frankenphp';
+    foreach (array_slice($args, 1) as $arg) {
+        if (str_starts_with($arg, '--host=')) {
+            $host = substr($arg, 7);
+        } elseif (str_starts_with($arg, '--port=')) {
+            $port = substr($arg, 7);
+        } elseif (str_starts_with($arg, '--workers=')) {
+            $workers = substr($arg, 10);
+        } elseif (str_starts_with($arg, '--server=')) {
+            $server = substr($arg, 9);
+        }
+    }
+    echo "fixture octane:start server={$server} host={$host} port={$port} workers={$workers}\n";
+    $root = __DIR__;
+    pcntl_exec(PHP_BINARY, ['-S', "{$host}:{$port}", '-t', $root . '/public', $root . '/public/index.php']);
+    fwrite(STDERR, "fixture octane:start failed to start php -S\n");
+    exit(1);
+}
+
+fwrite(STDERR, "fixture artisan: unknown command\n");
+exit(1);

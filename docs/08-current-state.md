@@ -201,6 +201,7 @@
 > - **796** Laravel PHP monorepo root-directory fixture (`root_directory` normalized in build-plan/Dockerfile `COPY`, GitHub detection honors configured root; committed monorepo fixture, live in-cluster build + default migrate deploy verified)
 > - **797** Laravel PHP negative/doctor fixtures (committed `fixtures/negative/` manifests + doctor tests, explicit fix wording, live API/CLI/MCP blockers and repository-fact checks via local GitHub stub)
 > - **798** Laravel PHP private Composer auth live proof (in-cluster build Job receives `composer_auth` from the environment `COMPOSER_AUTH` via a short-lived Secret and `buildctl --secret`; logs redacted; 401 without auth, authenticated build/deploy succeeded with private package in image and token absent from image/layers/logs)
+> - **799** Laravel PHP private npm auth live proof (`npm_token` against the repo's effective registry via `.npmrc`, build-command failure masking fixed with `|| exit 1`, committed `fixtures/private-npm`, live 401 -> authenticated build/deploy with token absent from logs/layers/config)
 
 > Remaining v1.0: published images, a real host, keyless cosign, and
 > multi-node HA.
@@ -255,7 +256,7 @@
   Terraform provider Go step from the workflow. The Terraform provider release
   workflow has never run.
 - **Live dev environment:** kind `stratus` (v1.32.2), one operator process, one
-  control plane (control plane rebuilt/restarted detached at loop 798 with the
+  control plane (control plane rebuilt/restarted detached at loop 799 with the
   same `/tmp/start-cp-keyfile.sh` and `/tmp/stratus-key`; operator rebuilt and
   restarted detached at loop 791 with `/tmp/stratus-key`; MCP restarted loop
   792); 6 pods (`smoke`,
@@ -271,12 +272,13 @@
   (`manual-180`, `manual-250`), `stratus/rust` (`1.100-bookworm`), and
   `stratus/php` (`8.5-fpm-bookworm`, Phase 3 entrypoint refreshed loop 784,
   Phase 7 Octane entrypoint refreshed loop 788); cert-manager v1.21.3
-  with the `stratus-ca` issuer; disk **~4.9 GB free** on `/` at loop 798
+  with the `stratus-ca` issuer; disk **~4.8 GiB free** on `/` at loop 799
   (release target lives on the SSD `/Volumes/PortableSSD/stratus-release-target`;
   control plane/operator rebuilt there and copied to `/tmp`); control plane
-  restarted at loop 798 (private Composer build secrets in the in-cluster build
-  path; loop 797 negative doctor fixtures + fix wording; loop 796
-  monorepo `root_directory` support + root-aware GitHub detection,
+  restarted at loop 799 (private npm build secrets + dynamic registry npmrc +
+  build failure guard; loop 798 private Composer build secrets; loop 797
+  negative doctor fixtures + fix wording; loop 796 monorepo
+  `root_directory` support + root-aware GitHub detection,
   `STRATUS_BUILD_BASE_IMAGE_PHP` still set in
   `/tmp/start-cp-keyfile.sh`), CLI rebuilt at loop 793 (MCP rebuilt at loop
   792: 291 MCP tools,
@@ -345,6 +347,38 @@
   `make ci` had drifted since the earlier loops (6 files unformatted plus 8
   clippy warnings in control-plane/operator code); this loop fixed them and
   `make ci` now passes end to end.
+- **Loop 799 shipped:** Laravel PHP private npm authentication live proof
+  (docs/37 §7 item 7). The generated `npm_token` snippet writes the user
+  npmrc for the repository's effective npm registry (`npm config get
+  registry`, honoring a committed `.npmrc`; fallback `registry.npmjs.org`),
+  and generated PHP build command chains end with `|| exit 1` so a failed
+  non-last install command can no longer be masked by cleanup steps (found by
+  the live probe: pre-fix deploy 270 produced a succeeded image without
+  `node_modules`). Added committed fixture
+  `deploy/images/php/fixtures/private-npm` (`.npmrc` pointing at
+  `http://host.docker.internal:8766/`, lockfile pinning
+  `@acme/private-ui@1.0.0`, `npm run build` marker) and snapshot checks in
+  `scripts/test-php-image.py`. Verified live on kind with a local git daemon,
+  a token-checking npm registry stub, and throwaway `php-private-npm` /
+  `php-private-npm-env`: deploy 271 without auth failed with `npm E401 401
+  Unauthorized` (stub logged `auth=missing 401`); PATCH staged `NPM_TOKEN`;
+  deploy 272 built with stub logged `auth=ok 200` (`added 1 package`, `fixture
+  npm build ok`); deploy 273 succeeded (`manual-273`), `/up` HTTP/HTTPS 200,
+  pod `require('@acme/private-ui').message` returned `private-npm-ok`,
+  `/tmp/stratus-npmrc` cleaned; deployment logs token hits 0 (API and DB
+  position 0), Zot scan across 49 layers / 311,953,979 bytes + config had
+  `token_hits=0`, no `NPM_TOKEN` in config env, private package files present.
+  Cleanup: app 204, `private_npm` DB dropped, Zot `php-private-npm`
+  manifests/dir removed (catalog `[siren, stratus/php, stratus/rust]`), node
+  digests + `moby/buildkit` removed, stub/git daemon stopped, temp dirs
+  removed; 6 pods, 0 Jobs, apps `[siren]`, staging HTTP/HTTPS 200, disk
+  **~4.8 GiB free**. Tests domain **64** unchanged, control plane **358**
+  pass, php-image 1 extended; fmt clean; control plane release rebuilt via
+  watchdog (87s) and restarted detached. Next candidate: Laravel PHP stock
+  Laravel app fixture (docs/37 §7 item 1) — add a committed real-framework
+  Laravel skeleton fixture and build/deploy it live on kind (fall back to the
+  `laravel/reverb` doctor repository-fact live proof if Packagist is
+  unreachable).
 - **Loop 798 shipped:** Laravel PHP private Composer authentication live proof
   (docs/37 §7 item 7). `services/build.rs::build_secret_values` resolves
   declared secret ids (`composer_auth` <- `COMPOSER_AUTH`, `npm_token` <-
@@ -4430,11 +4464,19 @@ vertical slice.
 > installed and the token absent from image, layers, config env, and logs.
 > Details in `docs/07` and the loop 798 entry above.
 >
-> **Next candidate — Laravel PHP private npm authentication live proof.**
-> Exercise the sibling BuildKit `npm_token` secret via `NPM_TOKEN` in the live
-> in-cluster build path, verifying the token never appears in the built image,
-> layers, or build logs. Other v1.0 items remain blocked/decision-bound per the
-> list above.
+> **Shipped at loop 799 — Laravel PHP private npm authentication live proof.**
+> `npm_token` authenticates the repository's effective npm registry from its
+> `.npmrc` (fallback `registry.npmjs.org`), PHP build command chains end with
+> `|| exit 1` so install failures always fail the build, and the committed
+> `fixtures/private-npm` fixture proved live 401 without auth then an
+> authenticated build/deploy with the token absent from logs, DB, 49 image
+> layers, and config env. Details in `docs/07` and the loop 799 entry above.
+>
+> **Next candidate — Laravel PHP stock Laravel app fixture (docs/37 §7 item
+> 1).** Add a committed real-framework Laravel skeleton fixture and verify an
+> in-cluster build + deploy live on kind (fall back to the `laravel/reverb`
+> doctor repository-fact live proof if Packagist is unreachable). Other v1.0
+> items remain blocked/decision-bound per the list above.
 >
 > Keep disk headroom in mind (~4.5 GB free on `/`; use the SSD target
 > `/Volumes/PortableSSD/stratus-release-target` and

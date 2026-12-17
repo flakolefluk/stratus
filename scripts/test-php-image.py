@@ -316,8 +316,28 @@ def main() -> int:
     check(executable(private_dir / "artisan"), "private fixture artisan should be executable")
     check((private_dir / "public" / "index.php").is_file(), "private fixture exposes public/index.php")
 
+    # Private npm fixture: installs a scoped package from a token-protected
+    # registry supplied via the npm_token secret and builds assets with it.
+    npm_dir = IMAGE_DIR / "fixtures" / "private-npm"
+    check(
+        (npm_dir / ".npmrc").read_text().strip() == "registry=http://host.docker.internal:8766/",
+        "private npm fixture points npm at the local token-protected registry",
+    )
+    npm_package = json.loads((npm_dir / "package.json").read_text())
+    check(npm_package["dependencies"]["@acme/private-ui"] == "1.0.0", "private npm fixture requires the private package")
+    check("build" in npm_package["scripts"], "private npm fixture defines a build script")
+    npm_lock = json.loads((npm_dir / "package-lock.json").read_text())
+    npm_entry = npm_lock["packages"]["node_modules/@acme/private-ui"]
+    check(npm_entry["version"] == "1.0.0", "private npm lock pins the private package")
+    check(
+        npm_entry["resolved"] == "http://host.docker.internal:8766/@acme/private-ui/-/private-ui-1.0.0.tgz",
+        "private npm lock resolves the token-protected tarball",
+    )
+    check(executable(npm_dir / "artisan"), "private npm fixture artisan should be executable")
+    check((npm_dir / "public" / "index.php").is_file(), "private npm fixture exposes public/index.php")
+
     print(
-        "ok: php base image matrix ({} tags, {} extensions) matches fixture, runtime spec, workflow, local path, Phase 3/7 entrypoint, Phase 5-7 fixture app, monorepo fixture, negative doctor fixtures, and private Composer fixture".format(
+        "ok: php base image matrix ({} tags, {} extensions) matches fixture, runtime spec, workflow, local path, Phase 3/7 entrypoint, Phase 5-7 fixture app, monorepo fixture, negative doctor fixtures, private Composer fixture, and private npm fixture".format(
             len(fixture["tags"]), len(fixture["extensions"])
         )
     )

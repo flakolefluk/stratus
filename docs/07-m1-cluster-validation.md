@@ -12272,6 +12272,58 @@ Tests: domain **64** (+2), control plane **351** (+2), client 5 (updated
 BuildPlan model), php-image 1 extended; fmt/clippy clean. Control plane
 release rebuilt via watchdog (76s) and restarted detached.
 
+## Laravel PHP private npm authentication live proof (loop 799)
+
+Shipped `docs/37` §7 item 7 (npm half) and fixed a build-command failure-masking
+bug found by the live probe:
+
+- `crates/domain/src/build.rs`: the `npm_token` snippet now writes
+  `/tmp/stratus-npmrc` for the repository's effective npm registry
+  (`npm config get registry`, honoring a committed `.npmrc`; fallback
+  `registry.npmjs.org`) instead of hardcoding the public registry. Generated
+  PHP build commands end with `|| exit 1`; previously `set -e` did not exit on
+  a failed non-last command in the `&&` chain, so a failed `npm ci`/Composer
+  install was masked by the following `rm`/`mkdir` cleanup and produced a
+  broken image as a succeeded deploy. Snapshot fixtures updated; assertions
+  cover the dynamic registry and failure guard.
+- Added committed fixture `deploy/images/php/fixtures/private-npm`:
+  `.npmrc` points npm at `http://host.docker.internal:8766/`,
+  `package.json`/`package-lock.json` install `@acme/private-ui@1.0.0` from a
+  token-protected tarball, and `npm run build` prints `fixture npm build ok`;
+  snapshot checks added to `scripts/test-php-image.py`.
+
+Verified live on kind with a local git daemon serving the fixture, a
+token-checking npm registry stub (logs `auth=missing`/`auth=ok`, serves the
+tarball only with `Bearer`), `moby/buildkit:rootless` imported into the node,
+and throwaway app `php-private-npm` + env `php-private-npm-env`:
+
+```
+deploy 270 (pre-fix control plane, masked failure reproduced)
+  -> showed why failed npm ci still produced a "succeeded" image
+deploy 271 without auth -> build_failed, npm E401 401 Unauthorized GET
+  /@acme/private-ui/-/private-ui-1.0.0.tgz; stub logged auth=missing 401
+PATCH /api/environments/php-private-npm-env stages NPM_TOKEN ->
+  deploy 272 -> authenticated build: stub logged tarball auth=ok 200,
+  log: added 1 package in 105ms, fixture npm build ok
+  deploy 273 -> succeeded (image host.docker.internal:5050/php-private-npm:manual-273)
+pod: node -e require('/workspace/node_modules/@acme/private-ui').message
+  -> private-npm-ok; index.js/package.json present; /tmp/stratus-npmrc cleaned
+GET host php-private-npm-env.siren.local /up HTTP 200 / HTTPS 200
+deployment logs API: 272=15,128 bytes, 273=14,526 bytes, token_hits=0 each;
+  DB deployments.logs position('npm_private_tok' in logs) = 0 (all deployments)
+Zot image scan manual-273 (49 layers, 311,953,979 bytes + config blob):
+  token_hits=0; config Env has no NPM_TOKEN; private package files present
+cleanup: app delete 204 (env/CR/deployment/pods gone); private_npm DB
+  dropped; Zot php-private-npm manifests + directory removed (catalog
+  [siren, stratus/php, stratus/rust]); node php-private-npm digest refs +
+  moby/buildkit removed; stub/git daemon stopped; temp dirs removed; 6 pods,
+  0 Jobs, apps [siren], staging HTTP/HTTPS 200, API 200, disk ~4.8 GiB free
+```
+
+Tests: domain **64** unchanged (updated Dockerfile snapshots/assertions),
+control plane **358** pass; php-image 1 extended; fmt clean. Control plane
+release rebuilt via watchdog (87s) and restarted detached.
+
 ## Laravel PHP private Composer authentication live proof (loop 798)
 
 Shipped `docs/37` §7 item 7:

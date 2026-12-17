@@ -780,7 +780,7 @@ mod tests {
         )
         .expect("plan");
 
-        assert!(plan.dockerfile.contains("composer install --no-scripts;"));
+        assert!(plan.dockerfile.contains("composer install --no-scripts || exit 1;"));
         assert!(!plan.dockerfile.contains("npm ci"));
         assert_eq!(plan.deploy_command, "php artisan migrate --force");
     }

@@ -297,7 +297,12 @@ Add one Debian-based PHP image matrix, built multi-arch
     plus staged pending env), writes them to a short-lived Kubernetes Secret
     mounted read-only at `/run/stratus-secrets`, passes `buildctl --secret`
     per id, deletes the Secret with the Job, and redacts raw/JSON leaf secret
-    values from build logs and failure reasons.
+    values from build logs and failure reasons. The `npm_token` snippet
+    authenticates the repository's effective npm registry (`npm config get
+    registry`, honoring a committed `.npmrc`; defaults to
+    `registry.npmjs.org`). Generated build command chains end with `|| exit 1`
+    so a failed install command fails the layer even though clean-up steps
+    follow (settled loop 799).
   - **Config cache (settled loop 783):** build-time config caching is skipped
     by default (`ENV STRATUS_CONFIG_CACHE=runtime`); the Phase 3 entrypoint
     runs `php artisan optimize` after rendering `.env` from runtime env.
@@ -537,13 +542,13 @@ Stratus use `DATABASE_URL`/`REDIS_URL`. The plan:
    (shipped loop 796: committed `fixtures/monorepo/apps/shop`, `root_directory`
    Dockerfile `COPY`/build-plan/deploy and root-aware detection; live
    in-cluster build + default migrate deploy verified on kind)
-7. ~~Private Composer authentication via BuildKit secret (no token in image,
-   layers, or logs).~~ (shipped loop 798: staged `COMPOSER_AUTH` reaches the
-   in-cluster build Job via a short-lived Secret + `buildctl --secret
-   id=composer_auth`, logs redacted, committed `fixtures/private-composer`;
-   live 401 without auth then authenticated build/deploy with token absent
-   from 49 image layers, config env, and logs; `npm_token` live proof remains
-   the next candidate)
+7. ~~Private Composer and npm authentication via BuildKit secrets (no token
+   in image, layers, or logs).~~ (shipped loops 798-799: staged
+   `COMPOSER_AUTH`/`NPM_TOKEN` reach the in-cluster build Job via a short-lived
+   Secret + `buildctl --secret`, logs redacted, committed
+   `fixtures/private-composer` and `fixtures/private-npm`; live 401 without
+   auth then authenticated builds/deploys with tokens absent from 49 image
+   layers, config env, and logs)
 8. ~~Negative/doctor fixtures: SQLite production, missing `composer.lock`,
    missing `APP_KEY`, local disk uploads, file session with replicas >1,
    unsupported PHP version, missing extension; every blocker must fail loudly
@@ -606,9 +611,9 @@ not every legacy version or Octane at once.
   `REDIS_*`, `APP_*`, `REVERB_*`) are required. Decided in loop 788: honor the
   `LARAVEL_CLOUD_OCTANE_WORKERS` alias alongside `OCTANE_WORKERS` (explicit
   `OCTANE_WORKERS` wins) and expose the equivalent `PHP_RUNTIME` toggle.
-- **Private Composer/npm auth:** BuildKit secrets only; Composer auth is
-  proven live (loop 798, no token in logs/image); the npm token live proof
-  remains open.
+- **Private Composer/npm auth:** BuildKit secrets only; Composer (`composer_auth`,
+  loop 798) and npm (`npm_token` against the repository's effective registry,
+  loop 799) are both proven live with no token in logs or images.
 - **Base-image distribution:** published multi-arch PHP images need the same
   registry/Actions decisions as the Rust base images; the dev harness can use
   local Zot images first, but a real host install will need published images.

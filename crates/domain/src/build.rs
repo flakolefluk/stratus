@@ -410,8 +410,11 @@ fn render_php_dockerfile(spec: &BuildSpec, base_image: &str) -> String {
         );
     }
     if secrets.contains(&"npm_token") {
+        // Authenticate against the repository's effective npm registry (the
+        // base-image default is registry.npmjs.org) rather than hardcoding the
+        // public registry, so private registries set via `.npmrc` work.
         script.push(
-            "if [ -s /run/secrets/npm_token ]; then printf '//registry.npmjs.org/:_authToken=%s\\n' \"$(cat /run/secrets/npm_token)\" > /tmp/stratus-npmrc; export NPM_CONFIG_USERCONFIG=/tmp/stratus-npmrc; fi"
+            "if [ -s /run/secrets/npm_token ]; then npm_registry=\"$(npm config get registry 2>/dev/null | head -n 1 || true)\"; npm_registry=\"${npm_registry#http://}\"; npm_registry=\"${npm_registry#https://}\"; npm_registry=\"${npm_registry%%/}\"; [ -n \"$npm_registry\" ] || npm_registry=\"registry.npmjs.org\"; printf '//%s/:_authToken=%s\\n' \"$npm_registry\" \"$(cat /run/secrets/npm_token)\" > /tmp/stratus-npmrc; export NPM_CONFIG_USERCONFIG=/tmp/stratus-npmrc; fi"
                 .to_string(),
         );
     }
@@ -428,7 +431,9 @@ fn render_php_dockerfile(spec: &BuildSpec, base_image: &str) -> String {
     if spec.config_cache {
         commands.push_str(" && php artisan optimize");
     }
-    script.push(commands);
+    // Fail the layer even though cleanup steps follow the command chain;
+    // `set -e` does not exit on a failed command inside an `&&` list.
+    script.push(format!("{commands} || exit 1"));
     script.push(format!("rm -f {}/.env /tmp/stratus-npmrc", spec.workdir));
     script.push("mkdir -p storage bootstrap/cache".to_string());
 
@@ -666,6 +671,10 @@ mod tests {
         let dockerfile = render_dockerfile(&spec);
         assert!(dockerfile.contains("--mount=type=secret,id=composer_auth,required=false,mode=0444"));
         assert!(dockerfile.contains("--mount=type=secret,id=npm_token,required=false,mode=0444"));
+        assert!(dockerfile.contains("npm config get registry"));
+        assert!(dockerfile.contains("npm run build || exit 1"));
+        assert!(dockerfile.contains("printf '//%s/:_authToken=%s\\n'"));
+        assert!(!dockerfile.contains("//registry.npmjs.org/:_authToken"));
         assert!(!dockerfile.contains("ARG "));
         assert!(dockerfile.contains("ENV STRATUS_CONFIG_CACHE=runtime"));
         assert!(!dockerfile.contains("php artisan optimize"));
@@ -757,7 +766,7 @@ mod tests {
 
         let dockerfile = render_dockerfile(&spec);
 
-        assert!(dockerfile.contains("composer install --no-scripts;"));
+        assert!(dockerfile.contains("composer install --no-scripts || exit 1;"));
         assert!(!dockerfile.contains("npm ci"));
         assert!(dockerfile.contains("rm -f /workspace/.env /tmp/stratus-npmrc"));
     }
