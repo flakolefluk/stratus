@@ -212,6 +212,7 @@
 > - **807** regenerate the committed Rust client for `BuildPlan.root_directory` and restore `make ci` parity (fmt drift in control plane/operator)
 > - **808** PHP 8.6 stock Laravel fixture live on 8.6.0 + promote 8.6 to default (8.6 FPM/Octane Dockerfiles build phpredis 6.4.0RC3 from source + mbstring fallback; Zot 8.6 tags; deploy 352 succeeded with `/up`/`/fixture`/migrate/scheduler; stale `ProgressDeadlineExceeded` retry fix)
 > - **809** Octane/FrankenPHP fixture live on PHP 8.6 default (stock-laravel deployment 353 on `stratus/php:8.6-octane-bookworm`; PHP 8.6.0 ZTS, `workers=5 (memory 512MB)`, `/up` HTTP+HTTPS 200, `/fixture` db_ok/migrations 4, 12s scale-to-zero wake)
+> - **810** dev gateway image rebuilt with the loop-786 `waking` fix and rolled into kind; 5s scale-to-zero wake proven on PHP 8.6 Octane (12.17s) and FPM (13.17s) stock fixtures
 
 > Remaining v1.0: published images, a real host, keyless cosign, and
 > multi-node HA.
@@ -266,10 +267,14 @@
   Terraform provider Go step from the workflow. The Terraform provider release
   workflow has never run.
 - **Live dev environment:** kind `stratus` (v1.32.2), one operator process, one
-  control plane (control plane rebuilt/restarted detached at loop 806 with the
-  same `/tmp/start-cp-keyfile.sh` and `/tmp/stratus-key`; managed-cache queue
-  Redis env precedence + pod exec; loop 805 failed-job pod-host
-  FQDN matching; earlier restarts loop 804/803/801/799); operator rebuilt and
+  control plane (control plane restarted detached at loop 810 with the same
+  `/tmp/start-cp-keyfile.sh` and `/tmp/stratus-key`, temporary Octane base-image
+  override for the wake proof then restored to the FPM override; loop 806
+  managed-cache queue Redis env precedence + pod exec; loop 805 failed-job
+  pod-host FQDN matching; earlier restarts loop 804/803/801/799); gateway image
+  rebuilt/imported/rolled at loop 810 (`gateway:linux`, binary sha256
+  `972a4f0c…`, image digest `sha256:d56b3377…`, includes the loop-786
+  `waking` fix); operator rebuilt and
   restarted detached at loop 800 with `/tmp/stratus-key` (scheduler CronJob
   waits for a deployed image), rebuilt/restarted at loop 802 (preview secrets);
   MCP restarted loop 792); 6 pods (`smoke`,
@@ -285,11 +290,11 @@
   (`manual-180`, `manual-250`), `stratus/rust` (`1.100-bookworm`), and
   `stratus/php` (`8.5-fpm-bookworm`, `8.5-octane-bookworm`,
   `8.6-fpm-bookworm`, `8.6-octane-bookworm`); cert-manager v1.21.3
-  with the `stratus-ca` issuer; disk **~3.8 GiB free** on `/` at loop 809
+  with the `stratus-ca` issuer; disk **~3.3 GiB free** on `/` at loop 810
   (release target lives on the SSD `/Volumes/PortableSSD/stratus-release-target`;
   control plane/operator rebuilt there and copied to `/tmp`); control plane
-  restarted at loop 809 (temporary Octane base-image override for the PHP 8.6
-  Octane build check, then restored to the FPM override), loop 808 (PHP 8.6
+  restarted at loop 810 (temporary Octane base-image override for the short-timeout
+  wake proof, then restored to the FPM override), loop 808 (PHP 8.6
   default + stale rollout-condition retry fix),
   loop 806 (queue Redis env precedence + cache-pod exec), loop
   805 (managed-cache failed-job retry pod host; shuffled from
@@ -366,6 +371,31 @@
   `make ci` had drifted since the earlier loops (6 files unformatted plus 8
   clippy warnings in control-plane/operator code); this loop fixed them and
   `make ci` now passes end to end.
+- **Loop 810 shipped:** rebuilt and rolled the dev gateway image with the
+  loop-786 `waking` fix, then proved `sleepTimeoutSeconds: 5` scale-to-zero
+  wake on both PHP 8.6 stock fixtures. Built `stratus-gateway` release (37s)
+  in Docker from Zot `127.0.0.1:5050/stratus/rust:1.100-bookworm`, layered it
+  onto `gateway:linux` and imported into kind (`sha256:d56b3377…`, replacing
+  `sha256:56d4c745…`), restarted the 18084/18443 port-forwards. Throwaway app
+  `php86-wake` (fixture served by local git daemon, external Postgres
+  `php86_wake_stock`) with `PHP_RUNTIME=octane` env `php86-wake-env`: deployment
+  **355** succeeded, `/up` HTTP/HTTPS 200, `/fixture` php 8.6.0/wake-86/db_ok;
+  PATCH `scale_to_zero=true`, `sleep_timeout_seconds=5`, `replicas=0` left 0
+  pods, then after 7s idle the first gateway `/up` returned **200 in 12.17s**
+  (1/1 Running, replicas 1) with post-wake `/fixture` still wake-86. Restored
+  the FPM override and repeated with `php86-wake-fpm-env` (`PHP_RUNTIME=fpm`):
+  deployment **356** succeeded, `/fixture` wake-86-fpm, same 5s cycle woke on
+  first `/up` in **13.17s**. No source change; gateway tests pass (**48**,
+  including `idle_scale_down_skips_a_waking_host_and_starts_after_wake`).
+  Cleanup: app 204 (envs/DB/pods/secrets/scheduler gone), `php86_wake_stock`
+  dropped, Zot `php86-wake` manifests 202 + registry dir removed (catalog
+  `[siren, stratus/php, stratus/rust]`), node manual-355/356 images removed,
+  git daemon stopped, temp dirs/host Docker build images pruned, control plane
+  restored/restarted with the FPM script. Final: 6 pods, 0 Jobs, apps
+  `[siren]`, API health 200, staging HTTP/HTTPS 200, disk **~3.3 GiB free** on
+  `/`. Next candidate: reconcile the doctor `prebuilt_deploy_command` warning
+  for git-built environments (`spec.image` is set after a deploy while
+  `deployCommand` is implicit).
 - **Loop 809 shipped:** Octane/FrankenPHP fixture live on the PHP 8.6 default
   (follow-up to loop 801/808). Served the committed `stock-laravel` fixture
   (`9bfde5f`) from a local git daemon, temporarily restarted the dev control
@@ -3805,10 +3835,11 @@ build plan/Dockerfile (loop 783), and Phase 3 runtime entrypoint (loop 784).
 Loop 796 shipped the Laravel PHP monorepo root-directory fixture
 (`root_directory` build-plan/Dockerfile/detection + live in-cluster deploy),
 and loop 808 verified `stock-laravel` on PHP 8.6.0 and promoted 8.6 to the
-default runtime version. The next unblocked candidate is live verification of
-the Laravel Octane/FrankenPHP fixture on the PHP 8.6 default
-(`stratus/php:8.6-octane-bookworm`);
-the publishing/cold-install blockers (registry decision still
+default runtime version. Loop 810 rebuilt/rolled the dev gateway image with
+the loop-786 `waking` fix and proved `sleepTimeoutSeconds: 5` scale-to-zero
+wake on the Octane and FPM PHP 8.6 fixtures. The next unblocked candidate is
+reconciling the doctor `prebuilt_deploy_command` warning for git-built
+environments; the publishing/cold-install blockers (registry decision still
 open in `docs/33-decision-log.md`, fresh-host acceptance, keyless cosign,
 multi-node HA, Actions billing, DNS-01) remain blocked/decision-bound. If
 nothing new is unblocked, reply `NO_UNBLOCKED_CANDIDATES` and edit no files.
@@ -4873,19 +4904,22 @@ vertical slice.
 > (`sleepTimeoutSeconds: 30`); details in `docs/07` and the loop 809 handoff
 > entry above.
 >
-> **Next candidate — rebuild the dev gateway image with the loop-786
-> `waking` skip.** The running `gateway:linux` image predates the loop-786
-> fix, so `sleepTimeoutSeconds: 5` wake races still 503 (`scaled to zero`
-> during rollout); rebuild/import/rollout the gateway image per the docs/08
-> gateway rollout recipe, then re-verify short-timeout Octane/FPM wake.
-> Secondary candidate: the doctor `prebuilt_deploy_command` warning fires
-> after a git-built deploy because `spec.image` is populated while
-> `deployCommand` is implicit; reconcile that warning (or document it) without
-> changing deploy semantics. Remaining v0.1 blockers (published images, real
-> host, keyless cosign, multi-node HA, DNS-01, Actions billing) are
-> blocked/decision-bound.
+> **Shipped at loop 810 — gateway `waking`-set image rebuild and short-timeout
+> wake proof.** Rebuilt `gateway:linux` from the loop-786 source (Zot rust
+> builder, layered on the existing image, imported into kind) and verified
+> `sleepTimeoutSeconds: 5` scale-to-zero wake on the PHP 8.6 stock fixture for
+> both Octane (deployment 355, 200 in 12.17s) and FPM (deployment 356, 200 in
+> 13.17s); clean up complete, control plane restored to the FPM override.
+> Details in `docs/07` and the loop 810 handoff entry above.
 >
-> Keep disk headroom in mind (~3.8 GB free on `/` at loop 809; use the SSD
+> **Next candidate — doctor `prebuilt_deploy_command` warning for git-built
+> environments.** The warning fires after a git-built deploy because
+> `spec.image` is populated while `deployCommand` is implicit; reconcile that
+> warning (or document it) without changing deploy semantics. Remaining v0.1
+> blockers (published images, real host, keyless cosign, multi-node HA,
+> DNS-01, Actions billing) are blocked/decision-bound.
+>
+> Keep disk headroom in mind (~3.3 GB free on `/` at loop 810; use the SSD
 > target `/Volumes/PortableSSD/stratus-release-target` and
 > `/Volumes/PortableSSD/stratus-ci-target`). Local Zot serves
 > `stratus/php:{8.5-fpm-bookworm,8.5-octane-bookworm,8.6-fpm-bookworm,8.6-octane-bookworm}`.

@@ -12921,3 +12921,52 @@ Verified the loop-801 Octane/FrankenPHP fixture on the loop-808 default PHP
 
 Tests: no Rust changes; `scripts/test-php-image.py` passes (4 tags,
 19 extensions, stock fixture snapshot including Octane files).
+
+## Gateway wake image rebuild and short-timeout wake proof (loop 810)
+
+Closed the loop-809 follow-up: rebuilt the dev `gateway:linux` image from
+current source (including the loop-786 `waking`-set fix) and proved
+`sleepTimeoutSeconds: 5` scale-to-zero wake on both PHP 8.6 stock fixtures.
+
+- **Build/rollout:** compiled `stratus-gateway` release in Docker from the Zot
+  `127.0.0.1:5050/stratus/rust:1.100-bookworm` builder (37s), layered the
+  binary onto the existing `gateway:linux` image (binary sha256
+  `972a4f0c…`), imported into kind (`sha256:d56b3377…`, replacing
+  `sha256:56d4c745…`), ran `kubectl rollout restart deploy/stratus-gateway`,
+  and restarted the 18084/18443 port-forwards detached.
+- **Fixture:** committed `deploy/images/php/fixtures/stock-laravel` served by a
+  local git daemon (`stock-wake.git`, commit `78b415c`), throwaway app
+  `php86-wake` with external Postgres `php86-wake-db`
+  (`postgres://postgres:postgres@stratus-postgres:5432/php86_wake_stock`).
+  - **Octane:** env `php86-wake-env` (`PHP_RUNTIME=octane`, default
+    `PHP_VERSION` 8.6, `FIXTURE_RELEASE=wake-86`, `APP_KEY` secret, 512Mi), dev
+    control plane temporarily restarted with the
+    `host.docker.internal:5050/stratus/php:8.6-octane-bookworm` base override.
+    Deployment **355 succeeded** (via in-cluster BuildKit Job and local git
+    daemon); pod log `php-entrypoint: octane workers=5 (memory 512MB)` and
+    `Server running`; `/up` HTTP+HTTPS **200**; `/fixture` `laravel 13.48.0`
+    / `php 8.6.0` / `release wake-86` / `db_ok true` / `migrations 4` /
+    `config_cached true` / `horizon true` / `storage_writable true`.
+    `PATCH /api/environments/php86-wake-env` with `scale_to_zero: true`,
+    `sleep_timeout_seconds: 5`, `replicas: 0` -> CR `spec.replicas 0`, 0 pods;
+    after 7s idle the first gateway `/up` returned **200 in 12.17s** (pod
+    `1/1 Running`, CR replicas 1), followed by post-wake HTTP+HTTPS 200 and
+    `/fixture` still `wake-86`.
+  - **FPM:** restored the control plane to the original FPM override and
+    created `php86-wake-fpm-env` (`PHP_RUNTIME=fpm`, `FIXTURE_RELEASE=wake-86-fpm`).
+    Deployment **356 succeeded**; `/up` 200 and `/fixture` `wake-86-fpm`; the
+    same 5s scale-to-zero cycle woke on the first gateway `/up` with **200 in
+    13.17s** (pod `1/1 Running`) and `/fixture` still `wake-86-fpm`.
+- **Tests:** no Rust source changes; `cargo test --manifest-path
+  services/gateway/Cargo.toml` passes **48** tests (33 lib + 15 bin),
+  including `idle_scale_down_skips_a_waking_host_and_starts_after_wake`.
+- **Cleanup:** `DELETE /api/applications/php86-wake` **204** removed both
+  environments, DB resource/secret, pods, cronjobs and secrets;
+  `php86_wake_stock` dropped; Zot `php86-wake` manifests deleted (202) and
+  registry dir removed (catalog `[siren, stratus/php, stratus/rust]`); node
+  `manual-355`/`manual-356` images removed; git daemon stopped; temp fixture,
+  build context, gateway binary and host Docker build images/builder cache
+  pruned; control plane restored/restarted detached with the FPM
+  `/tmp/start-cp-keyfile.sh`. Final state: 6 default pods, 0 Jobs, apps
+  `[siren]`, API health 200, staging HTTP/HTTPS 200, disk **~3.3 GiB free**
+  on `/`.
