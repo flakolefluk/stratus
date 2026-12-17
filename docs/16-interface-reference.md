@@ -1197,7 +1197,7 @@ files.
 | `env-delete` | Delete an environment and its Kubernetes objects |
 | `env-vars` | List an environment's non-secret variables |
 | `env-vars-diff` | Compare non-secret variables with another environment |
-| `env-status` | Show environment deployment and linked-resource readiness |
+| `env-status` | Show environment deployment and linked-resource readiness with captured scheduled wake times |
 | `env-pods` | List pods for an environment |
 | `env-metrics` | Show a metrics summary for an environment |
 | `env-run` | Run a one-off command in an environment |

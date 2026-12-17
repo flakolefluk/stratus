@@ -46,6 +46,7 @@ export default function EnvironmentShow({
     deployment,
     resources,
     spec,
+    schedule_wake_times,
     commands,
     canary_ready,
     canary_analysis,
@@ -77,6 +78,7 @@ export default function EnvironmentShow({
     };
     resources: string[];
     spec: Record<string, any>;
+    schedule_wake_times: string[];
     commands: Command[];
     canary_ready: number;
     canary_analysis: {
@@ -660,6 +662,16 @@ export default function EnvironmentShow({
 
             <section className="mt-10">
                 <h2 className="text-xl font-semibold">Scaling and scheduler</h2>
+                <p className="mt-2 text-sm text-neutral-500">
+                    Captured scheduled wakes ({schedule_wake_times.length}):{' '}
+                    {schedule_wake_times.length === 0 ? (
+                        'none'
+                    ) : (
+                        <span className="font-mono text-xs text-neutral-700">
+                            {schedule_wake_times.join(', ')}
+                        </span>
+                    )}
+                </p>
                 <form
                     method="post"
                     action={`/environments/${environment.slug}/update`}

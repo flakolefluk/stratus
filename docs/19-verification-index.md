@@ -432,6 +432,8 @@
 | 788 | Laravel PHP runtime Phase 7 — Octane/FrankenPHP mode and worker sizing | 11781 |
 | 789 | Laravel PHP runtime Phase 8 — doctor rules and runtime summary surfaces | 11856 |
 | 790 | Laravel PHP runtime Phase 9 — fixture E2E, previews, scale-to-zero | 11924 |
+| 791 | Laravel PHP runtime — deploy-time `schedule:list` wake capture | 12000 |
+| 792 | Laravel PHP runtime — wake-time observability | 12044 |
 
 The handoff and live state are in `docs/08-current-state.md`; the fleet
 runbook is `docs/14-agent-fleet-operations.md` and the failure-recovery runbook

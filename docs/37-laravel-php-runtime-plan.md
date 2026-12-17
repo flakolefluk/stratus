@@ -72,7 +72,11 @@
 > (`stratus_domain::parse_schedule_list`) and store them on the Environment CR
 > as `scheduleWakeTimes`; the operator wakes a sleeping scale-to-zero
 > environment (`replicas: 0`) when a captured expression is due, and doctor
-> schedule guidance notes the capture plus the `onOneServer()` caveat.** v0.1 remains Laravel Rust only
+> schedule guidance notes the capture plus the `onOneServer()` caveat. Wake
+> time observability shipped in loop 792: environment status returns the
+> captured `schedule_wake_times` and `schedule_wake_count` (OpenAPI + Rust
+> client), the dashboard Scaling and scheduler section lists them, and CLI
+> `env-status` prints `scheduled wakes: ...` (or `none`).** v0.1 remains Laravel Rust only
 > (`docs/05-dogfood-siren.md`, `docs/30-support-matrix.md`) and its launch
 > checklist is unchanged. Nothing here changes the v0.1 scope or acceptance
 > checklist.

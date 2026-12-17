@@ -12040,3 +12040,39 @@ Tests: domain **61** (+3 cron parsing/matching), control plane **346** (+1 PHP
 deploy capture best-effort), operator **33** (+1 sleeping-env wake due);
 fmt and clippy (`-D warnings`) clean. Control plane and operator release
 binaries rebuilt via watchdog and restarted detached.
+
+## Laravel PHP runtime — wake-time observability (loop 792)
+
+- `services/environments.rs::schedule_wake_times_from_spec` reads the captured
+  `scheduleWakeTimes` list from the `Environment` CR spec.
+  `GET /environments/{environment}/status` now includes `schedule_wake_times`
+  and `schedule_wake_count` (alongside `replicas.desired`/`scale_to_zero` and
+  deployment/resources). OpenAPI `EnvironmentStatus` and the generated Rust
+  client are updated; MCP `get_environment_status` returns the fields through
+  the API.
+- The dashboard environment page receives `schedule_wake_times` and shows
+  `Captured scheduled wakes (N): <cron list>` in the Scaling and scheduler
+  section. CLI `stratus env-status` prints
+  `scheduled wakes: N (<cron>, ...)` or `scheduled wakes: none`.
+- Verified live on kind with throwaway app `wake-probe` (runtime
+  `php-laravel`) + env `wake-observe`; patched the CR to `replicas: 0`,
+  `scaleToZero: true`, `scheduler: true`,
+  `scheduleWakeTimes: ["15 1 * * *","*/15 * * * *"]`:
+  - `GET /api/environments/wake-observe/status` returned
+    `schedule_wake_times: ["15 1 * * *","*/15 * * * *"]`,
+    `schedule_wake_count: 2`, `replicas: {desired: 0, scale_to_zero: true}`.
+  - Staging status returned empty `schedule_wake_times: []` (count 0) and CLI
+    printed `scheduled wakes: none`.
+  - CLI `env-status wake-observe` printed
+    `scheduled wakes: 2 (15 1 * * *, */15 * * * *)`; `--json` matched the API.
+  - MCP `tools/call get_environment_status` returned count 2 and both cron
+    expressions; dashboard `/environments/wake-observe` Inertia props carried
+    `schedule_wake_times: ["15 1 * * *","*/15 * * * *"]`.
+  - Cleanup: DELETE app 204 (CR gone), 6 pods, 0 Jobs, health/API/staging
+    HTTP+HTTPS 200, Zot catalog `[siren, stratus/php, stratus/rust]`, host disk
+    ~4.5 GiB free.
+
+Tests: control plane **347** (+1 spec wake-time reader), CLI **6** (+1
+formatter), client 5 (updated typed status fixture); fmt and clippy
+(`-D warnings`) clean. Control plane, CLI, and MCP release binaries rebuilt
+via watchdog and restarted detached; frontend types/build clean.

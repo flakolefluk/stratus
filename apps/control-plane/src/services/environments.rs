@@ -524,6 +524,20 @@ pub fn variables_from_spec(spec: &serde_json::Value) -> BTreeMap<String, String>
         .unwrap_or_default()
 }
 
+/// UTC cron expressions captured from `schedule:list` at deploy time.
+pub fn schedule_wake_times_from_spec(spec: &serde_json::Value) -> Vec<String> {
+    spec.get("scheduleWakeTimes")
+        .and_then(serde_json::Value::as_array)
+        .map(|times| {
+            times
+                .iter()
+                .filter_map(serde_json::Value::as_str)
+                .map(ToString::to_string)
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
 /// Environment variable names must be non-empty, bounded, and shell-safe.
 pub fn invalid_variable_key(key: &str) -> Option<&'static str> {
     if key.is_empty() {
@@ -562,6 +576,17 @@ mod tests {
             vec!["production-registry".to_string(), "backup".to_string()]
         );
         assert!(image_pull_secrets_from_spec(&json!({})).is_empty());
+    }
+
+    #[test]
+    fn reads_schedule_wake_times_from_the_spec() {
+        let spec = json!({ "scheduleWakeTimes": ["0 3 * * *", "*/15 * * * *"] });
+        assert_eq!(
+            schedule_wake_times_from_spec(&spec),
+            vec!["0 3 * * *".to_string(), "*/15 * * * *".to_string()]
+        );
+        assert!(schedule_wake_times_from_spec(&json!({})).is_empty());
+        assert!(schedule_wake_times_from_spec(&json!({ "scheduleWakeTimes": null })).is_empty());
     }
 
     #[test]

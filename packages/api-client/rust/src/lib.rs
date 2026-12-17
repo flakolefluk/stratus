@@ -1016,6 +1016,8 @@ pub struct EnvironmentStatus {
     pub hosts: Vec<String>,
     pub url: Option<String>,
     pub replicas: EnvironmentReplicas,
+    pub schedule_wake_times: Vec<String>,
+    pub schedule_wake_count: i64,
     pub deployment: DeploymentStatus,
     pub resources: Vec<serde_json::Value>,
 }
@@ -3374,7 +3376,7 @@ impl Client {
         )
         .await
     }
-    /// Deployment and linked-resource readiness
+    /// Deployment, linked-resource readiness, and captured scheduled wake times
     pub async fn get_environment_status(&self, environment: &str) -> Result<EnvironmentStatus, Error> {
         self.request("GET", &format!("/environments/{environment}/status"), &[], None)
             .await

@@ -6948,6 +6948,7 @@ async fn run(cli: Cli, client: Client, config: &RepoConfig) -> anyhow::Result<()
                     deployment["desired"],
                     status["replicas"]["scale_to_zero"],
                 );
+                println!("  scheduled wakes: {}", scheduled_wakes_summary(&status));
 
                 if let Some(resources) = status["resources"].as_array() {
                     for resource in resources {
@@ -9887,9 +9888,31 @@ fn urlencode(value: &str) -> String {
         .collect()
 }
 
+fn scheduled_wakes_summary(status: &serde_json::Value) -> String {
+    let times = status["schedule_wake_times"]
+        .as_array()
+        .map(|times| times.iter().filter_map(serde_json::Value::as_str).collect::<Vec<_>>())
+        .unwrap_or_default();
+    if times.is_empty() {
+        "none".to_string()
+    } else {
+        format!("{} ({})", times.len(), times.join(", "))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn summarizes_captured_scheduled_wakes() {
+        let status = serde_json::json!({
+            "schedule_wake_times": ["0 3 * * *", "*/15 * * * *"],
+            "schedule_wake_count": 2,
+        });
+        assert_eq!(scheduled_wakes_summary(&status), "2 (0 3 * * *, */15 * * * *)");
+        assert_eq!(scheduled_wakes_summary(&serde_json::json!({})), "none");
+    }
 
     #[test]
     fn counts_staged_settings() {

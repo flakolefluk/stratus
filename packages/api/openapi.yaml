@@ -2228,7 +2228,7 @@ paths:
       - $ref: "#/components/parameters/EnvironmentSlug"
     get:
       operationId: getEnvironmentStatus
-      summary: Deployment and linked-resource readiness
+      summary: Deployment, linked-resource readiness, and captured scheduled wake times
       responses:
         "200":
           description: Status
@@ -8420,7 +8420,7 @@ components:
           type: boolean
     EnvironmentStatus:
       type: object
-      required: [environment, ready, hosts, replicas, deployment, resources]
+      required: [environment, ready, hosts, replicas, schedule_wake_times, schedule_wake_count, deployment, resources]
       properties:
         environment:
           type: string
@@ -8434,6 +8434,13 @@ components:
           type: [string, "null"]
         replicas:
           $ref: "#/components/schemas/EnvironmentReplicas"
+        schedule_wake_times:
+          type: array
+          description: UTC cron expressions captured from schedule:list at deploy time
+          items:
+            type: string
+        schedule_wake_count:
+          type: integer
         deployment:
           $ref: "#/components/schemas/DeploymentStatus"
         resources:

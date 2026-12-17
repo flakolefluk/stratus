@@ -499,6 +499,7 @@ pub async fn show(environment: Environment, Query(query): Query<VariablesQuery>)
             .unwrap_or(false),
         repository.as_ref(),
     );
+    let schedule_wake_times = crate::services::environments::schedule_wake_times_from_spec(&spec);
     let canary_analysis = if spec.get("canaryImage").and_then(serde_json::Value::as_str).is_some() {
         let traffic = crate::services::route_traffic::current().await;
         crate::services::canary_analysis::analysis_for(&spec, &traffic)
@@ -508,7 +509,7 @@ pub async fn show(environment: Environment, Query(query): Query<VariablesQuery>)
 
     Ok(inertia::render(
         "Environments/Show",
-        props! { environment => environment, releases => releases, variables => variables, domains => domains, members => members, can_manage_members => can_manage_members, deployment => deployment, resources => resources, spec => spec, commands => commands, canary_ready => canary_ready, canary_analysis => canary_analysis, health => health, failed_jobs => failed_jobs, certificates => certificates, reverb => reverb, deploy_hook => deploy_hook, activity => activity, doctor => doctor, pending => pending, can_reveal => can_reveal, revealed => reveal, registry => registry },
+        props! { environment => environment, releases => releases, variables => variables, domains => domains, members => members, can_manage_members => can_manage_members, deployment => deployment, resources => resources, spec => spec, schedule_wake_times => schedule_wake_times, commands => commands, canary_ready => canary_ready, canary_analysis => canary_analysis, health => health, failed_jobs => failed_jobs, certificates => certificates, reverb => reverb, deploy_hook => deploy_hook, activity => activity, doctor => doctor, pending => pending, can_reveal => can_reveal, revealed => reveal, registry => registry },
     ))
 }
 
@@ -2451,6 +2452,8 @@ pub async fn status(environment: Environment) -> Response {
     let resources_ready = resources
         .iter()
         .all(|resource| resource.get("ready").and_then(serde_json::Value::as_bool) == Some(true));
+    let schedule_wake_times = crate::services::environments::schedule_wake_times_from_spec(&spec);
+    let schedule_wake_count = schedule_wake_times.len();
     let deployment_ready = deployment
         .get("ready")
         .and_then(serde_json::Value::as_bool)
@@ -2465,6 +2468,8 @@ pub async fn status(environment: Environment) -> Response {
             "desired": spec.get("replicas").and_then(serde_json::Value::as_u64).unwrap_or(1),
             "scale_to_zero": spec.get("scaleToZero").and_then(serde_json::Value::as_bool).unwrap_or(false),
         },
+        "schedule_wake_times": schedule_wake_times,
+        "schedule_wake_count": schedule_wake_count,
         "deployment": deployment,
         "resources": resources,
     }))

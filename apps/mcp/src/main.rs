@@ -3461,7 +3461,7 @@ fn tools() -> Value {
         },
         {
             "name": "get_environment_status",
-            "description": "Deployment and linked-resource readiness for an environment.",
+            "description": "Deployment and linked-resource readiness plus captured scheduled wake times for an environment.",
             "inputSchema": {
                 "type": "object",
                 "properties": { "environment": { "type": "string" } },

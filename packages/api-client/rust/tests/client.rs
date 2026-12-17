@@ -99,11 +99,13 @@ fn decodes_roles_and_tokens() {
     assert_eq!(failed.total, 0);
 
     let status: stratus_api::EnvironmentStatus = serde_json::from_str(
-        r#"{"environment":"staging","ready":true,"hosts":["staging.siren.local"],"url":"staging.siren.local","replicas":{"desired":1,"scale_to_zero":false},"deployment":{"found":true,"desired":1,"generation":82,"observed_generation":82,"ready_replicas":1,"available_replicas":1,"updated_replicas":1,"unavailable_replicas":0,"rollout":"complete","ready":true},"resources":[]}"#,
+        r#"{"environment":"staging","ready":true,"hosts":["staging.siren.local"],"url":"staging.siren.local","replicas":{"desired":1,"scale_to_zero":false},"schedule_wake_times":["0 3 * * *","*/15 * * * *"],"schedule_wake_count":2,"deployment":{"found":true,"desired":1,"generation":82,"observed_generation":82,"ready_replicas":1,"available_replicas":1,"updated_replicas":1,"unavailable_replicas":0,"rollout":"complete","ready":true},"resources":[]}"#,
     )
     .expect("status");
     assert!(status.ready);
     assert_eq!(status.hosts, vec!["staging.siren.local"]);
+    assert_eq!(status.schedule_wake_count, 2);
+    assert_eq!(status.schedule_wake_times[0], "0 3 * * *");
 
     let metrics: stratus_api::EnvironmentMetrics = serde_json::from_str(
         r#"{"environment":"staging","pods":{"total":1,"ready":1,"restarts":3},"deployment":{"found":true,"desired":1,"generation":82,"observed_generation":82,"ready_replicas":1,"available_replicas":1,"updated_replicas":1,"unavailable_replicas":0,"rollout":"complete","ready":true},"latest_deployment":{"id":218,"status":"succeeded","image":"siren:1"},"generated_at":"2026-12-11T01:45:57Z"}"#,

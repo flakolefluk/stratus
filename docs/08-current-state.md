@@ -194,6 +194,7 @@
 > - **789** Laravel PHP runtime Phase 8 (PHP doctor rules for runtime/worker validation, prebuilt deploy command, lockfiles/PHP constraint/base extensions/Octane+Reverb packages via best-effort GitHub facts, queue/schedule guidance; effective `runtime` summary in doctor API + dashboard/CLI/MCP)
 > - **790** Laravel PHP runtime Phase 9 (git-built fixture E2E: migrate/`/up`/aliases/logs, queue worker + one-off job, scheduler run/list, preview branch DB copy/refresh/drop/cleanup with isolated branch build, scale-to-zero wake; preview database branching resolves resource/env secret `DATABASE_URL`)
 > - **791** Laravel PHP deploy-time `schedule:list` wake capture (one-shot capture Job + parsed UTC cron on Environment CR `scheduleWakeTimes`; operator wakes sleeping scale-to-zero envs at due cron, 15s requeue; doctor `onOneServer()` guidance; fixture `FIXTURE_SCHEDULE_CRON`/`FIXTURE_SCHEDULE_TASK`; live capture/redeploy/replace + sleeping-env wake verified)
+> - **792** PHP wake-time observability (`schedule_wake_times` + `schedule_wake_count` in environment status API/OpenAPI/Rust client, dashboard Scaling and scheduler section, CLI `env-status`; live API/CLI/MCP/dashboard probe)
 
 > Remaining v1.0: published images, a real host, keyless cosign, and
 > multi-node HA.
@@ -248,10 +249,10 @@
   Terraform provider Go step from the workflow. The Terraform provider release
   workflow has never run.
 - **Live dev environment:** kind `stratus` (v1.32.2), one operator process, one
-  control plane (control plane rebuilt/restarted detached at loop 791 with the
+  control plane (control plane rebuilt/restarted detached at loop 792 with the
   same `/tmp/start-cp-keyfile.sh` and `/tmp/stratus-key`; operator rebuilt and
   restarted detached at loop 791 with `/tmp/stratus-key`; MCP restarted loop
-  789); 6 pods (`smoke`,
+  792); 6 pods (`smoke`,
   `staging`, `staging-reverb`, gateway, postgres, valkey), 0 Jobs;
   health/staging HTTP+HTTPS all **200**; staging runs deployment 250 (`host.docker.internal:5050/siren:manual-250`, digest
   `sha256:ae1055d3ce7b2d03f279813a6ae3b15c4f6b04d56f3145db230515bafebb29af`,
@@ -264,13 +265,13 @@
   (`manual-180`, `manual-250`), `stratus/rust` (`1.100-bookworm`), and
   `stratus/php` (`8.5-fpm-bookworm`, Phase 3 entrypoint refreshed loop 784,
   Phase 7 Octane entrypoint refreshed loop 788); cert-manager v1.21.3
-  with the `stratus-ca` issuer; disk **~4.7 GB free** on `/` at loop 791
+  with the `stratus-ca` issuer; disk **~4.5 GB free** on `/` at loop 792
   (release target lives on the SSD `/Volumes/PortableSSD/stratus-release-target`;
   control plane/operator rebuilt there and copied to `/tmp`); control plane
-  restarted at loop 790 (PHP Phase 9 preview branch URL fix,
+  restarted at loop 792 (wake-time observability,
   `STRATUS_BUILD_BASE_IMAGE_PHP` still set in `/tmp/start-cp-keyfile.sh`),
-  CLI/MCP rebuilt at loop 789 (291 MCP tools, `ship`/`app-update --runtime`,
-  runtime summary in doctor); operator
+  CLI/MCP rebuilt at loop 792 (291 MCP tools, `ship`/`app-update --runtime`,
+  runtime summary in doctor, `env-status` scheduled wakes); operator
   restarted at loop 767 with the same
   `/tmp/stratus-key` (mode 0600; the loop-767 rotation rehearsal ended restored
   to the original K0 key and no previous key); kubectl context
@@ -305,9 +306,9 @@
 - **Tooling:** `kind` v0.33.0 is installed in `~/.local/bin` (a real second
   cluster is now easy); Helm is available. A second cluster needs its own
   operator process with that cluster's kubeconfig and the shared sealing key.
-- **Tests:** domain **61**, **346** control-plane + 33 operator,
+- **Tests:** domain **61**, **347** control-plane + 33 operator,
   gateway 48 (33 lib + 15 bin), Siren 93, secrets 10, 9 Go provider unit tests + 2 acceptance, php-image 1,
-  291 MCP tools, CLI 5, fleet rehearsal 2, secret-scan/release-artifacts 6,
+  291 MCP tools, CLI 6, fleet rehearsal 2, secret-scan/release-artifacts 6,
   docs-site 5; Rust client 243 models / 362 methods; 362 REST
   operations, 264 schemas, 307 CLI commands, 14 MCP resources, 11 prompts.
 - **Dev-stack rule:** the control plane uses the ambient kubeconfig for
@@ -334,6 +335,27 @@
   `make ci` had drifted since the earlier loops (6 files unformatted plus 8
   clippy warnings in control-plane/operator code); this loop fixed them and
   `make ci` now passes end to end.
+- **Loop 792 shipped:** PHP wake-time observability.
+  `services/environments.rs::schedule_wake_times_from_spec` reads captured
+  `scheduleWakeTimes` from the CR spec; `GET /environments/{environment}/status`
+  now returns `schedule_wake_times` and `schedule_wake_count` alongside
+  readiness/replicas, documented in OpenAPI and the generated Rust client.
+  Dashboard environment page passes `schedule_wake_times` and shows
+  "Captured scheduled wakes (N)" in Scaling and scheduler; CLI `env-status`
+  prints `scheduled wakes: N (cron, ...)` (or `none`); MCP
+  `get_environment_status` returns the new fields through the API. Verified
+  live on kind with throwaway `wake-probe` app + `wake-observe` env patched to
+  `replicas: 0`, `scaleToZero: true`, `scheduleWakeTimes:
+  ["15 1 * * *","*/15 * * * *"]`: status API returned both expressions and
+  count 2, CLI printed `scheduled wakes: 2 (15 1 * * *, */15 * * * *)`, MCP
+  `tools/call get_environment_status` returned the same, dashboard
+  `/environments/wake-observe` props contained the list; cleanup app 204 (CR
+  gone), 6 pods, 0 Jobs, health/staging HTTP+HTTPS 200, API auth 200, Zot
+  catalog unchanged, disk ~4.5 GiB. Tests control plane **347** (+1), CLI
+  **6** (+1), client 5; fmt/clippy clean; control plane/CLI/MCP release
+  rebuilt via watchdog and restarted detached; frontend types/build clean.
+  Next: compute the next UTC wake timestamp from captured cron expressions and
+  show it alongside `schedule_wake_times` in environment status/dashboard/CLI.
 - **Loop 791 shipped:** Laravel PHP deploy-time `schedule:list` wake capture.
   `crates/domain/src/schedule.rs` adds dependency-free 5-field UTC cron
   validation/matching and `parse_schedule_list` (Laravel table/plain rows);
@@ -4173,12 +4195,21 @@ vertical slice.
 > woke at 01:15 UTC), and cleanup verified; details in `docs/07` and the loop
 > 791 entry above.
 >
-> **Next candidate — PHP runtime wake-time observability.** Expose the captured
-> `scheduleWakeTimes` (and count) in environment status/API + dashboard/CLI so
-> operators can see why/when a sleeping environment will wake, with OpenAPI/
-> client/docs updates and a live probe. Unblocked; small vertical slice.
+> **Shipped at loop 792 — PHP runtime wake-time observability.** Environment
+> status returns `schedule_wake_times` + `schedule_wake_count` (OpenAPI/Rust
+> client), the dashboard Scaling and scheduler section lists captured wakes,
+> and CLI `env-status` prints `scheduled wakes: ...`; live probe with a
+> sleeping scale-to-zero environment verified API/CLI/MCP/dashboard. Details in
+> `docs/07` and the loop 792 entry above.
 >
-> Keep disk headroom in mind (~4.7 GB free on `/`; use the SSD target
+> **Next candidate — next scheduled wake timestamp.** Compute the next UTC wake
+> time from captured `scheduleWakeTimes` (extend the dependency-free cron
+> helper in `crates/domain/src/schedule.rs` with a next-occurrence function)
+> and expose it alongside the wake list/count in environment status/OpenAPI/
+> client/dashboard/CLI, with unit tests and a live probe. Unblocked; small
+> vertical slice.
+>
+> Keep disk headroom in mind (~4.5 GB free on `/`; use the SSD target
 > `/Volumes/PortableSSD/stratus-release-target` and
 > `/Volumes/PortableSSD/stratus-ci-target`). `stratus/php:8.5-fpm-bookworm`
 > (Phase 7 entrypoint refreshed loop 788) is in local Zot. If a slice exceeds
