@@ -43,7 +43,7 @@ runtime:
 build:
   default: |
     composer install --no-dev --no-interaction --prefer-dist --optimize-autoloader
-    if [ -f package.json ]; then npm ci && npm run build; fi # skip Node assets for Composer-only apps
+    if [ -f package.json ]; then if [ -f package-lock.json ]; then npm ci; fi; if node -e "const s=require('./package.json').scripts||{}; process.exit(s.build ? 0 : 1)"; then npm run build; fi; fi # install with a lockfile, build only with a scripts.build entry
   caches:
     - /root/.cache/composer
     - /root/.npm

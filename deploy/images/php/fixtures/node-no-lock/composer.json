@@ -1,0 +1,13 @@
+{
+  "name": "stratus/php-node-no-lock-fixture",
+  "description": "Minimal Laravel-contract fixture with a lockfile-less Node build script",
+  "type": "project",
+  "require": {
+    "php": "^8.5"
+  },
+  "autoload": {
+    "psr-4": {
+      "App\\": "app/"
+    }
+  }
+}

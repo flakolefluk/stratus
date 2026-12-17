@@ -74,7 +74,8 @@ def main() -> int:
     check('default: "/usr/local/bin/php-entrypoint"' in spec, "runtime spec entrypoint")
     check("composer_auth" in spec and "npm_token" in spec, "runtime spec build secrets")
     check("config_cache: runtime" in spec, "runtime spec config cache decision")
-    check("if [ -f package.json ]; then npm ci && npm run build; fi" in spec, "runtime spec gates npm steps on package.json")
+    check('if [ -f package-lock.json ]; then npm ci; fi' in spec, "runtime spec gates npm ci on package-lock.json")
+    check("s.build ? 0 : 1" in spec, "runtime spec gates npm run build on scripts.build")
 
     # Dockerfile matrix and build arguments.
     check("ARG NODE_VERSION=22" in dockerfile, "Dockerfile default NODE_VERSION")
@@ -278,6 +279,17 @@ def main() -> int:
     check("env_file_mode" in front and "env_file_owner" in front, "fixture reports rendered .env metadata")
     check("php_runtime" in front and "octane_workers" in front, "fixture reports PHP runtime mode and Octane workers")
     check(not (app_dir / "package.json").exists(), "fixture laravel-app stays Composer-only (no package.json)")
+
+    # Lockfile-less Node fixture: package.json defines scripts.build but no lockfile.
+    no_lock_dir = IMAGE_DIR / "fixtures" / "node-no-lock"
+    no_lock_composer = json.loads((no_lock_dir / "composer.json").read_text())
+    check(no_lock_composer["name"] == "stratus/php-node-no-lock-fixture", "node-no-lock fixture composer name")
+    check(executable(no_lock_dir / "artisan"), "node-no-lock fixture artisan should be executable")
+    check((no_lock_dir / "public" / "index.php").is_file(), "node-no-lock fixture exposes public/index.php")
+    no_lock_package = json.loads((no_lock_dir / "package.json").read_text())
+    check("build" in no_lock_package["scripts"], "node-no-lock fixture defines a build script")
+    for lock in ("package-lock.json", "pnpm-lock.yaml", "yarn.lock"):
+        check(not (no_lock_dir / lock).exists(), f"node-no-lock fixture should omit {lock}")
 
     # Monorepo root-directory fixture (docs/37 §7 item 6).
     monorepo_dir = IMAGE_DIR / "fixtures" / "monorepo" / "apps" / "shop"

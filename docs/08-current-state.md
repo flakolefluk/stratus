@@ -215,6 +215,7 @@
 > - **810** dev gateway image rebuilt with the loop-786 `waking` fix and rolled into kind; 5s scale-to-zero wake proven on PHP 8.6 Octane (12.17s) and FPM (13.17s) stock fixtures
 > - **811** doctor prebuilt deploy-command provenance: image provenance resolved from the matching deployment digest (git-built images no longer warn; runtime summary shows the effective default deploy command); live git-built deploy verified, prebuilt warning still fires
 > - **812** PHP build plan gates Node steps on `package.json` so Composer-only Laravel apps build; live `fixtures/laravel-app` deploy plus stock-Laravel npm/Vite regression verified
+> - **813** PHP Node steps script/lockfile-aware (`npm ci` only with `package-lock.json`, `npm run build` only with `scripts.build`); committed `fixtures/node-no-lock`, live Composer-only/lockfile-less/stock Node deploys verified
 
 > Remaining v1.0: published images, a real host, keyless cosign, and
 > multi-node HA.
@@ -269,8 +270,9 @@
   Terraform provider Go step from the workflow. The Terraform provider release
   workflow has never run.
 - **Live dev environment:** kind `stratus` (v1.32.2), one operator process, one
-  control plane (control plane restarted detached at loop 812 with the same
-  `/tmp/start-cp-keyfile.sh` and `/tmp/stratus-key`, Composer-only PHP npm
+  control plane (control plane restarted detached at loop 813 with the same
+  `/tmp/start-cp-keyfile.sh` and `/tmp/stratus-key`, script/lockfile-aware PHP
+  Node steps; loop 812 Composer-only PHP npm
   gate; loop 811 doctor image provenance; loop 810 temporary Octane
   base-image override for the wake proof then restored to the FPM override;
   loop 806 managed-cache queue Redis env precedence + pod exec; loop 805
@@ -294,10 +296,11 @@
   (`manual-180`, `manual-250`), `stratus/rust` (`1.100-bookworm`), and
   `stratus/php` (`8.5-fpm-bookworm`, `8.5-octane-bookworm`,
   `8.6-fpm-bookworm`, `8.6-octane-bookworm`); cert-manager v1.21.3
-  with the `stratus-ca` issuer; disk **~3.3 GiB free** on `/` at loop 812
+  with the `stratus-ca` issuer; disk **~2.6 GiB free** on `/` at loop 813
   (release target lives on the SSD `/Volumes/PortableSSD/stratus-release-target`;
   control plane/operator rebuilt there and copied to `/tmp`); control plane
-  restarted at loop 812 (Composer-only PHP npm gate), loop 811 (doctor image provenance), loop 810 (temporary Octane base-image override for the short-timeout
+  restarted at loop 813 (script/lockfile-aware PHP Node steps), loop 812
+  (Composer-only PHP npm gate), loop 811 (doctor image provenance), loop 810 (temporary Octane base-image override for the short-timeout
   wake proof, then restored to the FPM override), loop 808 (PHP 8.6
   default + stale rollout-condition retry fix),
   loop 806 (queue Redis env precedence + cache-pod exec), loop
@@ -375,6 +378,29 @@
   `make ci` had drifted since the earlier loops (6 files unformatted plus 8
   clippy warnings in control-plane/operator code); this loop fixed them and
   `make ci` now passes end to end.
+- **Loop 813 shipped:** PHP Node steps are script- and lockfile-aware
+  (`crates/domain/src/build.rs` default PHP `build_commands` runs
+  `if [ -f package.json ]; then if [ -f package-lock.json ]; then npm ci; fi;
+  if node -e "const s=require('./package.json').scripts||{}; process.exit(s.build
+  ? 0 : 1)"; then npm run build; fi; fi`), mirrored in `php-laravel.yaml`,
+  Dockerfile snapshots, and `scripts/test-php-image.py`; added committed
+  `deploy/images/php/fixtures/node-no-lock`. Verified live on kind with a
+  local git daemon + external Postgres resources: Composer-only
+  `loop813-composer` deployment **361** live (no Node step; `/up` HTTP+HTTPS
+  200, `/env` db_ok/db_rows 1/config_cached true), lockfile-less
+  `loop813-nolock` deployment **362** live (logged `fixture no-lock build ok`,
+  no `npm ci`; `/up` 200), stock Node/Vite `loop813-stock` deployment **363**
+  live (`added 99 packages`, `vite v8.4.4`, `built in 348ms`; `/fixture`
+  Laravel 13.48.0/PHP 8.6.0/db_ok/migrations 4). Cleanup: apps 204,
+  `loop813_*` DBs dropped, Zot repo dirs removed (catalog `[siren,
+  stratus/php, stratus/rust]`), node images `manual-361/362/363` removed, git
+  daemon stopped, temp dirs removed; final 6 pods, 0 Jobs, apps `[siren]`,
+  API health 200, staging HTTP/HTTPS 200, disk **~2.6 GiB free** on `/`.
+  Tests control plane **368**, domain **64**, `test-php-image.py` passes, fmt
+  clean; control-plane release rebuilt via watchdog (77s, SSD target) and
+  restarted detached. Next candidate: reject `php-laravel` deploys missing an
+  `APP_KEY` env/secret with a clear fix (matching the PHP doctor) and verify
+  live with throwaway envs. Supersedes the loop-812 next candidate.
 - **Loop 812 shipped:** PHP build plan skips Node asset steps for
   Composer-only Laravel apps (`crates/domain/src/build.rs` default PHP
   `build_commands` now runs `if [ -f package.json ]; then npm ci && npm run
@@ -4988,16 +5014,23 @@ vertical slice.
 > `stock-laravel` regression deploy **360** (npm ci + Vite build ran); details
 > in `docs/07` and the loop 812 handoff entry above.
 >
-> **Next candidate — Node steps script/lockfile-aware.** With `package.json`
-> present, `npm ci` still fails without a lockfile and `npm run build` fails
-> when `scripts.build` is absent; make the default PHP Node step check for a
-> lockfile (`npm ci` only then) and a `scripts.build` script (run only then),
-> add unit/snapshot coverage, and verify Composer-only, lockfile-less, and
-> stock Node fixtures live. Remaining v0.1 blockers (published images, real
-> host, keyless cosign, multi-node HA, DNS-01, Actions billing) are
-> blocked/decision-bound.
+> **Shipped at loop 813 — script/lockfile-aware PHP Node steps.** The default
+> PHP build command now runs `npm ci` only when `package-lock.json` exists and
+> `npm run build` only when `package.json` declares `scripts.build`; added
+> committed `fixtures/node-no-lock`, updated the runtime spec/Dockerfile
+> snapshots/checks, and verified live on kind with Composer-only (deploy 361),
+> lockfile-less Node (deploy 362, `fixture no-lock build ok`), and stock
+> Node/Vite (deploy 363, `added 99 packages` + Vite) fixtures; details in
+> `docs/07` and the loop 813 handoff entry above.
 >
-> Keep disk headroom in mind (~3.3 GB free on `/` at loop 812; use the SSD
+> **Next candidate — PHP missing-`APP_KEY` deploy preflight.** Reject
+> `php-laravel` deploys that have no `APP_KEY` in env/secrets with a clear
+> 422/fix message (matching the PHP doctor's `missing_app_key` guidance) and
+> verify live with throwaway environments. Remaining v0.1 blockers (published
+> images, real host, keyless cosign, multi-node HA, DNS-01, Actions billing)
+> are blocked/decision-bound.
+>
+> Keep disk headroom in mind (~2.6 GB free on `/` at loop 813; use the SSD
 > target `/Volumes/PortableSSD/stratus-release-target` and
 > `/Volumes/PortableSSD/stratus-ci-target`). Local Zot serves
 > `stratus/php:{8.5-fpm-bookworm,8.5-octane-bookworm,8.6-fpm-bookworm,8.6-octane-bookworm}`.

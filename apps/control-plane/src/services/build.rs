@@ -708,7 +708,7 @@ mod tests {
 
         assert!(
             plan.dockerfile
-                .contains("if [ -f package.json ]; then npm ci && npm run build; fi || exit 1")
+                .contains("if [ -f package.json ]; then if [ -f package-lock.json ]; then npm ci; fi; if node -e \"const s=require('./package.json').scripts||{}; process.exit(s.build ? 0 : 1)\"; then npm run build; fi; fi || exit 1")
         );
     }
 

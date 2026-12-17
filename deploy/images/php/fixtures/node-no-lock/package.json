@@ -1,0 +1,7 @@
+{
+  "name": "stratus-php-node-no-lock-fixture",
+  "private": true,
+  "scripts": {
+    "build": "node -e \"console.log('fixture no-lock build ok')\""
+  }
+}

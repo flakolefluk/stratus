@@ -13053,3 +13053,50 @@ Shipped `docs/37` Phase 2 follow-up (exposed at loop 811):
   removed, git daemons stopped, temp repos/files removed. Final: 6 pods, 0
   Jobs, apps `[siren]`, API health 200, staging HTTP/HTTPS 200 with
   `Host: staging.siren.local`, disk **~3.3 GiB free** on `/`.
+
+## Script/lockfile-aware PHP Node steps (loop 813)
+
+Shipped the loop-812 follow-up in `crates/domain/src/build.rs`:
+
+- The default PHP `build_commands` now gates each Node step independently:
+  `if [ -f package.json ]; then if [ -f package-lock.json ]; then npm ci; fi;
+  if node -e "const s=require('./package.json').scripts||{}; process.exit(s.build
+  ? 0 : 1)"; then npm run build; fi; fi`. A Composer-only app skips both, a
+  lockfile-less app with `scripts.build` skips `npm ci` but runs
+  `npm run build`, and a stock Laravel app with `package-lock.json` +
+  `scripts.build` runs both. Updated Dockerfile snapshots
+  (`php-dockerfile*.txt`), `php-laravel.yaml`, control-plane/domain gate
+  assertions, and `scripts/test-php-image.py`; added committed
+  `deploy/images/php/fixtures/node-no-lock` (`package.json` with a build
+  script, no lockfile) plus snapshot checks.
+- **Live on kind:** served three fixture repos from a local git daemon
+  (`composer` = `fixtures/laravel-app`, `nolock` = `fixtures/node-no-lock`,
+  `stock` = `fixtures/stock-laravel`) with external Postgres resources on
+  `stratus-postgres` and 512Mi PHP environments; the build-plan response
+  showed the new gate on `stratus/php:8.6-fpm-bookworm`.
+  - **Composer-only:** deployment **361** `live`; build log ran only
+    Composer (no Node step); `/up` HTTP+HTTPS **200**, `/` release
+    `composer-813`, `/env` `db_ok=true`, `db_rows=1`, `config_cached=true`,
+    `php_runtime=fpm`.
+  - **Lockfile-less Node:** deployment **362** `live`; build log printed
+    `> node -e "console.log('fixture no-lock build ok')"` and
+    `fixture no-lock build ok` with no `npm ci`; `/up` HTTP+HTTPS **200**,
+    `/` release `nolock-813`, `/env` `db_ok=true`, `db_rows=1`,
+    `config_cached=true`.
+  - **Stock Node/Vite regression:** deployment **363** `live`; build log
+    showed `added 99 packages`, `vite v8.4.4`, `built in 348ms`; `/up`
+    HTTP+HTTPS **200**, `/fixture` Laravel 13.48.0 / PHP 8.6.0 / release
+    `stock-813` / `db_ok=true` / migrations 4 / `config_cached=true`.
+- **Tests:** control plane **368** (gate assertion updated), domain **64**
+  (command/snapshots updated), `scripts/test-php-image.py` passes with the
+  new fixture checks, `cargo fmt --check` clean. Control-plane release rebuilt
+  via watchdog on the SSD target (77s) and restarted detached.
+- **Cleanup:** apps deleted **204**, `loop813_{composer,nolock,stock}`
+  dropped, Zot `loop813-*` repo dirs removed (catalog
+  `[siren, stratus/php, stratus/rust]`), node images `manual-361/362/363`
+  removed, git daemon stopped, temp repos/files removed. Final: 6 pods, 0
+  Jobs, apps `[siren]`, API health 200, staging HTTP/HTTPS 200, disk
+  **~2.6 GiB free** on `/`.
+- **Next candidate:** PHP deploy preflight guard for missing `APP_KEY`
+  (reject `php-laravel` deploys without an `APP_KEY` env or secret with a
+  clear fix, matching the PHP doctor, and verify live with throwaway envs).
