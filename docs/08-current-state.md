@@ -6,7 +6,7 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **821 loops**. Loops 610-633 completed multi-cluster end to
+> Snapshot after **822 loops**. Loops 610-633 completed multi-cluster end to
 > end, closed the egress-enforcement proof, finished route telemetry, added
 > ACME issuance, completed the MySQL/Postgres story, and verified a CNPG
 > install. Loops 634-649 implemented the agent-first program (ADR-0010) end to
@@ -224,6 +224,7 @@
 > - **819** PHP 8.5 Octane stock Laravel fixture regression after 8.6 default promotion (deployment 365, PHP 8.5.13 ZTS, Octane 5 workers, `/up`/`/fixture` live, cleanup; 8.5/8.6 FPM/Octane matrix complete)
 > - **820** PHP doctor `laravel/reverb` repository-fact live proof via local GitHub stub (Reverb attached by API, `reverb_package_missing` only on the repo without `laravel/reverb`, API/CLI/MCP match, cleanup)
 > - **821** PHP fixture custom domain with local-CA TLS and HTTPS routing (cert-manager `stratus-ca`, SAN/CA verified; domain-delete and app-delete certificate Secret cleanup fixed live)
+> - **822** PHP fixture custom-domain `forceHttps` redirect through the gateway (HTTP 308 to `https://loop822.php.test/...`, `X-Forwarded-Proto: https` and HTTPS 200 with local-CA `stratus-ca`, toggle off restores HTTP 200, cleanup)
 
 > Remaining v1.0: published images, a real host, keyless cosign, and
 > multi-node HA.
@@ -281,7 +282,9 @@
   control plane (control plane restarted detached at loop 821 with the
   custom-domain TLS cleanup fixes for cert-manager target Secrets and
   app-delete certificate cascade; rebuilt on the SSD target from loop-820
-  source; same `/tmp/start-cp-keyfile.sh` and `/tmp/stratus-key`; loop 820
+  source; same `/tmp/start-cp-keyfile.sh` and `/tmp/stratus-key`; loop 822
+  custom-domain `forceHttps` redirect probe (no rebuild/restart; gateway
+  rolled by cert issue/delete and port-forwards restarted); loop 820
   GitHub-stub probe; loop 819 PHP 8.5 Octane
   base-image probe; loop 817
   PHP 8.5 FPM base-image regression; loop 815 PHP `APP_KEY` org/resource
@@ -310,11 +313,13 @@
   (`manual-180`, `manual-250`), `stratus/rust` (`1.100-bookworm`), and
   `stratus/php` (`8.5-fpm-bookworm`, `8.5-octane-bookworm`,
   `8.6-fpm-bookworm`, `8.6-octane-bookworm`); cert-manager v1.21.3
-  with the `stratus-ca` issuer; disk **~2.5 GiB free** on `/` at loop 821
+  with the `stratus-ca` issuer; disk **~2.5 GiB free** on `/` at loop 822
   (release target lives on the SSD `/Volumes/PortableSSD/stratus-release-target`;
   control plane/operator rebuilt there and copied to `/tmp`); control plane
   restarted at loop 821 (custom-domain TLS cleanup fixes; gateway rolled by
-  cert issue/delete and port-forwards restarted), loop 820 (GitHub-stub
+  cert issue/delete and port-forwards restarted), loop 822 (custom-domain
+  `forceHttps` probe; gateway rolled by cert issue/delete and port-forwards
+  restarted, no control-plane restart), loop 820 (GitHub-stub
   doctor probe, restored to 8.6 FPM launcher), loop 819 (8.5 Octane fixture
   probe, then restored to 8.6 FPM
   override), loop 814 (PHP missing-`APP_KEY` deploy preflight), 813
@@ -398,6 +403,37 @@
   `make ci` had drifted since the earlier loops (6 files unformatted plus 8
   clippy warnings in control-plane/operator code); this loop fixed them and
   `make ci` now passes end to end.
+- **Loop 822 shipped:** live-verified per-environment `forceHttps` on a custom
+  domain through the gateway (no source changes). Served `stock-laravel` from
+  a local git daemon (commit `d66d46d0…`), attached external Postgres
+  `loop822_php_https` (resource `loop822-https-db`), created app
+  `loop822-https` / env `loop822-https-main` (`FIXTURE_RELEASE=force-https-822`,
+  `APP_KEY` secret, 512Mi), added `loop822.php.test` before deploy.
+  Deployment **367** succeeded (`manual-367`, digest
+  `sha256:d98628ea…`), CR hosts
+  `["loop822-https.siren.local","loop822.php.test"]`, `/fixture` healthy
+  (Laravel 13.48.0 / PHP 8.6.0 / `db_ok` / migrations 4). Issued
+  `loop822.php.test` via cert-manager `stratus-ca` (`POST
+  /api/domains/loop822.php.test/certificate` 200, Certificate Ready, target
+  Secret present, gateway keys written, gateway rolled and loaded 4
+  per-domain certs; handshake SAN `DNS:loop822.php.test`, CA verify OK).
+  Baseline HTTP/HTTPS **200**; `PATCH /api/environments/loop822-https-main
+  {"force_https":true}` set CR `forceHttps=true`; plain HTTP `/up?probe=1`
+  -> **308** `Location: https://loop822.php.test/up?probe=1`, `/fixture` ->
+  **308** `https://loop822.php.test/fixture`, `X-Forwarded-Proto: https` ->
+  **200**, HTTPS with CA -> **200** and `/fixture` unchanged, `curl -sL`
+  followed one redirect to final **200** `https://loop822.php.test/up?probe=1`.
+  `force_https:false` restored CR `false` and HTTP/HTTPS **200**. Cleanup:
+  app 204 (no loop822 CRs/Deployments/pods/Secrets/Certificate CRs/target
+  Secret/gateway keys), DB dropped, Zot manifest 202 + dir removed
+  (catalog `[siren, stratus/php, stratus/rust]`), node `manual-367` removed,
+  git daemon/temp removed, port-forwards restarted. Final: 6 pods, 0 Jobs,
+  apps `[siren]`, 4 certs, gateway cert secret baseline, health 200 (no-auth
+  401), staging HTTP/HTTPS 200, disk **~2.5 GiB free** on `/`. Tests
+  unchanged (control plane 372, domain 64, client 5). Next candidate:
+  live-verify and fix the `www.`→apex plus `forceHttps` redirect interaction
+  on a custom domain so plain HTTP `www.<host>` goes straight to
+  `https://<apex>` instead of chaining HTTP redirects.
 - **Loop 821 shipped:** live-verified a PHP fixture custom domain with local-CA
   TLS (`stratus-ca`) and HTTPS routing through the gateway, and fixed two
   custom-domain certificate cleanup leaks found during the probe. Served
@@ -4135,8 +4171,12 @@ doctor `laravel/reverb` repository-fact check via the local GitHub stub, and
 loop 821 live-verified the PHP fixture custom domain with local-CA TLS
 (`stratus-ca`) and HTTPS routing through the gateway (fixing cert-manager
 target-Secret cleanup on domain delete and certificate removal in the app
-delete cascade). The next unblocked candidate is live-verifying environment
-`forceHttps` redirect on a custom domain through the gateway; the
+delete cascade), and loop 822 live-verified environment `forceHttps` on a
+custom domain through the gateway (HTTP 308 to HTTPS, `X-Forwarded-Proto:
+https` honored, HTTPS 200 with the local-CA certificate, toggle off restores
+HTTP 200). The next unblocked candidate is live-verifying and fixing the
+`www.`→apex plus `forceHttps` redirect order on a custom domain so plain HTTP
+`www.<host>` redirects straight to `https://<apex>`; the
 publishing/cold-install blockers
 (registry decision still open in `docs/33-decision-log.md`, fresh-host
 acceptance, keyless cosign, multi-node HA, Actions billing, DNS-01) remain
@@ -5290,6 +5330,18 @@ vertical slice.
 > Composer/Node-Vite build, `/up` HTTP/HTTPS 200, `/fixture` healthy,
 > scheduler wake captured; cleanup and 8.6 FPM override restored. Completes
 > the 8.5/8.6 × FPM/Octane fixture matrix after loops 809/817.
+>
+> **Shipped at loop 822 — PHP fixture custom-domain `forceHttps` redirect.**
+> Live-verified `loop822.php.test` on the stock Laravel fixture (deployment
+> 367, `/fixture` healthy, cert-manager `stratus-ca` SAN/CA verified, gateway
+> rolled and loaded 4 per-domain certs). With `force_https=true`, plain HTTP
+> `/up?probe=1` returned **308** `Location: https://loop822.php.test/up?probe=1`,
+> `/fixture` **308** `https://loop822.php.test/fixture`,
+> `X-Forwarded-Proto: https` **200**, HTTPS with CA **200**, and a followed
+> redirect ended **200** in one hop; disabling restored HTTP/HTTPS **200**.
+> Full cleanup (app 204, DB dropped, Zot manifest/dir removed, node image
+> removed, 6 pods, 0 Jobs, apps `[siren]`, 4 certs, disk ~2.5 GiB free).
+> Details in `docs/07` and the loop 822 handoff entry above.
 >
 > **Shipped at loop 821 — PHP fixture custom domain with local-CA TLS.**
 > Live-verified `loop821.php.test` on the stock Laravel fixture (deployment

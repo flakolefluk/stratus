@@ -13404,3 +13404,59 @@ the probe.
 - **Next candidate:** live-verify environment `forceHttps` redirect on a
   custom domain through the gateway (HTTP 301/308 to HTTPS, HTTPS 200 with
   the local-CA certificate).
+
+## PHP fixture `forceHttps` redirect on a custom domain (loop 822)
+
+Live verification on kind of per-environment HTTPS redirection through the
+gateway for a custom domain with local-CA TLS (no source changes).
+
+- Served the committed `stock-laravel` fixture from a local git daemon
+  (`git://host.docker.internal:9418/stock-laravel.git`, temp commit
+  `d66d46d05da4e78920f89db1c4a82a7603b94b17`), attached external Postgres
+  `loop822_php_https` on `stratus-postgres:5432` (resource
+  `loop822-https-db`), and created throwaway app `loop822-https`
+  (`php-laravel`) with env `loop822-https-main`
+  (`loop822-https.siren.local`, 512Mi, `FIXTURE_RELEASE=force-https-822`,
+  `APP_KEY` secret). Added custom domain `loop822.php.test` before the deploy
+  (staged `pending.hosts`); deployment **367** succeeded
+  (`host.docker.internal:5050/loop822-https:manual-367`, digest
+  `sha256:d98628ea02b6556b36b83a875486d556d0ac7196eec231f9f79916b9a6339769`),
+  applied CR hosts `["loop822-https.siren.local","loop822.php.test"]`, and
+  `/fixture` reported `laravel=13.48.0`, `php=8.6.0`,
+  `release=force-https-822`, `db_ok=true`, `migrations=4`,
+  `config_cached=true`, `storage_writable=true`, `horizon=true`.
+- `POST /api/domains/loop822.php.test/certificate` returned **200**
+  (`issuer: cert-manager:stratus-ca`, expiry `2027-03-17T19:43:43Z`);
+  Certificate CR `stratus-cert-loop822-php-test` Ready, target Secret
+  `stratus-cert-loop822.php.test` present, gateway secret keys
+  `loop822.php.test.{crt,key,expires,issuer}` written, and the gateway rolled
+  (`loaded per-domain TLS certificates certificates=4`). Live handshake SAN
+  `DNS:loop822.php.test`, issuer `CN=Stratus Local CA`, CA verification OK
+  with `--cacert`; baseline HTTP `Host: loop822.php.test` `/up` **200** and
+  HTTPS `/up` **200** + `/fixture` healthy.
+- `PATCH /api/environments/loop822-https-main {"force_https":true}` **200**
+  set CR `spec.forceHttps=true`. After the gateway route refresh:
+  - plain HTTP `Host: loop822.php.test` `/up?probe=1` returned **308** with
+    `Location: https://loop822.php.test/up?probe=1`; `/fixture` returned
+    **308** with `Location: https://loop822.php.test/fixture`;
+  - HTTP with `X-Forwarded-Proto: https` returned **200**;
+  - HTTPS with the local CA returned **200** and `/fixture` kept the same
+    `force-https-822`/`db_ok`/migrations 4 payload; `curl -sL` followed one
+    redirect to final **200** `https://loop822.php.test/up?probe=1`.
+- `PATCH /api/environments/loop822-https-main {"force_https":false}` **200**
+  set CR `spec.forceHttps=false`; HTTP `/up` and HTTPS `/up` returned **200**
+  again after the route refresh.
+- **Cleanup:** app deleted **204** (no loop822 CRs, Deployments, pods,
+  Secrets, Certificate CRs, target Secret, or gateway keys left), DB
+  `loop822_php_https` dropped, Zot manifest `202` and registry directory
+  removed (catalog `[siren, stratus/php, stratus/rust]`), node image
+  `manual-367` removed, git daemon stopped, temp repo/files removed, gateway
+  port-forwards restarted after the final rollout. Final: 6 default pods, 0
+  Jobs, apps `[siren]`, 4 certificates, gateway certificate secret at
+  baseline keys, API health **200** (no-auth **401**), staging HTTP/HTTPS
+  **200**, disk **~2.5 GiB free** on `/`.
+- No Rust source changes: tests unchanged (control plane **372**, domain
+  **64**, client **5**).
+- **Next candidate:** live-verify and fix the `www.`→apex plus `forceHttps`
+  redirect interaction on a custom domain so plain HTTP `www.<host>` goes
+  straight to `https://<apex>` instead of chaining HTTP redirects.

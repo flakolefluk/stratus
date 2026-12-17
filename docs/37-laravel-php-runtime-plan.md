@@ -668,7 +668,8 @@ Stratus use `DATABASE_URL`/`REDIS_URL`. The plan:
 
 **E2E acceptance:** on kind (and later a real-host run if available), create
 the app from the fixture repo, connect domains/TLS (custom domain + local-CA
-HTTPS verified live in loop 821), deploy with the default
+HTTPS verified live in loop 821; per-environment `forceHttps` redirect verified
+in loop 822), deploy with the default
 runtime spec, assert HTTP 200 + `/up`, logs, env/db/redis/reverb injection,
 migration, worker job, scheduler run, preview deploy, rollback, scale-to-zero
 wake, and capacity-plan accounting. Wire the fixture into CI when Actions
@@ -713,6 +714,7 @@ not every legacy version or Octane at once.
 | 26 | ~~PHP 8.5 Octane stock fixture regression after 8.6 default promotion~~ (shipped loop 819): live in-cluster build/deploy of `stock-laravel` on `stratus/php:8.5-octane-bookworm`, PHP 8.5.13 ZTS with `mbstring`/`redis`, 5 memory-derived Octane workers, Composer + Node/Vite, migrations 4, `/up` HTTP/HTTPS 200, `/fixture` healthy, scheduler wake captured; 8.5/8.6 × FPM/Octane matrix complete; cleanup and override restored | 1 |
 | 27 | ~~PHP doctor repository-fact proof for missing `laravel/reverb`~~ (shipped loop 820): local GitHub stub via `STRATUS_GITHUB_API_URL`, Reverb attached via API with unique hosts, API/CLI/MCP doctor reports `reverb_package_missing` only for the repo lacking `laravel/reverb`; cleanup and normal control-plane launcher restored | 1 |
 | 28 | ~~PHP fixture custom domain + local-CA TLS~~ (shipped loop 821): `stock-laravel` fixture deployed with custom host `loop821.php.test`, cert-manager `stratus-ca` certificate issued (SAN/CA verified over HTTPS), route table/CLI show `tls.state: ok`; fixed cert-manager target-Secret cleanup on domain delete and certificate removal in app delete cascade | 1 |
+| 29 | ~~PHP fixture custom-domain `forceHttps` redirect~~ (shipped loop 822): `loop822.php.test` on `stock-laravel` with cert-manager `stratus-ca` TLS; `force_https=true` returned 308 `https://loop822.php.test/...` for HTTP, honored `X-Forwarded-Proto: https`, HTTPS 200 and `/fixture` healthy, followed redirect 200 in one hop; disabling restored HTTP 200; full cleanup | 1 |
 
 ## 9. Decisions and risks to settle before/while building
 

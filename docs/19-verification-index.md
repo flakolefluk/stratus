@@ -463,6 +463,7 @@
 | 819 | PHP 8.5 Octane stock fixture regression after the 8.6 default promotion | 13253 |
 | 820 | PHP doctor repository-fact live proof — missing `laravel/reverb` (local GitHub stub) | 13299 |
 | 821 | PHP fixture custom domain with local-CA TLS and HTTPS routing | 13342 |
+| 822 | PHP fixture custom-domain `forceHttps` redirect through the gateway | 13408 |
 
 The handoff and live state are in `docs/08-current-state.md`; the fleet
 runbook is `docs/14-agent-fleet-operations.md` and the failure-recovery runbook
