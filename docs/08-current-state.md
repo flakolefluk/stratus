@@ -205,6 +205,7 @@
 > - **800** Laravel PHP stock Laravel 13 fixture (committed `fixtures/stock-laravel`, live in-cluster build/deploy with real Artisan migrate/`/up`/`/`/`/fixture`, database queue job, scheduler CronJob + captured wake, zero-downtime redeploy/rollback; operator defers the scheduler CronJob until the environment has a deployed image)
 > - **801** Laravel PHP Octane fixture on stock Laravel (committed `laravel/octane` ^2.28 + `config/octane.php` + `frankenphp-worker.php` in `stock-laravel`, live `PHP_RUNTIME=octane` deploy with default 5/override 7 workers, 250/250 zero-downtime samples, scale-to-zero wake in 12.12s)
 > - **802** Laravel PHP stock fixture preview acceptance (live PR branch DB copy/refresh/drop, preview `.env`, isolated branch build, host routing, cleanup; operator now inherits base environment secrets into derived preview secrets with rotation/removal sync)
+> - **803** Laravel PHP Horizon fixture against external Valkey (worker deployment, job processing, failed-job API/CLI list + retry, queue autoscale 1->3->1; resource-secret env resolution and Laravel PHP Redis prefix/queue keys fixed)
 
 > Remaining v1.0: published images, a real host, keyless cosign, and
 > multi-node HA.
@@ -259,10 +260,10 @@
   Terraform provider Go step from the workflow. The Terraform provider release
   workflow has never run.
 - **Live dev environment:** kind `stratus` (v1.32.2), one operator process, one
-  control plane (control plane rebuilt/restarted detached at loop 799 with the
-  same `/tmp/start-cp-keyfile.sh` and `/tmp/stratus-key`; restarted again at
-  loop 801 for the Octane base-image override and restored to the original
-  FPM launcher; operator rebuilt and
+  control plane (control plane rebuilt/restarted detached at loop 803 with the
+  same `/tmp/start-cp-keyfile.sh` and `/tmp/stratus-key`; resource-secret env
+  resolution + Laravel PHP Redis queue key/prefix fixes; earlier restarts loop
+  799/801); operator rebuilt and
   restarted detached at loop 800 with `/tmp/stratus-key` (scheduler CronJob
   waits for a deployed image), rebuilt/restarted at loop 802 (preview secrets);
   MCP restarted loop 792); 6 pods (`smoke`,
@@ -278,10 +279,12 @@
   (`manual-180`, `manual-250`), `stratus/rust` (`1.100-bookworm`), and
   `stratus/php` (`8.5-fpm-bookworm`, Phase 3 entrypoint refreshed loop 784,
   Phase 7 Octane entrypoint refreshed loop 788); cert-manager v1.21.3
-  with the `stratus-ca` issuer; disk **~3.3 GiB free** on `/` at loop 802
+  with the `stratus-ca` issuer; disk **~3.3 GiB free** on `/` at loop 803
   (release target lives on the SSD `/Volumes/PortableSSD/stratus-release-target`;
   control plane/operator rebuilt there and copied to `/tmp`); control plane
-  restarted at loop 799 (private npm build secrets + dynamic registry npmrc +
+  restarted at loop 803 (resource-secret env resolution + Laravel PHP Redis
+  queue key/prefix fixes; shuffled from loop 801), loop 799 (private npm build
+  secrets + dynamic registry npmrc +
   build failure guard; loop 798 private Composer build secrets; loop 797
   negative doctor fixtures + fix wording; loop 796 monorepo
   `root_directory` support + root-aware GitHub detection,
@@ -324,7 +327,7 @@
 - **Tooling:** `kind` v0.33.0 is installed in `~/.local/bin` (a real second
   cluster is now easy); Helm is available. A second cluster needs its own
   operator process with that cluster's kubeconfig and the shared sealing key.
-- **Tests:** domain **64**, **358** control-plane + 36 operator,
+- **Tests:** domain **64**, **360** control-plane + 36 operator,
   gateway 48 (33 lib + 15 bin), Siren 93, secrets 10, 9 Go provider unit tests + 2 acceptance, php-image 1,
   291 MCP tools, CLI 6, fleet rehearsal 2, secret-scan/release-artifacts 6,
   docs-site 5; Rust client 243 models / 362 methods; 362 REST
@@ -353,6 +356,36 @@
   `make ci` had drifted since the earlier loops (6 files unformatted plus 8
   clippy warnings in control-plane/operator code); this loop fixed them and
   `make ci` now passes end to end.
+- **Loop 803 shipped:** Laravel PHP Horizon fixture against external Valkey
+  (docs/37 §7 item 3). Added `laravel/horizon` `^5.47` (lock v5.52.0) and
+  published `config/horizon.php` to `deploy/images/php/fixtures/stock-laravel`
+  (`connection: redis`, `HORIZON_MAX_PROCESSES` default 1, `minProcesses: 1`),
+  plus `FailFixtureEvent` (fails once, succeeds on retry), `fixture:queue
+  --count/--sleep`, and `/fixture` `queue_connection`/`failed_jobs`/`horizon`
+  fields; snapshot checks extended in `scripts/test-php-image.py`. Found and
+  fixed two control-plane gaps live: environment variables injected from
+  attached `<resource>-env` secrets were ignored by failed jobs and queue
+  depth/purge/autoscale (now shared `env_from_sources`/`environment_variable`
+  with pod precedence), and Laravel PHP Redis queue keys carry Laravel's
+  `<slug(APP_NAME)>-database-` prefix and use `queues:name` standalone (depth
+  sums candidates, purge clears all, failed-job retry picks the runtime key
+  convention). Verified live on kind with a git-served fixture
+  (`020679a`), external Postgres `horizon_php`, external Valkey db 0, env
+  `horizon-main` (`QUEUE_CONNECTION=redis`, `HORIZON_MAX_PROCESSES=1`):
+  deploy 283 succeeded, `/up` HTTP+HTTPS 200, `/fixture` horizon=true;
+  queue `horizon-workers` (`command: ["php","artisan","horizon"]`, 1..3) ran
+  Horizon (`Horizon started successfully`), processed `horizon-job`; failing
+  job surfaced through `GET /failed-jobs` (API + CLI) and `POST retry`
+  re-queued it to `<prefix>queues:default` -> `horizon-retry2-retried`;
+  depth endpoint returned 58 on a 60-job backlog, autoscale 1->3 (3 ready
+  pods) then drained to 0 and scaled 3->1. Cleanup: app 204, DB dropped,
+  Valkey keys 0, rollout/Zot/node image/temp git removed, 6 pods, 0 Jobs,
+  apps `[siren]`, API 200, staging HTTP/HTTPS 200, disk **~3.3 GiB free** on
+  `/`. Tests control plane **360** (+2), php-image 1 extended; fmt clean;
+  control-plane release rebuilt via watchdog (87s) and restarted detached.
+  Next candidate: CLI `env-update --env`/`--secret` help says "merge" while
+  PATCH `env`/`secrets` replace the applied map; make the CLI merge with the
+  environment's current variables/secrets or correct the help/docs.
 - **Loop 802 shipped:** Laravel PHP stock fixture preview acceptance
   (docs/37 §7 item 5). Live on kind with the committed `stock-laravel`
   fixture served by a local git daemon (`main` `1c3b49b`, `preview-branch`
@@ -4611,15 +4644,25 @@ vertical slice.
 > GC) with two operator unit tests. Details in `docs/07` and the loop 802
 > handoff entry above.
 >
-> **Next candidate — Laravel + Horizon + managed Redis queue fixture (docs/37
-> §7 item 3).** Add/wire a committed Horizon fixture against external Valkey,
-> verify worker deployment, job processing, failed-job surfacing, and queue
-> autoscaling live on kind. Small optional follow-up if folded in: CLI
-> `env-update --env` help says "merge" but PATCH `env` replaces the applied map
-> (omitted keys are staged as removals); either make the CLI merge with current
-> variables or correct the help/documentation.
+> **Shipped at loop 803 — Laravel PHP Horizon fixture against external
+> Valkey (docs/37 §7 item 3).** Stock fixture requires `laravel/horizon`
+> `^5.47` (lock v5.52.0) with published `config/horizon.php`
+> (`HORIZON_MAX_PROCESSES` default 1, `minProcesses: 1`) plus
+> `FailFixtureEvent` and backlog-dispatched `fixture:queue --count/--sleep`;
+> live on kind: Horizon worker Deployment/pod, job processed, failed-job
+> API/CLI list + retry, autoscale 1->3->1 with 60 slow jobs. Also fixed
+> control-plane env resolution from attached resource secrets and Laravel PHP
+> Redis queue prefix/key conventions for failed jobs, depth, purge, and
+> autoscale. Details in `docs/07` and the loop 803 entry above.
 >
-> Keep disk headroom in mind (~3.3 GB free on `/` at loop 802; use the SSD
+> **Next candidate — CLI `env-update --env` merge semantics.** The CLI help
+> says "Environment variable to merge" and "Secret to merge" but PATCH
+> `env`/`secrets` replace the applied map (omitted keys become removals).
+> Make `stratus env-update --env/--secret` merge with the environment's
+> current variables/secrets (so `env-update --env X=1` does not remove other
+> applied vars), or correct the help/docs, and verify live.
+>
+> Keep disk headroom in mind (~3.3 GB free on `/` at loop 803; use the SSD
 > target `/Volumes/PortableSSD/stratus-release-target` and
 > `/Volumes/PortableSSD/stratus-ci-target`). `stratus/php:8.5-fpm-bookworm`
 > (Phase 7 entrypoint refreshed loop 788) is in local Zot. If a slice exceeds

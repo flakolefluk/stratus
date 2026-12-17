@@ -1,5 +1,6 @@
 <?php
 
+use App\Jobs\FailFixtureEvent;
 use App\Jobs\RecordFixtureEvent;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
@@ -21,10 +22,20 @@ Artisan::command('fixture:event {name=scheduler}', function (string $name) {
     $this->info("fixture event recorded: {$name}");
 })->purpose('Record a fixture event for scheduler verification');
 
-Artisan::command('fixture:queue {--name=queue-job}', function () {
+Artisan::command('fixture:queue {--name=queue-job} {--count=1} {--sleep=0}', function () {
     $name = (string) $this->option('name');
-    RecordFixtureEvent::dispatch($name);
-    $this->info("fixture queue job dispatched: {$name}");
-})->purpose('Dispatch a fixture queue job');
+    $count = max(1, (int) $this->option('count'));
+    $sleep = max(0, (int) $this->option('sleep'));
+    for ($i = 0; $i < $count; $i++) {
+        RecordFixtureEvent::dispatch($count > 1 ? "{$name}-".($i + 1) : $name, $sleep);
+    }
+    $this->info("fixture queue job dispatched: {$name} count={$count} sleep={$sleep}");
+})->purpose('Dispatch fixture queue jobs');
+
+Artisan::command('fixture:fail {--name=fixture-fail}', function () {
+    $name = (string) $this->option('name');
+    FailFixtureEvent::dispatch($name);
+    $this->info("fixture failing job dispatched: {$name}");
+})->purpose('Dispatch a fixture job that fails once');
 
 Schedule::command('fixture:event scheduler')->everyMinute()->withoutOverlapping();

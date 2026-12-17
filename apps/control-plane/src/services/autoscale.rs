@@ -77,7 +77,7 @@ async fn apply_scope(scope: &crate::services::clusters::ResourceScope, dry_run: 
             specs.insert(environment.clone(), spec);
         }
 
-        let depth = match queue_depth(scope, &name, spec, &specs[&environment]).await {
+        let depth = match queue_depth(scope, &name, spec, &specs[&environment], &environment).await {
             Ok(depth) => depth,
             Err(_) => continue,
         };
@@ -130,7 +130,7 @@ pub async fn hint(scope: &crate::services::clusters::ResourceScope, name: &str) 
     let environments = EnvironmentTarget::with_client(scope.client.clone(), scope.namespace.clone());
     let environment_spec = environments.spec(&environment).await.unwrap_or(Value::Null);
 
-    let depth = queue_depth(scope, name, spec, &environment_spec).await?;
+    let depth = queue_depth(scope, name, spec, &environment_spec, &environment).await?;
     let per_worker = jobs_per_worker();
     let suggested = suggested_workers(depth, per_worker, min, max);
 
@@ -212,15 +212,22 @@ pub async fn queue_depth(
     queue: &str,
     spec: &Value,
     environment_spec: &Value,
+    environment: &str,
 ) -> Result<usize, String> {
     if spec["backend"].as_str().unwrap_or("redis") == "sqs" {
         return sqs::depth(&sqs_target(scope, queue, spec).await?).await;
     }
 
     let queue_name = spec["name"].as_str().unwrap_or("default");
-    let url = redis_url(environment_spec).ok_or_else(|| "queue has no reachable Redis".to_string())?;
+    let env_from = crate::services::environments::env_from_sources(scope, environment, environment_spec).await;
+    let url = match std::env::var("STRATUS_QUEUE_REDIS_URL").ok().filter(|url| !url.is_empty()) {
+        Some(url) => Some(url),
+        None => crate::services::environments::resolve_variable(environment_spec, "REDIS_URL", &env_from),
+    }
+    .ok_or_else(|| "queue has no reachable Redis".to_string())?;
+    let keys = crate::services::environments::queue_key_candidates(environment_spec, &env_from, queue_name);
 
-    depth_for(queue, queue_name, url).await
+    depth_for(queue, keys, url).await
 }
 
 async fn sqs_target(
@@ -267,27 +274,21 @@ async fn sqs_target(
     })
 }
 
-pub(crate) fn redis_url(spec: &Value) -> Option<String> {
-    std::env::var("STRATUS_QUEUE_REDIS_URL")
-        .ok()
-        .or_else(|| {
-            spec.pointer("/env/REDIS_URL")
-                .and_then(Value::as_str)
-                .map(ToString::to_string)
-        })
-        .filter(|url| !url.is_empty())
-}
-
-pub(crate) async fn depth_for(queue: &str, queue_name: &str, url: String) -> Result<usize, String> {
+pub(crate) async fn depth_for(queue: &str, keys: Vec<String>, url: String) -> Result<usize, String> {
     let connection = format!("queue-autoscale-{queue}");
     redis::manager().add_connection(&connection, laravel::config::redis::ConnectionConfig::new(url));
 
     let result = async {
         let mut connection = redis::connection(&connection).map_err(|error| error.to_string())?;
-        connection
-            .llen(format!("queues:{{{queue_name}}}"))
-            .await
-            .map_err(|error| error.to_string())
+        // Laravel PHP prefixes keys and uses `queues:name` standalone (or
+        // `queues:{name}` clustered); Laravel Rust uses `queues:{name}`.
+        // Candidate keys include both so queue depth is consistent.
+        let mut depth = 0usize;
+        for key in keys {
+            let count: usize = connection.llen(key).await.map_err(|error| error.to_string())?;
+            depth += count;
+        }
+        Ok(depth)
     }
     .await;
 

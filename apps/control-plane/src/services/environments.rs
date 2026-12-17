@@ -524,6 +524,129 @@ pub fn variables_from_spec(spec: &serde_json::Value) -> BTreeMap<String, String>
         .unwrap_or_default()
 }
 
+/// Environment variables injected through `envFrom` secrets, in the same
+/// order the operator mounts them into environment pods: organization secrets,
+/// attached `<resource>-env` secrets, then `<environment>-secrets`. Later
+/// sources override earlier ones.
+pub async fn env_from_sources(
+    scope: &crate::services::clusters::ResourceScope,
+    environment: &str,
+    spec: &serde_json::Value,
+) -> Vec<BTreeMap<String, String>> {
+    let secrets = scope.secrets();
+    let mut sources = Vec::new();
+    if let Some(organization) = spec
+        .get("organization")
+        .and_then(serde_json::Value::as_str)
+        .filter(|organization| !organization.is_empty())
+        && let Ok(values) = secrets
+            .values_named(&crate::services::secrets::org_secret_name(organization))
+            .await
+    {
+        sources.push(values);
+    }
+    if let Some(resources) = spec.get("resources").and_then(serde_json::Value::as_array) {
+        for resource in resources.iter().filter_map(serde_json::Value::as_str) {
+            if let Ok(values) = secrets.values_named(&format!("{resource}-env")).await {
+                sources.push(values);
+            }
+        }
+    }
+    if let Ok(values) = secrets.values(environment).await {
+        sources.push(values);
+    }
+    sources
+}
+
+/// Resolve one environment variable: explicit `spec.env` wins over injected
+/// `envFrom` secrets, and later secret sources override earlier ones. Blank
+/// values are ignored.
+pub fn resolve_variable(
+    spec: &serde_json::Value,
+    key: &str,
+    env_from: &[BTreeMap<String, String>],
+) -> Option<String> {
+    let non_empty = |value: &str| {
+        let value = value.trim();
+        (!value.is_empty()).then(|| value.to_string())
+    };
+    if let Some(value) = variables_from_spec(spec).get(key).and_then(|value| non_empty(value)) {
+        return Some(value);
+    }
+
+    let mut resolved = None;
+    for values in env_from {
+        if let Some(value) = values.get(key).and_then(|value| non_empty(value)) {
+            resolved = Some(value);
+        }
+    }
+    resolved
+}
+
+/// Resolve one variable for an environment with the same precedence as its
+/// pods (explicit `spec.env`, then `envFrom` secrets).
+pub async fn environment_variable(
+    scope: &crate::services::clusters::ResourceScope,
+    environment: &str,
+    spec: &serde_json::Value,
+    key: &str,
+) -> Option<String> {
+    let env_from = env_from_sources(scope, environment, spec).await;
+    resolve_variable(spec, key, &env_from)
+}
+
+/// Laravel's default Redis key prefix: `REDIS_PREFIX` when set, otherwise
+/// `<slug(APP_NAME)>-database-` (see Laravel's `config/database.php`).
+pub fn laravel_redis_prefix(spec: &serde_json::Value, env_from: &[BTreeMap<String, String>]) -> String {
+    if let Some(prefix) = resolve_variable(spec, "REDIS_PREFIX", env_from) {
+        return prefix;
+    }
+    let name = resolve_variable(spec, "APP_NAME", env_from).unwrap_or_else(|| "laravel".to_string());
+    format!("{}-database-", slug(&name))
+}
+
+pub async fn laravel_redis_prefix_for(
+    scope: &crate::services::clusters::ResourceScope,
+    environment: &str,
+    spec: &serde_json::Value,
+) -> String {
+    let env_from = env_from_sources(scope, environment, spec).await;
+    laravel_redis_prefix(spec, &env_from)
+}
+
+/// Candidate Redis list keys for a queue across Laravel PHP's prefixed
+/// standalone/cluster keys and Laravel Rust's unprefixed cluster-style key.
+pub fn queue_key_candidates(spec: &serde_json::Value, env_from: &[BTreeMap<String, String>], queue: &str) -> Vec<String> {
+    let mut prefixes = vec![String::new()];
+    let prefix = laravel_redis_prefix(spec, env_from);
+    if !prefix.is_empty() {
+        prefixes.push(prefix);
+    }
+    let mut keys = Vec::new();
+    for prefix in prefixes {
+        keys.push(format!("{prefix}queues:{{{queue}}}"));
+        keys.push(format!("{prefix}queues:{queue}"));
+    }
+    keys
+}
+
+fn slug(value: &str) -> String {
+    let mut slug = String::new();
+    let mut separator = false;
+    for character in value.chars() {
+        if character.is_ascii_alphanumeric() {
+            if separator && !slug.is_empty() {
+                slug.push('-');
+            }
+            separator = false;
+            slug.push(character.to_ascii_lowercase());
+        } else {
+            separator = true;
+        }
+    }
+    slug
+}
+
 /// UTC cron expressions captured from `schedule:list` at deploy time.
 pub fn schedule_wake_times_from_spec(spec: &serde_json::Value) -> Vec<String> {
     spec.get("scheduleWakeTimes")
@@ -575,6 +698,55 @@ mod tests {
 
         assert_eq!(variables.get("APP_ENV").map(String::as_str), Some("production"));
         assert!(!variables.contains_key("COUNT"));
+    }
+
+    #[test]
+    fn resolves_variables_with_pod_env_precedence() {
+        let spec = json!({ "env": { "DATABASE_URL": "postgres://explicit/db" } });
+        let resource = BTreeMap::from([(
+            "DATABASE_URL".to_string(),
+            "postgres://postgres:secret@stratus-postgres:5432/resource".to_string(),
+        )]);
+        let environment = BTreeMap::from([
+            (
+                "DATABASE_URL".to_string(),
+                "postgres://postgres:secret@stratus-postgres:5432/override".to_string(),
+            ),
+            ("REDIS_URL".to_string(), "redis://stratus-valkey:6379/6".to_string()),
+        ]);
+        let blank = BTreeMap::from([("DATABASE_URL".to_string(), "   ".to_string())]);
+
+        assert_eq!(
+            resolve_variable(&spec, "DATABASE_URL", &[resource.clone()]).as_deref(),
+            Some("postgres://explicit/db")
+        );
+        assert_eq!(
+            resolve_variable(&json!({}), "DATABASE_URL", &[blank, resource.clone()]).as_deref(),
+            Some("postgres://postgres:secret@stratus-postgres:5432/resource")
+        );
+        assert_eq!(
+            resolve_variable(&json!({}), "DATABASE_URL", &[resource, environment.clone()]).as_deref(),
+            Some("postgres://postgres:secret@stratus-postgres:5432/override")
+        );
+        assert_eq!(
+            resolve_variable(&json!({}), "REDIS_URL", &[environment]).as_deref(),
+            Some("redis://stratus-valkey:6379/6")
+        );
+        assert_eq!(resolve_variable(&json!({ "env": { "DATABASE_URL": " " } }), "DATABASE_URL", &[]), None);
+    }
+
+    #[test]
+    fn resolves_laravel_redis_prefix_and_queue_keys() {
+        let spec = json!({ "env": { "APP_NAME": "Horizon Fixture" } });
+        assert_eq!(laravel_redis_prefix(&spec, &[]), "horizon-fixture-database-");
+        let keys = queue_key_candidates(&spec, &[], "default");
+        assert!(keys.contains(&"queues:{default}".to_string()));
+        assert!(keys.contains(&"horizon-fixture-database-queues:default".to_string()));
+
+        let explicit = json!({ "env": { "REDIS_PREFIX": "custom:" } });
+        assert_eq!(laravel_redis_prefix(&explicit, &[]), "custom:");
+        let default = json!({});
+        assert_eq!(laravel_redis_prefix(&default, &[]), "laravel-database-");
     }
 
     #[test]

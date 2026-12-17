@@ -344,11 +344,20 @@ def main() -> int:
     check(stock_composer["require"]["php"] == "^8.3", "stock fixture PHP constraint")
     check(stock_composer["require"]["laravel/framework"].startswith("^13"), "stock fixture requires Laravel 13")
     check(stock_composer["require"].get("laravel/octane", "").startswith("^2."), "stock fixture requires Laravel Octane")
+    check(stock_composer["require"].get("laravel/horizon", "").startswith("^5."), "stock fixture requires Laravel Horizon")
     stock_lock = json.loads((stock_dir / "composer.lock").read_text())
     stock_framework = next(package for package in stock_lock["packages"] if package["name"] == "laravel/framework")
     check(stock_framework["version"].startswith("v13."), "stock fixture composer.lock pins Laravel 13")
     stock_octane = next(package for package in stock_lock["packages"] if package["name"] == "laravel/octane")
     check(stock_octane["version"].startswith("v2."), "stock fixture composer.lock pins Laravel Octane 2")
+    stock_horizon = next(package for package in stock_lock["packages"] if package["name"] == "laravel/horizon")
+    check(stock_horizon["version"].startswith("v5."), "stock fixture composer.lock pins Laravel Horizon 5")
+    stock_horizon_config = (stock_dir / "config" / "horizon.php").read_text()
+    check("'connection' => 'redis'" in stock_horizon_config, "stock fixture Horizon supervisor uses the redis queue")
+    check(
+        "HORIZON_MAX_PROCESSES" in stock_horizon_config and "'minProcesses' => 1" in stock_horizon_config,
+        "stock fixture Horizon process count comes from HORIZON_MAX_PROCESSES with a floor of one",
+    )
     check(
         "frankenphp" in (stock_dir / "config" / "octane.php").read_text()
         and "OCTANE_SERVER" in (stock_dir / "config" / "octane.php").read_text(),
@@ -368,7 +377,21 @@ def main() -> int:
     stock_console = (stock_dir / "routes" / "console.php").read_text()
     check("fixture:event" in stock_console and "Schedule::command" in stock_console, "stock fixture schedules a real artisan task")
     check("fixture:queue" in stock_console, "stock fixture dispatches a queued job")
+    check(
+        "--count" in stock_console and "--sleep" in stock_console,
+        "stock fixture queue command can dispatch a backlog of slow jobs",
+    )
+    check("fixture:fail" in stock_console and "FailFixtureEvent" in stock_console, "stock fixture dispatches a failing job")
     check("ShouldQueue" in (stock_dir / "app" / "Jobs" / "RecordFixtureEvent.php").read_text(), "stock fixture job is queued")
+    stock_fail_job = (stock_dir / "app" / "Jobs" / "FailFixtureEvent.php").read_text()
+    check(
+        "ShouldQueue" in stock_fail_job and "fixture job failed on first attempt" in stock_fail_job,
+        "stock fixture failing job is queued and fails once for retry tests",
+    )
+    check(
+        "failed_jobs" in stock_web and "queue_connection" in stock_web and "Horizon::class" in stock_web,
+        "stock fixture /fixture reports queue connection, failed jobs, and Horizon availability",
+    )
     check(
         "fixture_events" in (stock_dir / "database" / "migrations" / "2026_12_17_000000_create_fixture_events_table.php").read_text(),
         "stock fixture migration creates fixture_events",

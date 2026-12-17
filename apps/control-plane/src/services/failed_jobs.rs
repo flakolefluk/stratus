@@ -185,7 +185,14 @@ impl FailedJobs {
     }
 
     /// Push a failed job's payload back onto its queue and forget the row.
-    pub async fn retry(&self, database_url: &str, redis_url: &str, id: i64) -> Result<Value, String> {
+    pub async fn retry(
+        &self,
+        database_url: &str,
+        redis_url: &str,
+        id: i64,
+        prefix: &str,
+        braced: bool,
+    ) -> Result<Value, String> {
         let row = self
             .sql(
                 database_url,
@@ -204,7 +211,7 @@ impl FailedJobs {
             ));
         }
 
-        push_redis(&self.client, &self.namespace, redis_url, &queue, &payload).await?;
+        push_redis(&self.client, &self.namespace, redis_url, &queue, &payload, prefix, braced).await?;
 
         let deleted = self
             .sql(
@@ -241,7 +248,14 @@ impl FailedJobs {
     }
 
     /// Retry the oldest `limit` failed jobs, collecting per-job errors.
-    pub async fn retry_all(&self, database_url: &str, redis_url: &str, limit: u32) -> Result<Value, String> {
+    pub async fn retry_all(
+        &self,
+        database_url: &str,
+        redis_url: &str,
+        limit: u32,
+        prefix: &str,
+        braced: bool,
+    ) -> Result<Value, String> {
         let limit = limit.clamp(1, 200);
         let ids = self
             .sql(
@@ -256,7 +270,7 @@ impl FailedJobs {
         let mut errors = Vec::new();
 
         for id in ids {
-            match self.retry(database_url, redis_url, id).await {
+            match self.retry(database_url, redis_url, id, prefix, braced).await {
                 Ok(_) => retried += 1,
                 Err(error) => errors.push(json!({ "id": id, "error": error })),
             }
@@ -295,15 +309,28 @@ where
         .map_err(|_| "database command timed out".to_string())?
 }
 
+/// Redis list key for a Laravel queue. Cluster-style Laravel apps (and
+/// Laravel Rust) use `<prefix>queues:{name}`; standalone Laravel PHP uses
+/// `<prefix>queues:name` with Laravel's `<slug(APP_NAME)>-database-` prefix.
+pub fn queue_key(prefix: &str, braced: bool, queue: &str) -> String {
+    if braced {
+        format!("{prefix}queues:{{{queue}}}")
+    } else {
+        format!("{prefix}queues:{queue}")
+    }
+}
+
 async fn push_redis(
     client: &kube::Client,
     namespace: &str,
     redis_url: &str,
     queue: &str,
     payload: &str,
+    prefix: &str,
+    braced: bool,
 ) -> Result<(), String> {
     let host = url_host(redis_url).ok_or_else(|| "invalid REDIS_URL".to_string())?;
-    let key = format!("queues:{{{queue}}}");
+    let key = queue_key(prefix, braced, queue);
     let pods: Api<Pod> = Api::namespaced(client.clone(), namespace);
     let candidate = pods
         .list(&ListParams::default())
@@ -412,7 +439,13 @@ pub fn split_row(row: &str) -> Option<(String, String, String)> {
 
 #[cfg(test)]
 mod tests {
-    use super::{split_row, url_host};
+    use super::{queue_key, split_row, url_host};
+
+    #[test]
+    fn chooses_the_queue_key_for_the_runtime() {
+        assert_eq!(queue_key("", true, "default"), "queues:{default}");
+        assert_eq!(queue_key("horizonfixture-database-", false, "notifications"), "horizonfixture-database-queues:notifications");
+    }
 
     #[test]
     fn extracts_database_and_redis_hosts() {

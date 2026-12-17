@@ -58,7 +58,7 @@ async fn sample_scope(scope: &crate::services::clusters::ResourceScope) -> Resul
             specs.insert(environment.clone(), spec);
         }
 
-        let Ok(depth) = autoscale::queue_depth(scope, name, spec, &specs[&environment]).await else {
+        let Ok(depth) = autoscale::queue_depth(scope, name, spec, &specs[&environment], &environment).await else {
             continue;
         };
 

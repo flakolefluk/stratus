@@ -801,14 +801,13 @@ async fn purge_queue(scope: &crate::services::clusters::ResourceScope, queue: &s
 
     let environments = EnvironmentTarget::with_client(scope.client.clone(), scope.namespace.clone());
     let spec = environments.spec(&environment).await?;
-    let redis_url = std::env::var("STRATUS_QUEUE_REDIS_URL")
-        .ok()
-        .or_else(|| {
-            spec.pointer("/env/REDIS_URL")
-                .and_then(Value::as_str)
-                .map(ToString::to_string)
-        })
-        .ok_or_else(|| "queue environment has no REDIS_URL".to_string())?;
+    let env_from = crate::services::environments::env_from_sources(scope, &environment, &spec).await;
+    let redis_url = match std::env::var("STRATUS_QUEUE_REDIS_URL").ok().filter(|url| !url.is_empty()) {
+        Some(url) => url,
+        None => crate::services::environments::resolve_variable(&spec, "REDIS_URL", &env_from)
+            .ok_or_else(|| "queue environment has no REDIS_URL".to_string())?,
+    };
+    let keys = crate::services::environments::queue_key_candidates(&spec, &env_from, &queue_name);
 
     let connection_name = format!("queue-purge-{queue}");
     redis::manager().add_connection(
@@ -818,9 +817,12 @@ async fn purge_queue(scope: &crate::services::clusters::ResourceScope, queue: &s
 
     let result = async {
         let mut connection = redis::connection(&connection_name).map_err(|error| error.to_string())?;
-        let key = format!("queues:{{{queue_name}}}");
-        let pending = connection.llen(&key).await.map_err(|error| error.to_string())?;
-        connection.del(&key).await.map_err(|error| error.to_string())?;
+        let mut pending = 0usize;
+        for key in keys {
+            let count: usize = connection.llen(&key).await.map_err(|error| error.to_string())?;
+            connection.del(&key).await.map_err(|error| error.to_string())?;
+            pending += count;
+        }
         Ok::<usize, String>(pending)
     }
     .await;
@@ -863,7 +865,7 @@ pub async fn depth(Params(queue): Params<String>) -> Response {
         Ok(spec) => spec,
         Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
     };
-    match crate::services::autoscale::queue_depth(&scope, &queue, &queue_spec, &spec).await {
+    match crate::services::autoscale::queue_depth(&scope, &queue, &queue_spec, &spec, environment).await {
         Ok(depth) => Json(json!({ "queue": queue, "depth": depth })).into_response(),
         Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
     }

@@ -106,6 +106,11 @@
 > `PHP_RUNTIME=octane` live on kind with the Octane/FrankenPHP base image:
 > default 5 and `OCTANE_WORKERS=7` workers, `/up` + `/` + `/fixture`, 250/250
 > zero-downtime `/up` samples across redeploy, and a 12.12s scale-to-zero wake.
+> Loop 803 added Laravel Horizon to the stock fixture (`laravel/horizon` ^5.52,
+> published `config/horizon.php`) and verified the Horizon worker deployment,
+> job processing, failed-job list/retry, and queue autoscaling live against
+> external Valkey; Stratus now resolves queue/failed-job URLs from attached
+> resource secrets and understands Laravel PHP's prefixed Redis queue keys.
 > v0.1 remains Laravel Rust only
 > (`docs/05-dogfood-siren.md`, `docs/30-support-matrix.md`) and its launch
 > checklist is unchanged. Nothing here changes the v0.1 scope or acceptance
@@ -477,6 +482,18 @@ Stratus use `DATABASE_URL`/`REDIS_URL`. The plan:
   and the doctor schedule guidance keeps the `onOneServer()` caveat. The
   fixture supports `FIXTURE_SCHEDULE_CRON`/`FIXTURE_SCHEDULE_TASK` for
   deterministic capture tests.
+- **Horizon fixture (loop 803):** `stock-laravel` requires `laravel/horizon`
+  `^5.47` (lock pins v5.52.0), publishes `config/horizon.php` with
+  `connection: redis`, one `supervisor-1` process per worker pod by default
+  (`HORIZON_MAX_PROCESSES`, floor `minProcesses: 1`), a `fixture:fail` job that
+  fails once for failed-job/retry verification, and `fixture:queue --count/--sleep`
+  for backlog tests. Production queues opt in with explicit
+  `command: ["php","artisan","horizon"]`; Stratus reads/clears both Laravel PHP
+  prefixed `queues:name` keys and Laravel Rust `queues:{name}` keys for depth,
+  purge, autoscale, and failed-job retry, resolving `DATABASE_URL`/`REDIS_URL`
+  from explicit env or attached `<resource>-env` secrets. Queue worker
+  autoscaling maps one Horizon process per pod; keep `minWorkers >= 1` because
+  durable Horizon workers must never scale to zero.
 
 ## 6. Control plane, doctor and interface work
 
@@ -553,8 +570,14 @@ Stratus use `DATABASE_URL`/`REDIS_URL`. The plan:
    200, `/fixture` db_ok/migrate, 250/250 `/up` samples 200 across rollout,
    and scale-to-zero wake in 12.12s; details in `docs/07` and the loop 801
    handoff entry)
-3. Laravel + Horizon + managed Redis queue: worker deployment, job processed,
-   failed-job surfacing, queue autoscaling.
+3. ~~Laravel + Horizon + managed Redis queue: worker deployment, job processed,
+   failed-job surfacing, queue autoscaling.~~ (shipped loop 803: stock fixture
+   gains `laravel/horizon` + `config/horizon.php`, `fixture:fail`/backlog
+   commands; live on kind against external Valkey with
+   `command: ["php","artisan","horizon"]`: worker Deployment/pod, job processed,
+   failed-job API/CLI list + retry, and autoscale 1->3->1 with 60 slow jobs;
+   fixed resource-secret env resolution and Laravel PHP Redis queue key/prefix
+   handling for queue depth, purge, autoscale, and failed-job retry)
 4. ~~Laravel + Reverb / Inertia live props or private-channel auth: managed
    Reverb CR injection (`REVERB_*`/`PUSHER_*`), gateway WebSocket routing.~~
    (shipped loops 794-795: PHP `reverb:start` CR command, rendered `.env`
@@ -618,6 +641,7 @@ not every legacy version or Octane at once.
 | 12 | ~~Stock Laravel 13 fixture~~ (shipped loop 800): committed real Laravel skeleton (`fixtures/stock-laravel`) with Composer/npm locks, real Artisan migrations, `/fixture`, queued job, scheduled task; live kind build/deploy (`/up`, `/`, migrate, queue, scheduler, `/fixture`), zero-downtime redeploy, rollback, cleanup; operator defers scheduler CronJob until an image exists | 1 |
 | 13 | ~~Octane/FrankenPHP fixture on stock Laravel~~ (shipped loop 801): added `laravel/octane` ^2.28 + published `config/octane.php` + `public/frankenphp-worker.php` to `stock-laravel`, snapshot checks; live `PHP_RUNTIME=octane` deploy on the Octane base image, default/override worker sizing, `/up`/`/`/`/fixture`, 250/250 zero-downtime samples, 12.12s scale-to-zero wake | 1 |
 | 14 | ~~Stock fixture preview fixture acceptance~~ (shipped loop 802): live PR branch DB copy/refresh/drop, preview `.env`, isolated branch build, host routing, and cleanup on `stock-laravel`; operator preview secret inheritance (base env secrets -> `<preview>-secrets`, rotation/removal sync, preview overrides preserved, ownership GC), 2 unit tests | 1 |
+| 15 | ~~Laravel Horizon + external Valkey fixture~~ (shipped loop 803): `laravel/horizon` ^5.52 + `config/horizon.php` + failing/backlog fixture jobs; live worker deployment, job processed, failed-job surface/retry, queue autoscale 1->3->1; resource-secret env resolution and Laravel PHP Redis prefix/queue keys fixed | 1 |
 
 ## 9. Decisions and risks to settle before/while building
 

@@ -1,7 +1,7 @@
 use laravel::prelude::*;
 use serde_json::{Value, json};
 
-use crate::models::Environment;
+use crate::models::{Application, Environment};
 use crate::services::access;
 use crate::services::audit;
 use crate::services::environments::EnvironmentTarget;
@@ -30,20 +30,42 @@ async fn spec(environment: &Environment) -> Result<Value, Response> {
         .map_err(|error| (StatusCode::SERVICE_UNAVAILABLE, error).into_response())
 }
 
-fn database_url(spec: &Value) -> Result<String, Response> {
-    spec.pointer("/env/DATABASE_URL")
-        .and_then(Value::as_str)
-        .filter(|url| !url.is_empty())
-        .map(ToString::to_string)
-        .ok_or_else(|| (StatusCode::UNPROCESSABLE_ENTITY, "environment has no DATABASE_URL").into_response())
+async fn variable(environment: &Environment, spec: &Value, key: &str, message: &str) -> Result<String, Response> {
+    let scope = crate::services::clusters::ResourceScope::for_environment(environment)
+        .await
+        .map_err(|error| (StatusCode::SERVICE_UNAVAILABLE, error).into_response())?;
+    crate::services::environments::environment_variable(&scope, &environment.slug, spec, key)
+        .await
+        .ok_or_else(|| (StatusCode::UNPROCESSABLE_ENTITY, message.to_string()).into_response())
 }
 
-fn redis_url(spec: &Value) -> Result<String, Response> {
-    spec.pointer("/env/REDIS_URL")
-        .and_then(Value::as_str)
-        .filter(|url| !url.is_empty())
-        .map(ToString::to_string)
-        .ok_or_else(|| (StatusCode::UNPROCESSABLE_ENTITY, "environment has no REDIS_URL").into_response())
+/// Redis key convention for retried jobs: Laravel Rust pushes to the
+/// unprefixed cluster-style `queues:{name}`; standalone Laravel PHP uses its
+/// Redis prefix and `queues:name`.
+async fn queue_target(environment: &Environment, spec: &Value) -> (String, bool) {
+    let runtime = Application::find_or_fail(environment.application_id)
+        .await
+        .map(|application| application.runtime)
+        .unwrap_or_default();
+    if runtime == "php-laravel" {
+        let prefix = match crate::services::clusters::ResourceScope::for_environment(environment).await {
+            Ok(scope) => {
+                crate::services::environments::laravel_redis_prefix_for(&scope, &environment.slug, spec).await
+            }
+            Err(_) => crate::services::environments::laravel_redis_prefix(spec, &[]),
+        };
+        (prefix, false)
+    } else {
+        (String::new(), true)
+    }
+}
+
+async fn database_url(environment: &Environment, spec: &Value) -> Result<String, Response> {
+    variable(environment, spec, "DATABASE_URL", "environment has no DATABASE_URL").await
+}
+
+async fn redis_url(environment: &Environment, spec: &Value) -> Result<String, Response> {
+    variable(environment, spec, "REDIS_URL", "environment has no REDIS_URL").await
 }
 
 #[laravel::query]
@@ -62,7 +84,7 @@ pub async fn index_json(environment: Environment, Query(query): Query<FailedJobQ
         Ok(spec) => spec,
         Err(response) => return response,
     };
-    let database_url = match database_url(&spec) {
+    let database_url = match database_url(&environment, &spec).await {
         Ok(url) => url,
         Err(response) => return response,
     };
@@ -86,11 +108,11 @@ pub async fn retry(environment: Environment, Params((_, job)): Params<(String, i
         Ok(spec) => spec,
         Err(response) => return response,
     };
-    let database_url = match database_url(&spec) {
+    let database_url = match database_url(&environment, &spec).await {
         Ok(url) => url,
         Err(response) => return response,
     };
-    let redis_url = match redis_url(&spec) {
+    let redis_url = match redis_url(&environment, &spec).await {
         Ok(url) => url,
         Err(response) => return response,
     };
@@ -99,7 +121,8 @@ pub async fn retry(environment: Environment, Params((_, job)): Params<(String, i
         Err(response) => return response,
     };
 
-    match jobs.retry(&database_url, &redis_url, job).await {
+    let (prefix, braced) = queue_target(&environment, &spec).await;
+    match jobs.retry(&database_url, &redis_url, job, &prefix, braced).await {
         Ok(result) => {
             audit::record(
                 "environment.failed_job_retried",
@@ -137,11 +160,11 @@ pub async fn retry_all(environment: Environment, Valid(form): Valid<RetryAllFail
         Ok(spec) => spec,
         Err(response) => return response,
     };
-    let database_url = match database_url(&spec) {
+    let database_url = match database_url(&environment, &spec).await {
         Ok(url) => url,
         Err(response) => return response,
     };
-    let redis_url = match redis_url(&spec) {
+    let redis_url = match redis_url(&environment, &spec).await {
         Ok(url) => url,
         Err(response) => return response,
     };
@@ -150,8 +173,9 @@ pub async fn retry_all(environment: Environment, Valid(form): Valid<RetryAllFail
         Err(response) => return response,
     };
 
+    let (prefix, braced) = queue_target(&environment, &spec).await;
     match jobs
-        .retry_all(&database_url, &redis_url, form.limit.unwrap_or(50))
+        .retry_all(&database_url, &redis_url, form.limit.unwrap_or(50), &prefix, braced)
         .await
     {
         Ok(result) => {
@@ -201,7 +225,7 @@ pub async fn purge(environment: Environment, Valid(form): Valid<PurgeFailed>) ->
         Ok(spec) => spec,
         Err(response) => return response,
     };
-    let database_url = match database_url(&spec) {
+    let database_url = match database_url(&environment, &spec).await {
         Ok(url) => url,
         Err(response) => return response,
     };
@@ -260,7 +284,7 @@ pub async fn forget(
         Ok(spec) => spec,
         Err(response) => return response,
     };
-    let database_url = match database_url(&spec) {
+    let database_url = match database_url(&environment, &spec).await {
         Ok(url) => url,
         Err(response) => return response,
     };

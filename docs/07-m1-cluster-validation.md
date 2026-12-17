@@ -12603,3 +12603,69 @@ cleanup: app 204, stock_preview_php dropped, branch/drop Jobs deleted, Zot
 
 Tests: operator **36** (+2 preview secret merge); fmt and clippy clean;
 operator release rebuilt via watchdog (11.7s) and restarted detached.
+
+## Laravel PHP runtime — Horizon fixture against external Valkey (loop 803)
+
+Shipped `docs/37` §7 item 3:
+
+- Extended `deploy/images/php/fixtures/stock-laravel` with `laravel/horizon`
+  `^5.47` (`composer.lock` pins v5.52.0), the published `config/horizon.php`
+  (`redis` connection, one process per worker pod by default via
+  `HORIZON_MAX_PROCESSES`, `minProcesses: 1`), a `FailFixtureEvent` job that
+  fails once and succeeds on retry, `fixture:queue --count/--sleep` for
+  backlog tests, and `/fixture` `queue_connection`/`failed_jobs`/`horizon`
+  fields. `scripts/test-php-image.py` snapshots the new package/config/jobs.
+- Fixed control-plane queue resource resolution found live:
+  `environments::env_from_sources`/`environment_variable` follow pod `envFrom`
+  order (organization, attached `<resource>-env`, `<env>-secrets`, explicit
+  `spec.env` wins), used by failed jobs (`DATABASE_URL`/`REDIS_URL`),
+  queue purge, depth, autoscale, alerts, and history. Queue keys now cover
+  Laravel PHP's prefixed `queues:name` (and `queues:{name}` for clustered/Rust
+  apps): depth sums candidates, purge clears all, failed-job retry selects the
+  runtime's key convention (`failed_jobs::queue_key` unit tests).
+
+Verified live on kind with the fixture served by a local git daemon
+(`git://host.docker.internal:9418/horizon-fixture.git`, commit `020679a`),
+external Postgres `horizon_php` on `stratus-postgres`, external Valkey
+`horizon-cache` (`redis://stratus-valkey:6379/0`), app `horizon-fixture`
+(`php-laravel`) + env `horizon-main` (`horizon.siren.local`, 512Mi,
+`QUEUE_CONNECTION=redis`, `APP_NAME=HorizonFixture`,
+`HORIZON_MAX_PROCESSES=1`, `FIXTURE_RELEASE=horizon-v1`, `APP_KEY` secret,
+resources `[horizon-db,horizon-cache]`):
+
+```
+deploy 283 succeeded (in-cluster BuildKit Job) -> host.docker.internal:5050/
+  horizon-fixture:manual-283
+GET /up HTTP+HTTPS 200; /fixture laravel 13.48.0/php 8.5.13/db_ok/migrations 4/
+  queue_connection=redis/horizon=true/config_cached=true
+POST /api/applications/horizon-fixture/queues (horizon-workers default 1..3,
+  command ["php","artisan","horizon"]) -> Deployment command matches,
+  3 pods -> Horizon log "Horizon started successfully."
+POST command "php artisan fixture:queue --name horizon-job" -> Job Complete;
+  Horizon processed it: /fixture events [horizon-job]
+POST command "php artisan fixture:fail --name horizon-fail" -> Horizon logged
+  FailFixtureEvent FAIL; /fixture failed_jobs=1; GET /api/environments/
+  horizon-main/failed-jobs -> available true total 1 (RuntimeException,
+  connection redis, queue default); CLI failed-jobs printed the same row
+POST .../failed-jobs/1/retry -> 200 {"retried":1,"queue":"default"}
+  (found live: PHP redirects Redis queue keys to <prefix>queues:name, so
+  retry/failed-job fix pushed to horizonfixture-database-queues:default;
+  re-verified with #3 -> event horizon-retry2-retried, failed_jobs 0)
+POST /api/queues/autoscale empty: dry+real 3->1 worker, Deployment replicas 1
+POST command "php artisan fixture:queue --name slow --count=60 --sleep=1":
+  queued 60; depth endpoint 58 (resource-secret REDIS_URL + prefix key);
+  dry+real autoscale 1->3 (depth 58, desired 3); Deployment replicas 3 with
+  3/3 pods Ready; drained to depth 0 in 16s; real autoscale 3->1,
+  Deployment replicas 1; /fixture events 66 incl slow-1..slow-60
+cleanup: app 204 (CR/Deployment/queue/pods/secrets gone), horizon_php
+  dropped, leftover pod deleted, Valkey db0 keys 0, Zot
+  horizon-fixture manifests/dir removed (catalog [siren, stratus/php,
+  stratus/rust]), node manual-283 image removed, git daemon stopped, temp
+  files removed; 6 pods, 0 Jobs, apps [siren], API health 200, staging
+  HTTP/HTTPS 200, disk ~3.3 GiB free
+```
+
+Tests: control plane **360** (+2 net: env precedence/queue-key tests and
+failed-job queue-key test; preview test moved to shared helper), php-image 1
+extended; fmt clean; control-plane release rebuilt via watchdog (87s) and
+restarted detached.

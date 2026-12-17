@@ -57,7 +57,7 @@ async fn send_scope(
             specs.insert(environment.clone(), spec);
         }
 
-        let Ok(depth) = autoscale::queue_depth(scope, name, spec, &specs[&environment]).await else {
+        let Ok(depth) = autoscale::queue_depth(scope, name, spec, &specs[&environment], &environment).await else {
             continue;
         };
         if depth < threshold {
