@@ -2644,11 +2644,12 @@ pub async fn import(Valid(form): Valid<ImportApplication>) -> Response {
                     return (StatusCode::SERVICE_UNAVAILABLE, error).into_response();
                 }
             };
-            let attached = match crate::services::reverb::attach(&scope, &new_slug, input).await {
+            let attached = match crate::services::reverb::attach(&scope, &new_slug, &application.runtime, input).await {
                 Err(error) if crate::services::reverb::is_conflict(&error) => {
                     crate::services::reverb::attach(
                         &scope,
                         &new_slug,
+                        &application.runtime,
                         crate::services::reverb::AttachInput {
                             host: None,
                             replicas: Some(reverb.replicas),

@@ -107,3 +107,26 @@ scheduler:
   notes:
     - "Capture schedule list at deploy time for sleeping-environment wake times, like Laravel Cloud."
     - "Use schedule:work on an always-on worker or schedule:run on a one-minute CronJob."
+
+reverb:
+  command: "php artisan reverb:start"
+  env:
+    - BROADCAST_CONNECTION
+    - REVERB_APP_ID
+    - REVERB_APP_KEY
+    - REVERB_APP_SECRET
+    - REVERB_HOST
+    - REVERB_PORT
+    - REVERB_SCHEME
+    - VITE_REVERB_APP_KEY
+    - VITE_REVERB_HOST
+    - VITE_REVERB_PORT
+    - VITE_REVERB_SCHEME
+    - PUSHER_APP_ID
+    - PUSHER_APP_KEY
+    - PUSHER_APP_SECRET
+    - PUSHER_HOST
+    - PUSHER_PORT
+    - PUSHER_SCHEME
+  notes:
+    - "Managed Reverb runs the same per-environment Reverb CR; the app receives both Laravel and Pusher variable names in its rendered .env."

@@ -6,7 +6,7 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **793 loops**. Loops 610-633 completed multi-cluster end to
+> Snapshot after **794 loops**. Loops 610-633 completed multi-cluster end to
 > end, closed the egress-enforcement proof, finished route telemetry, added
 > ACME issuance, completed the MySQL/Postgres story, and verified a CNPG
 > install. Loops 634-649 implemented the agent-first program (ADR-0010) end to
@@ -196,6 +196,7 @@
 > - **791** Laravel PHP deploy-time `schedule:list` wake capture (one-shot capture Job + parsed UTC cron on Environment CR `scheduleWakeTimes`; operator wakes sleeping scale-to-zero envs at due cron, 15s requeue; doctor `onOneServer()` guidance; fixture `FIXTURE_SCHEDULE_CRON`/`FIXTURE_SCHEDULE_TASK`; live capture/redeploy/replace + sleeping-env wake verified)
 > - **792** PHP wake-time observability (`schedule_wake_times` + `schedule_wake_count` in environment status API/OpenAPI/Rust client, dashboard Scaling and scheduler section, CLI `env-status`; live API/CLI/MCP/dashboard probe)
 > - **793** next scheduled wake timestamp (domain `next_cron_occurrence`/`format_utc`, `schedule_next_wake_at` on environment status API/OpenAPI/Rust client, dashboard, CLI `env-status`; live API/CLI/MCP/dashboard probe)
+> - **794** Laravel PHP fixture Reverb injection and gateway WebSocket routing (`php artisan reverb:start` runtime command, fixture `.env` `REVERB_*`/`VITE_REVERB_*`/`PUSHER_*` reporting, fixture Pusher WebSocket handshake; live deploy/attach/WS upgrade/detach verified)
 
 > Remaining v1.0: published images, a real host, keyless cosign, and
 > multi-node HA.
@@ -250,7 +251,7 @@
   Terraform provider Go step from the workflow. The Terraform provider release
   workflow has never run.
 - **Live dev environment:** kind `stratus` (v1.32.2), one operator process, one
-  control plane (control plane rebuilt/restarted detached at loop 793 with the
+  control plane (control plane rebuilt/restarted detached at loop 794 with the
   same `/tmp/start-cp-keyfile.sh` and `/tmp/stratus-key`; operator rebuilt and
   restarted detached at loop 791 with `/tmp/stratus-key`; MCP restarted loop
   792); 6 pods (`smoke`,
@@ -266,10 +267,10 @@
   (`manual-180`, `manual-250`), `stratus/rust` (`1.100-bookworm`), and
   `stratus/php` (`8.5-fpm-bookworm`, Phase 3 entrypoint refreshed loop 784,
   Phase 7 Octane entrypoint refreshed loop 788); cert-manager v1.21.3
-  with the `stratus-ca` issuer; disk **~4.5 GB free** on `/` at loop 792
+  with the `stratus-ca` issuer; disk **~4.4 GB free** on `/` at loop 794
   (release target lives on the SSD `/Volumes/PortableSSD/stratus-release-target`;
   control plane/operator rebuilt there and copied to `/tmp`); control plane
-  restarted at loop 793 (next scheduled wake timestamp,
+  restarted at loop 794 (PHP Reverb fixture support,
   `STRATUS_BUILD_BASE_IMAGE_PHP` still set in `/tmp/start-cp-keyfile.sh`),
   CLI rebuilt at loop 793 (MCP rebuilt at loop 792: 291 MCP tools,
   `ship`/`app-update --runtime`, runtime summary in doctor, `env-status`
@@ -308,7 +309,7 @@
 - **Tooling:** `kind` v0.33.0 is installed in `~/.local/bin` (a real second
   cluster is now easy); Helm is available. A second cluster needs its own
   operator process with that cluster's kubeconfig and the shared sealing key.
-- **Tests:** domain **62**, **348** control-plane + 33 operator,
+- **Tests:** domain **62**, **349** control-plane + 33 operator,
   gateway 48 (33 lib + 15 bin), Siren 93, secrets 10, 9 Go provider unit tests + 2 acceptance, php-image 1,
   291 MCP tools, CLI 6, fleet rehearsal 2, secret-scan/release-artifacts 6,
   docs-site 5; Rust client 243 models / 362 methods; 362 REST
@@ -337,6 +338,32 @@
   `make ci` had drifted since the earlier loops (6 files unformatted plus 8
   clippy warnings in control-plane/operator code); this loop fixed them and
   `make ci` now passes end to end.
+- **Loop 794 shipped:** Laravel PHP fixture Reverb injection and gateway
+  WebSocket routing. `services/reverb.rs::reverb_command` runs
+  `["php","artisan","reverb:start"]` for `php-laravel` and keeps
+  `<binary> reverb:start` for Laravel Rust; `attach` takes the application
+  runtime (`attach_for` loads the owning application, import passes the new
+  app runtime). The fixture `artisan` gained a Pusher WebSocket handshake
+  server for `reverb:start` and `/env` now reports `reverb_aliases`,
+  `reverb_configured`, `reverb_host`, `reverb_scheme`, and `pusher_host`;
+  `php-laravel.yaml` documents the Reverb command/env list; `test-php-image.py`
+  checks them. Verified live on kind with throwaway `php-reverb-probe` app +
+  `php-reverb-env` env (prebuilt fixture image from Zot PHP base): deploy 261
+  succeeded, `/env` before attach had all aliases false, attach returned
+  `ws.php-reverb-env.siren.local`, the Reverb CR/Deployment command was
+  `["php","artisan","reverb:start"]` with pod logs
+  `fixture reverb:start listening host=0.0.0.0 port=8080`, app pod `.env`
+  had all 17 Reverb/Pusher keys, gateway `/env` reported
+  `reverb_configured: true` and all aliases true, and a raw WebSocket probe
+  through gateway `18084` got `101 Switching Protocols` + `pusher:
+  connection_established` (`socket_id: fixture.NgiU`); detach 200 removed the
+  CR/Deployment and env keys; cleanup app 204, 6 pods, 0 Jobs, Zot catalog
+  `[siren, stratus/php, stratus/rust]`, fixture images/temp removed. Tests
+  control plane **349** (+1), php-image 1 extended; fmt clean; control plane
+  release rebuilt via watchdog (77s) and restarted detached. Next candidate:
+  Laravel PHP Reverb fixture publish/fan-out (Pusher HTTP publish through the
+  gateway with WebSocket client receive) — extends this loop's fixture and
+  docs/37 §7 item 4.
 - **Loop 793 shipped:** Next scheduled wake timestamp. `crates/domain/src/schedule.rs`
   adds `next_cron_occurrence` (strictly next UTC minute across the cron, with
   an eight-year horizon for Feb 29) and `format_utc` (RFC 3339 `Z`);
@@ -4237,10 +4264,17 @@ vertical slice.
 > CLI/MCP/dashboard probe verified; details in `docs/07` and the loop 793 entry
 > above.
 >
-> **Next candidate — Laravel PHP fixture Reverb injection.** Wire managed
-> Reverb env injection into PHP fixture `.env` (`REVERB_*`/`PUSHER_*`) and
-> verify gateway WebSocket routing (`docs/37` §7 item 4); unblocked, vertical
-> slice. Other v1.0 items remain blocked/decision-bound per the list above.
+> **Shipped at loop 794 — Laravel PHP fixture Reverb.** Managed Reverb
+> attachment runs `php artisan reverb:start` for PHP, the fixture `.env`
+> renders and `/env` reports `REVERB_*`/`VITE_REVERB_*`/`PUSHER_*`, and
+> `artisan reverb:start` serves the Pusher handshake so gateway WebSocket
+> routing was verified live. Details in `docs/07` and the loop 794 entry above.
+>
+> **Next candidate — Laravel PHP Reverb publish/fan-out.** Exercise the fixture
+> Reverb server's Pusher HTTP publish path through the gateway fan-out
+> (`POST /apps/<id>/events`) with a WebSocket client receiving the event;
+> unblocked, vertical slice extending loop 794. Other v1.0 items remain
+> blocked/decision-bound per the list above.
 >
 > Keep disk headroom in mind (~4.5 GB free on `/`; use the SSD target
 > `/Volumes/PortableSSD/stratus-release-target` and

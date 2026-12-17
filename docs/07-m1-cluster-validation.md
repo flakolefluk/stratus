@@ -12122,3 +12122,51 @@ spec next-wake computation), CLI **6** (formatter test updated), client 5
 (updated typed status fixture); fmt and clippy (`-D warnings`) clean. Control
 plane and CLI release binaries rebuilt via watchdog (84s/25s) and restarted
 detached; frontend types/build clean.
+
+## Laravel PHP runtime — Reverb fixture injection and WebSocket routing (loop 794)
+
+- `apps/control-plane/src/services/reverb.rs::reverb_command(runtime, spec,
+  application)` now builds the managed Reverb server command per runtime:
+  `php-laravel` runs `["php","artisan","reverb:start"]`, while Laravel Rust
+  keeps `["<binary>","reverb:start"]`. `attach` takes the application runtime
+  and `attach_for` loads the owning application; application import passes
+  the imported application runtime. Detach/status/clone behavior is unchanged.
+- `deploy/images/php/fixtures/laravel-app/artisan` gained a fixture
+  `reverb:start` server bound to `REVERB_SERVER_HOST`/`REVERB_SERVER_PORT`
+  that upgrades WebSocket handshakes on the Pusher path and sends
+  `pusher:connection_established`; `public/index.php` `/env` now reports
+  `reverb_aliases` (all 17 `BROADCAST_CONNECTION`, `REVERB_*`, `VITE_REVERB_*`,
+  `PUSHER_*` names), `reverb_configured`, `reverb_host`, `reverb_scheme`, and
+  `pusher_host` from the rendered `.env`. `php-laravel.yaml` documents the
+  Reverb command and env list; `scripts/test-php-image.py` snapshots the new
+  fixture/spec assertions.
+- Verified live on kind with throwaway app `php-reverb-probe` (`php-laravel`)
+  and env `php-reverb-env` (`php-reverb-probe.siren.local`, prebuilt fixture
+  image `host.docker.internal:5050/stratus/php-fixture:reverb` built from the
+  Zot PHP base, `deployCommand: php artisan optimize`):
+  - deploy 261 succeeded (`succeeded`), `/up` 200, `/env` before attach had
+    `reverb_configured: false` and all `reverb_aliases` false.
+  - `POST /api/environments/php-reverb-env/reverb` (allowed origins
+    `127.0.0.1,php-reverb-probe.siren.local`) returned 200 with host
+    `ws.php-reverb-env.siren.local`; the `Reverb` CR and Deployment command
+    were `["php","artisan","reverb:start"]`, pod `1/1 Running`, log
+    `fixture reverb:start listening host=0.0.0.0 port=8080`, API status
+    `enabled: true, ready_replicas: 1`.
+  - The app rolled to a new pod whose `/workspace/.env` had all 17
+    `BROADCAST_CONNECTION`/`REVERB_*`/`VITE_REVERB_*`/`PUSHER_*` keys; gateway
+    `/env` reported `reverb_configured: true`, all aliases true,
+    `reverb_host` and `pusher_host`
+    `stratus-gateway.default.svc.cluster.local`, scheme `http`.
+  - WebSocket probe through gateway `127.0.0.1:18084` with host
+    `ws.php-reverb-env.siren.local` path `/app/<key>?protocol=7` and allowed
+    origin: `HTTP/1.1 101 Switching Protocols`, valid accept header, text frame
+    `pusher:connection_established` with `socket_id: fixture.NgiU`.
+  - `DELETE /api/environments/php-reverb-env/reverb` returned 200 `enabled:
+    false`, removed the Reverb CR/Deployment and all managed env keys; deleting
+    the app returned 204 (env/CR/pods gone), leaving 6 pods, 0 Jobs, Zot
+    catalog `[siren, stratus/php, stratus/rust]` (fixture manifest deleted),
+    node/Docker fixture images and temp context removed.
+
+Tests: control plane **349** (+1 PHP/Rust Reverb command); fixture snapshot
+test extended; fmt clean. Control plane release binary rebuilt via watchdog
+(77s) and restarted detached.

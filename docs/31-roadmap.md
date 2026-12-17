@@ -54,7 +54,8 @@ with real credentials, keyless cosign, and a fresh-host acceptance run. See
   refresh/drop + queue/scheduler + scale-to-zero wake loop 790, deploy-time
   `schedule:list` wake capture + sleeping-env scheduled wake loop 791,
   wake-time observability on environment status/dashboard/CLI loop 792,
-  next scheduled wake timestamp loop 793).
+  next scheduled wake timestamp loop 793, managed Reverb fixture injection +
+  `php artisan reverb:start` + gateway WebSocket routing loop 794).
 - Runtime catalog and per-runtime doctor rules.
 - ~~Fleet load test (many tokens, concurrent requests, approval storms,
   budget exhaustion) and capacity guidance.~~ Done (loop 763:

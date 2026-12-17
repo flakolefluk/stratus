@@ -185,6 +185,119 @@ if ($command === 'schedule:list') {
     exit(0);
 }
 
+if ($command === 'reverb:start') {
+    $host = fixture_env('REVERB_SERVER_HOST', '0.0.0.0');
+    $port = (int) fixture_env('REVERB_SERVER_PORT', '8080');
+    $appKey = fixture_env('REVERB_APP_KEY', 'key');
+    $running = true;
+    if (function_exists('pcntl_async_signals')) {
+        pcntl_async_signals(true);
+        pcntl_signal(SIGTERM, function () use (&$running) {
+            $running = false;
+        });
+        pcntl_signal(SIGINT, function () use (&$running) {
+            $running = false;
+        });
+    }
+    $server = @stream_socket_server("tcp://{$host}:{$port}", $errno, $errstr);
+    if ($server === false) {
+        fwrite(STDERR, "fixture reverb:start failed: {$errstr}\n");
+        exit(1);
+    }
+    stream_set_blocking($server, false);
+    echo "fixture reverb:start listening host={$host} port={$port}\n";
+    flush();
+    $frame = static function (string $payload, int $opcode = 0x1): string {
+        $length = strlen($payload);
+        if ($length < 126) {
+            return chr(0x80 | $opcode) . chr($length) . $payload;
+        }
+        if ($length <= 0xFFFF) {
+            return chr(0x80 | $opcode) . chr(126) . pack('n', $length) . $payload;
+        }
+        return chr(0x80 | $opcode) . chr(127) . pack('J', $length) . $payload;
+    };
+    while ($running) {
+        if (function_exists('pcntl_signal_dispatch')) {
+            pcntl_signal_dispatch();
+        }
+        $read = [$server];
+        $write = null;
+        $except = null;
+        $ready = @stream_select($read, $write, $except, 1);
+        if ($ready === false) {
+            break;
+        }
+        if ($ready === 0) {
+            continue;
+        }
+        $client = @stream_socket_accept($server, 1);
+        if ($client === false) {
+            continue;
+        }
+        stream_set_timeout($client, 5);
+        $request = '';
+        while (!str_contains($request, "\r\n\r\n") && strlen($request) < 16384) {
+            $chunk = fread($client, 4096);
+            if ($chunk === '' || $chunk === false) {
+                break;
+            }
+            $request .= $chunk;
+        }
+        $headers = [];
+        $lines = preg_split("/\r\n/", $request) ?: [];
+        foreach (array_slice($lines, 1) as $line) {
+            if (str_contains($line, ':')) {
+                [$name, $value] = explode(':', $line, 2);
+                $headers[strtolower(trim($name))] = trim($value);
+            }
+        }
+        $key = $headers['sec-websocket-key'] ?? '';
+        if (strtolower($headers['upgrade'] ?? '') === 'websocket' && $key !== '') {
+            $accept = base64_encode(sha1($key . '258EAFA5-E914-47DA-95CA-C5AB0DC85B11', true));
+            fwrite(
+                $client,
+                "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: {$accept}\r\n\r\n"
+            );
+            $data = json_encode(['socket_id' => 'fixture.' . substr($appKey, 0, 4), 'activity_timeout' => 120]);
+            $event = json_encode(['event' => 'pusher:connection_established', 'data' => $data]);
+            fwrite($client, $frame($event));
+            while ($running) {
+                $chunk = @fread($client, 8192);
+                if ($chunk === '' || $chunk === false) {
+                    if (feof($client)) {
+                        break;
+                    }
+                    $meta = stream_get_meta_data($client);
+                    if ($meta['timed_out']) {
+                        break;
+                    }
+                    continue;
+                }
+                $opcode = ord($chunk[0]) & 0x0f;
+                if ($opcode === 0x8) {
+                    fwrite($client, $frame('', 0x8));
+                    break;
+                }
+                if ($opcode === 0x9) {
+                    fwrite($client, $frame('', 0xA));
+                }
+            }
+            fclose($client);
+            continue;
+        }
+        $body = 'fixture reverb';
+        fwrite(
+            $client,
+            "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: " . strlen($body) . "\r\nConnection: close\r\n\r\n{$body}"
+        );
+        fclose($client);
+    }
+    fclose($server);
+    echo "fixture reverb:start stopped\n";
+    exit(0);
+}
+
 if ($command === 'octane:start') {
     $host = '0.0.0.0';
     $port = '8080';

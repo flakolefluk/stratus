@@ -10,6 +10,7 @@ use std::collections::BTreeMap;
 
 use rand::Rng;
 use serde_json::{Value, json};
+use stratus_domain::RuntimeKind;
 
 use crate::services::environments::EnvironmentTarget;
 
@@ -178,6 +179,17 @@ pub fn reverb_binary(spec: &Value, application: &str) -> String {
     }
 }
 
+/// Command that starts the managed Reverb server for a runtime.
+///
+/// Laravel PHP runs `php artisan reverb:start`; Laravel Rust runs the
+/// application binary (`<binary> reverb:start`).
+pub fn reverb_command(runtime: &str, spec: &Value, application: &str) -> Vec<String> {
+    match RuntimeKind::parse(runtime) {
+        Some(RuntimeKind::LaravelPhp) => vec!["php".to_string(), "artisan".to_string(), "reverb:start".to_string()],
+        _ => vec![reverb_binary(spec, application), "reverb:start".to_string()],
+    }
+}
+
 fn variable<'a>(env: Option<&'a serde_json::Map<String, Value>>, key: &str) -> Option<&'a str> {
     env.and_then(|env| env.get(key))
         .and_then(Value::as_str)
@@ -284,6 +296,7 @@ pub struct AttachInput {
 pub async fn attach(
     scope: &crate::services::clusters::ResourceScope,
     environment: &str,
+    runtime: &str,
     input: AttachInput,
 ) -> Result<Value, String> {
     let target = EnvironmentTarget::with_client(scope.client.clone(), scope.namespace.clone());
@@ -295,7 +308,7 @@ pub async fn attach(
         .filter(|image| !image.is_empty())
         .ok_or_else(|| "deploy the environment once before enabling Reverb".to_string())?;
     let application = spec.get("application").and_then(Value::as_str).unwrap_or(environment);
-    let binary = reverb_binary(&spec, application);
+    let command = reverb_command(runtime, &spec, application);
     let (app_id, app_key, app_secret) = credentials(&spec);
 
     let replicas = input.replicas.unwrap_or(1).clamp(1, 10);
@@ -329,7 +342,7 @@ pub async fn attach(
             &name,
             json!({
                 "image": image,
-                "command": [binary, "reverb:start"],
+                "command": command,
                 "port": REVERB_PORT,
                 "replicas": replicas,
                 "env": reverb_env,
@@ -443,9 +456,12 @@ pub async fn status_for(environment: &crate::models::Environment) -> Result<Valu
 
 /// Enable Reverb on an environment's application cluster.
 pub async fn attach_for(environment: &crate::models::Environment, input: AttachInput) -> Result<Value, String> {
+    let application = crate::models::Application::find_or_fail(environment.application_id)
+        .await
+        .map_err(|error| error.to_string())?;
     let scope = crate::services::clusters::ResourceScope::for_environment(environment).await?;
 
-    attach(&scope, &environment.slug, input).await
+    attach(&scope, &environment.slug, &application.runtime, input).await
 }
 
 /// Disable Reverb on an environment's application cluster.
@@ -467,7 +483,8 @@ mod tests {
     use std::collections::BTreeSet;
 
     use super::{
-        choose_host, default_host, environment_variables, orphan_reverbs, reverb_binary, reverb_name, strip_managed_env,
+        choose_host, default_host, environment_variables, orphan_reverbs, reverb_binary, reverb_command, reverb_name,
+        strip_managed_env,
     };
     use serde_json::json;
 
@@ -489,6 +506,23 @@ mod tests {
     #[test]
     fn falls_back_to_the_application_binary() {
         assert_eq!(reverb_binary(&json!({}), "siren"), "/usr/local/bin/siren");
+    }
+
+    #[test]
+    fn uses_artisan_for_php_and_the_binary_for_rust() {
+        let spec = json!({ "deployCommand": "php artisan migrate --force" });
+        assert_eq!(
+            reverb_command("php-laravel", &spec, "app"),
+            vec!["php".to_string(), "artisan".to_string(), "reverb:start".to_string()]
+        );
+        assert_eq!(
+            reverb_command("laravel-rust", &spec, "siren"),
+            vec!["/usr/local/bin/php".to_string(), "reverb:start".to_string()]
+        );
+        assert_eq!(
+            reverb_command("laravel-rust", &json!({ "deployCommand": "/usr/local/bin/siren migrate --force" }), "app"),
+            vec!["/usr/local/bin/siren".to_string(), "reverb:start".to_string()]
+        );
     }
 
     #[test]

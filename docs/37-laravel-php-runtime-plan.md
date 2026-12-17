@@ -81,6 +81,12 @@
 > `format_utc` compute the earliest next UTC wake across captured expressions,
 > exposed as `schedule_next_wake_at` in environment status/OpenAPI/Rust
 > client, dashboard, and CLI `env-status`; MCP returns it through the API.**
+> Loop 794 wired managed Reverb into the PHP fixture: control-plane Reverb
+> attachment runs `php artisan reverb:start` for `php-laravel` (Rust keeps the
+> app binary), the fixture renders `REVERB_*`/`PUSHER_*`/`VITE_REVERB_*` in its
+> `.env` and reports them on `/env`, and `artisan reverb:start` serves the
+> Pusher WebSocket handshake so gateway WebSocket routing is verified end to
+> end.
 > v0.1 remains Laravel Rust only
 > (`docs/05-dogfood-siren.md`, `docs/30-support-matrix.md`) and its launch
 > checklist is unchanged. Nothing here changes the v0.1 scope or acceptance
@@ -501,8 +507,10 @@ Stratus use `DATABASE_URL`/`REDIS_URL`. The plan:
    zero-downtime, wake latency.
 3. Laravel + Horizon + managed Redis queue: worker deployment, job processed,
    failed-job surfacing, queue autoscaling.
-4. Laravel + Reverb / Inertia live props or private-channel auth: managed
-   Reverb CR injection (`REVERB_*`/`PUSHER_*`), gateway WebSocket routing.
+4. ~~Laravel + Reverb / Inertia live props or private-channel auth: managed
+   Reverb CR injection (`REVERB_*`/`PUSHER_*`), gateway WebSocket routing.~~
+   (shipped loop 794: PHP `reverb:start` CR command, rendered `.env` aliases,
+   fixture Pusher handshake, live gateway WebSocket upgrade verified)
 5. Preview fixture: PR branch DB + preview env `.env`, isolated build, cleanup.
 6. Monorepo root directory fixture with `composer.json` in a subdirectory.
 7. Private Composer authentication via BuildKit secret (no token in image,
@@ -539,6 +547,7 @@ not every legacy version or Octane at once.
 | 7 | ~~Octane/FrankenPHP mode + worker sizing/override~~ (shipped loop 788): `PHP_RUNTIME=fpm|octane` toggle + 422 guard, `-octane-bookworm` FrankenPHP base variant (`Dockerfile.octane`, workflow matrix, build script `--server octane`, snapshot fixtures), entrypoint Octane start/supervision/drain, memory-derived workers with `OCTANE_WORKERS`/`LARAVEL_CLOUD_OCTANE_WORKERS` override, build-plan snapshot tests, live fixture deploy/override/health/scale-to-zero wake | 2–3 |
 | 8 | ~~Per-runtime doctor rules + dashboard/CLI/MCP surfacing~~ (shipped loop 789): PHP `PHP_RUNTIME`/Octane worker/prebuilt command checks, lockfile/PHP-constraint/base-extension/Octane+Reverb package rules via best-effort repository facts, queue/schedule guidance, and effective `runtime` summary in doctor API/dashboard/CLI/MCP; Rust rules unchanged | 1–2 |
 | 9 | ~~E2E fixtures, previews/scale-to-zero, live verification, docs/roadmap/support-matrix updates~~ (shipped loop 790): git-built fixture E2E, queue/scheduler, preview branch DB copy/refresh/drop + resource env secret resolution, scale-to-zero wake, support matrix/roadmap docs; deploy-time `schedule:list` wake capture remains follow-up | 2–3 |
+| 10 | ~~Managed Reverb fixture injection and gateway WebSocket routing~~ (shipped loop 794): runtime-aware `php artisan reverb:start` CR command, fixture `/env` `reverb_aliases` + `reverb_configured`, fixture Pusher WebSocket handshake, live gateway upgrade verified; Rust Reverb unchanged | 1–2 |
 
 ## 9. Decisions and risks to settle before/while building
 

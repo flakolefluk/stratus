@@ -439,3 +439,4 @@
 The handoff and live state are in `docs/08-current-state.md`; the fleet
 runbook is `docs/14-agent-fleet-operations.md` and the failure-recovery runbook
 is `docs/36-operations-runbook.md`.
+| 794 | Laravel PHP runtime — Reverb fixture injection and WebSocket routing | 12126 |

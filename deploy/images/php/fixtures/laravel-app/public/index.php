@@ -136,6 +136,30 @@ if ($path === '/env') {
     $envFileKeys = array_keys($fileEnv);
     sort($envFileKeys);
 
+    $reverbKeys = [
+        'BROADCAST_CONNECTION',
+        'REVERB_APP_ID',
+        'REVERB_APP_KEY',
+        'REVERB_APP_SECRET',
+        'REVERB_HOST',
+        'REVERB_PORT',
+        'REVERB_SCHEME',
+        'VITE_REVERB_APP_KEY',
+        'VITE_REVERB_HOST',
+        'VITE_REVERB_PORT',
+        'VITE_REVERB_SCHEME',
+        'PUSHER_APP_ID',
+        'PUSHER_APP_KEY',
+        'PUSHER_APP_SECRET',
+        'PUSHER_HOST',
+        'PUSHER_PORT',
+        'PUSHER_SCHEME',
+    ];
+    $reverbAliases = [];
+    foreach ($reverbKeys as $key) {
+        $reverbAliases[$key] = fixture_has($key);
+    }
+
     $payload = [
         'release' => fixture_env('FIXTURE_RELEASE', 'unset'),
         'app_env' => fixture_env('APP_ENV', 'unset'),
@@ -163,6 +187,13 @@ if ($path === '/env') {
             'REDIS_CACHE_DB' => fixture_has('REDIS_CACHE_DB'),
             'REDIS_URL' => fixture_has('REDIS_URL'),
         ],
+        'reverb_aliases' => $reverbAliases,
+        'reverb_configured' => fixture_env('BROADCAST_CONNECTION') === 'reverb'
+            && fixture_has('REVERB_APP_KEY')
+            && fixture_has('PUSHER_APP_KEY'),
+        'reverb_host' => fixture_env('REVERB_HOST'),
+        'reverb_scheme' => fixture_env('REVERB_SCHEME'),
+        'pusher_host' => fixture_env('PUSHER_HOST'),
         'config_cached' => $configCached,
         'config_release' => $config['release'] ?? null,
         'config_rendered_at' => $config['rendered_at'] ?? null,
