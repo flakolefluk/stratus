@@ -584,7 +584,9 @@ Stratus use `DATABASE_URL`/`REDIS_URL`. The plan:
    repeated the Horizon acceptance against a bundled operator-managed `Cache`
    (`<cache>-env` `REDIS_URL` + `REDIS_*` aliases, worker/job/failed-job
    retry/depth 58/autoscale 1->3->1 on managed Valkey) and fixed failed-job
-   pod lookup to strip the managed service FQDN)
+   pod lookup to strip the managed service FQDN; loop 806 routes queue
+   depth/purge/autoscale through the environment's attached `REDIS_URL` and
+   the matching cache pod with no host port-forward)
 4. ~~Laravel + Reverb / Inertia live props or private-channel auth: managed
    Reverb CR injection (`REVERB_*`/`PUSHER_*`), gateway WebSocket routing.~~
    (shipped loops 794-795: PHP `reverb:start` CR command, rendered `.env`

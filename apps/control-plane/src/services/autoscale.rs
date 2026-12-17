@@ -7,7 +7,6 @@
 use std::collections::HashMap;
 
 use laravel::prelude::*;
-use laravel::redis::{self, Commands};
 use serde_json::{Value, json};
 
 use crate::services::environments::EnvironmentTarget;
@@ -220,17 +219,11 @@ pub async fn queue_depth(
 
     let queue_name = spec["name"].as_str().unwrap_or("default");
     let env_from = crate::services::environments::env_from_sources(scope, environment, environment_spec).await;
-    let url = match std::env::var("STRATUS_QUEUE_REDIS_URL")
-        .ok()
-        .filter(|url| !url.is_empty())
-    {
-        Some(url) => Some(url),
-        None => crate::services::environments::resolve_variable(environment_spec, "REDIS_URL", &env_from),
-    }
-    .ok_or_else(|| "queue has no reachable Redis".to_string())?;
+    let url = crate::services::queue_redis::resolve_url(environment_spec, &env_from)
+        .ok_or_else(|| "queue has no reachable Redis".to_string())?;
     let keys = crate::services::environments::queue_key_candidates(environment_spec, &env_from, queue_name);
 
-    depth_for(queue, keys, url).await
+    crate::services::queue_redis::depth(scope, &format!("queue-autoscale-{queue}"), &url, keys).await
 }
 
 async fn sqs_target(
@@ -275,28 +268,6 @@ async fn sqs_target(
         access_key_id,
         secret_access_key,
     })
-}
-
-pub(crate) async fn depth_for(queue: &str, keys: Vec<String>, url: String) -> Result<usize, String> {
-    let connection = format!("queue-autoscale-{queue}");
-    redis::manager().add_connection(&connection, laravel::config::redis::ConnectionConfig::new(url));
-
-    let result = async {
-        let mut connection = redis::connection(&connection).map_err(|error| error.to_string())?;
-        // Laravel PHP prefixes keys and uses `queues:name` standalone (or
-        // `queues:{name}` clustered); Laravel Rust uses `queues:{name}`.
-        // Candidate keys include both so queue depth is consistent.
-        let mut depth = 0usize;
-        for key in keys {
-            let count: usize = connection.llen(key).await.map_err(|error| error.to_string())?;
-            depth += count;
-        }
-        Ok(depth)
-    }
-    .await;
-
-    redis::manager().remove_connection(&connection);
-    result
 }
 
 #[cfg(test)]

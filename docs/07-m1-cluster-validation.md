@@ -12761,3 +12761,36 @@ stopped; temp dirs/files removed; 6 pods, 0 Jobs, apps `[siren]`, API health
 Tests: control plane **362** (+1 unit test); targeted test run 4 passed; fmt
 clean; control-plane release rebuilt via watchdog (78s) and restarted
 detached.
+
+## Managed-cache queue depth/purge/autoscale through the cache pod (loop 806)
+
+Closed the loop-805 follow-up: queue operations now use the environment's
+effective `REDIS_URL` (explicit env, then attached resource/env secrets)
+before the process-level `STRATUS_QUEUE_REDIS_URL` fallback, and execute
+`redis-cli` in the matching running pod (service FQDN stripped with
+`pod_host`) instead of requiring a host port-forward. Commands against truly
+external Redis still connect directly.
+
+Verified live on kind with throwaway `queue-probe` / `queue-probe-cache`
+(managed Valkey, 128 MB) / `queue-probe-main` (attached cache,
+`APP_NAME=QueueProbe`) / `queue-probe-workers` while the host control plane
+still had `STRATUS_QUEUE_REDIS_URL=redis://127.0.0.1:56379`:
+
+- 45 jobs pushed into the managed cache pod's
+  `queueprobe-database-queues:default` returned
+  `GET /api/queues/queue-probe-workers/depth` **45** in 88ms while
+  `stratus-valkey` held 0 for the same key, proving the attached cache's
+  `REDIS_URL` won and the command ran in the managed cache pod.
+- Dry and real `POST /api/queues/autoscale` both reported depth 45 and scaled
+  `desiredWorkers` 4->3; `POST /api/queues/queue-probe-workers/purge`
+  returned `{"purged":45}` with managed `LLEN` 0; real autoscale then scaled
+  3->1.
+
+Cleanup: `DELETE /api/applications/queue-probe` returned 204 and removed the
+env/queue/cache CRs, pods, PVC, and `<cache>-env`; 0 Jobs, only `siren` app,
+API health 200, staging HTTP/HTTPS 200, 6 default pods, disk **~3.6 GiB
+free** on `/`.
+
+Tests: control plane **365** (+3 unit tests for URL precedence and counter
+parsing); fmt/clippy clean; control-plane release rebuilt via watchdog (85s)
+and restarted detached.

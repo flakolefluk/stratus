@@ -65,6 +65,7 @@ pub mod preview_branches;
 pub mod previews;
 pub mod queue_alerts;
 pub mod queue_history;
+pub mod queue_redis;
 pub mod quotas;
 pub mod registry;
 pub mod resources;

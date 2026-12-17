@@ -6,7 +6,7 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **802 loops**. Loops 610-633 completed multi-cluster end to
+> Snapshot after **806 loops**. Loops 610-633 completed multi-cluster end to
 > end, closed the egress-enforcement proof, finished route telemetry, added
 > ACME issuance, completed the MySQL/Postgres story, and verified a CNPG
 > install. Loops 634-649 implemented the agent-first program (ADR-0010) end to
@@ -207,7 +207,8 @@
 > - **802** Laravel PHP stock fixture preview acceptance (live PR branch DB copy/refresh/drop, preview `.env`, isolated branch build, host routing, cleanup; operator now inherits base environment secrets into derived preview secrets with rotation/removal sync)
 > - **803** Laravel PHP Horizon fixture against external Valkey (worker deployment, job processing, failed-job API/CLI list + retry, queue autoscale 1->3->1; resource-secret env resolution and Laravel PHP Redis prefix/queue keys fixed)
 > - **804** environment variable merge semantics (PUT `/variables` merges again; CLI `env-update --env` routes through it; PATCH `env` replace documented)
-> - **805** Laravel PHP Horizon against bundled managed Cache (operator `<cache>-env` REDIS_URL/REDIS_* aliases, failed-job retry FQDN pod host matching, live worker/job/retry/depth/autoscale on managed Valkey)
+> - **805** Laravel PHP Horizon against bundled managed Cache (operator `<cache>-env` REDIS_URL/REDIS_* aliases, failed-job retry FQDN pod host, live worker/job/retry/depth/autoscale on managed Valkey)
+> - **806** queue depth/purge/autoscale prefer the environment's REDIS_URL (attached resource secret) over `STRATUS_QUEUE_REDIS_URL` and run `redis-cli` in the matching Redis/cache pod, so managed caches work without a port-forward
 
 > Remaining v1.0: published images, a real host, keyless cosign, and
 > multi-node HA.
@@ -262,8 +263,9 @@
   Terraform provider Go step from the workflow. The Terraform provider release
   workflow has never run.
 - **Live dev environment:** kind `stratus` (v1.32.2), one operator process, one
-  control plane (control plane rebuilt/restarted detached at loop 805 with the
-  same `/tmp/start-cp-keyfile.sh` and `/tmp/stratus-key`; failed-job pod-host
+  control plane (control plane rebuilt/restarted detached at loop 806 with the
+  same `/tmp/start-cp-keyfile.sh` and `/tmp/stratus-key`; managed-cache queue
+  Redis env precedence + pod exec; loop 805 failed-job pod-host
   FQDN matching; earlier restarts loop 804/803/801/799); operator rebuilt and
   restarted detached at loop 800 with `/tmp/stratus-key` (scheduler CronJob
   waits for a deployed image), rebuilt/restarted at loop 802 (preview secrets);
@@ -273,17 +275,18 @@
   `sha256:ae1055d3ce7b2d03f279813a6ae3b15c4f6b04d56f3145db230515bafebb29af`,
   laravel-rust 0.4.0, `/api/version` `{"laravel":"0.4.0"}`); staging-reverb
   stays on `host.docker.internal:5050/siren:manual-180`; production is scaled
-  to 0; no managed databases; cluster registry empty; only `siren` installed
+  to 0; no managed databases or caches; cluster registry empty; only `siren` installed
   (all probes and approvals cleaned); Zot container `stratus-zot` is running
   on `127.0.0.1:5050` with a fresh SSD registry tree
   (`/Volumes/PortableSSD/stratus-zot/registry`) and serves `siren`
   (`manual-180`, `manual-250`), `stratus/rust` (`1.100-bookworm`), and
   `stratus/php` (`8.5-fpm-bookworm`, Phase 3 entrypoint refreshed loop 784,
   Phase 7 Octane entrypoint refreshed loop 788); cert-manager v1.21.3
-  with the `stratus-ca` issuer; disk **~3.4 GiB free** on `/` at loop 805
+  with the `stratus-ca` issuer; disk **~3.6 GiB free** on `/` at loop 806
   (release target lives on the SSD `/Volumes/PortableSSD/stratus-release-target`;
   control plane/operator rebuilt there and copied to `/tmp`); control plane
-  restarted at loop 805 (managed-cache failed-job retry pod host; shuffled from
+  restarted at loop 806 (queue Redis env precedence + cache-pod exec), loop
+  805 (managed-cache failed-job retry pod host; shuffled from
   loop 804/803), loop 799 (private npm build
   secrets + dynamic registry npmrc +
   build failure guard; loop 798 private Composer build secrets; loop 797
@@ -328,7 +331,7 @@
 - **Tooling:** `kind` v0.33.0 is installed in `~/.local/bin` (a real second
   cluster is now easy); Helm is available. A second cluster needs its own
   operator process with that cluster's kubeconfig and the shared sealing key.
-- **Tests:** domain **64**, **362** control-plane + 36 operator,
+- **Tests:** domain **64**, **365** control-plane + 36 operator,
   gateway 48 (33 lib + 15 bin), Siren 93, secrets 10, 9 Go provider unit tests + 2 acceptance, php-image 1,
   291 MCP tools, CLI 6, fleet rehearsal 2, secret-scan/release-artifacts 6,
   docs-site 5; Rust client 243 models / 362 methods; 362 REST
@@ -357,6 +360,28 @@
   `make ci` had drifted since the earlier loops (6 files unformatted plus 8
   clippy warnings in control-plane/operator code); this loop fixed them and
   `make ci` now passes end to end.
+- **Loop 806 shipped:** queue depth/purge/autoscale route through the
+  environment's attached Redis. `services/queue_redis.rs` resolves the
+  effective `REDIS_URL` (explicit env first, then attached resource/env
+  secrets) before falling back to `STRATUS_QUEUE_REDIS_URL`, and runs
+  `redis-cli` inside the matching running pod (service FQDN stripped with
+  `pod_host`), falling back to a direct connection for external Redis.
+  `autoscale::queue_depth` and `handlers/queues.rs::purge_queue` share the
+  helper; 3 unit tests cover precedence and counter parsing. Verified live on
+  kind with throwaway `queue-probe` / `queue-probe-cache` / `queue-probe-main`
+  / `queue-probe-workers` while the dev control plane still had
+  `STRATUS_QUEUE_REDIS_URL` on the `stratus-valkey` port-forward: 45 jobs pushed
+  into the managed cache pod returned `GET /api/queues/queue-probe-workers/depth`
+  **45** in 88ms (stratus-valkey had 0); dry/real `POST /api/queues/autoscale`
+  reported depth 45 and scaled desiredWorkers 4->3, `POST .../purge` returned
+  `{"purged":45}` and managed `LLEN` 0, then real autoscale scaled 3->1.
+  Cleanup: `DELETE /api/applications/queue-probe` 204 removed all CRs/pods/secret
+  and `<cache>-env`; 0 Jobs, only `siren` app, API health 200, staging
+  HTTP/HTTPS 200, 6 default pods, disk **~3.6 GiB free** on `/`. Tests control
+  plane **365** (+3); fmt/clippy clean; control-plane release rebuilt via
+  watchdog (85s) and restarted detached. Next candidate: regenerate the
+  committed Rust client so `generate-rust.py` matches (`root_directory`
+  `serde(default)` drift) and rerun `make ci`.
 - **Loop 805 shipped:** Laravel PHP Horizon against a bundled managed `Cache`
   resource (docs/37 §7 item 3 follow-up). Created operator-managed cache
   `horizon-managed-cache` (`POST /api/applications/horizon-managed/caches`),
@@ -4731,13 +4756,14 @@ vertical slice.
 > added). Live probe verified env-update variable/secret merge and env-set
 > merge, then cleaned up.
 >
-> **Next candidate — Laravel PHP Horizon against a managed Cache.** Attach a
-> bundled managed `Cache` resource to the stock Laravel fixture, deploy Horizon
-> with the resource-generated `REDIS_URL`/`REDIS_*` aliases, and verify queue
-> processing, failed-job retry, and autoscale on the operator-managed cache
-> path (docs/37 §7 item 3 follow-up). A smaller fallback is regenerating the
-> committed Rust client so `generate-rust.py` matches
-> (`root_directory` `serde(default)` drift) and rerunning `make ci`.
+> **Next candidate — Rust client regeneration / `make ci` parity.** Regenerate
+> the committed Rust client so `generate-rust.py` matches (`root_directory`
+> `serde(default)` drift) and rerun `make ci` (use
+> `STRATUS_CI_SKIP_DISK_CHECK=1 STRATUS_CI_TARGET=/Volumes/PortableSSD/stratus-ci-target`
+> if host space is tight). PHP runtime plan items 1-8 and the managed-cache
+> Horizon/queue follow-up are all shipped; remaining v0.1 blockers
+> (published images, real host, keyless cosign, multi-node HA, DNS-01,
+> Actions billing) are blocked/decision-bound.
 >
 > Keep disk headroom in mind (~3.3 GB free on `/` at loop 803; use the SSD
 > target `/Volumes/PortableSSD/stratus-release-target` and

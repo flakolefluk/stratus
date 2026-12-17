@@ -1,5 +1,4 @@
 use laravel::prelude::*;
-use laravel::redis::{self, Commands};
 use serde_json::{Value, json};
 
 use crate::http::handlers::pagination::PageQuery;
@@ -802,36 +801,17 @@ async fn purge_queue(scope: &crate::services::clusters::ResourceScope, queue: &s
     let environments = EnvironmentTarget::with_client(scope.client.clone(), scope.namespace.clone());
     let spec = environments.spec(&environment).await?;
     let env_from = crate::services::environments::env_from_sources(scope, &environment, &spec).await;
-    let redis_url = match std::env::var("STRATUS_QUEUE_REDIS_URL")
-        .ok()
-        .filter(|url| !url.is_empty())
-    {
-        Some(url) => url,
-        None => crate::services::environments::resolve_variable(&spec, "REDIS_URL", &env_from)
-            .ok_or_else(|| "queue environment has no REDIS_URL".to_string())?,
-    };
+    let redis_url = crate::services::queue_redis::resolve_url(&spec, &env_from)
+        .ok_or_else(|| "queue environment has no REDIS_URL".to_string())?;
     let keys = crate::services::environments::queue_key_candidates(&spec, &env_from, &queue_name);
 
-    let connection_name = format!("queue-purge-{queue}");
-    redis::manager().add_connection(
-        &connection_name,
-        laravel::config::redis::ConnectionConfig::new(redis_url),
-    );
-
-    let result = async {
-        let mut connection = redis::connection(&connection_name).map_err(|error| error.to_string())?;
-        let mut pending = 0usize;
-        for key in keys {
-            let count: usize = connection.llen(&key).await.map_err(|error| error.to_string())?;
-            connection.del(&key).await.map_err(|error| error.to_string())?;
-            pending += count;
-        }
-        Ok::<usize, String>(pending)
-    }
-    .await;
-
-    redis::manager().remove_connection(&connection_name);
-    let deleted = result?;
+    let deleted = crate::services::queue_redis::purge(
+        scope,
+        &format!("queue-purge-{queue}"),
+        &redis_url,
+        keys,
+    )
+    .await?;
 
     crate::services::audit::record(
         "queue.purged",
