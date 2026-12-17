@@ -561,7 +561,11 @@ Stratus use `DATABASE_URL`/`REDIS_URL`. The plan:
    aliases, fixture Pusher handshake, fixture concurrent publish server with
    channel subscribe/ping and `/apps/<id>/events` + `/batch_events` fan-out,
    live gateway WebSocket upgrade + 2-replica publish/fan-out receive verified)
-5. Preview fixture: PR branch DB + preview env `.env`, isolated build, cleanup.
+5. ~~Preview fixture: PR branch DB + preview env `.env`, isolated build, cleanup.~~
+   (shipped loop 802: live PR branch database copy/refresh/drop, preview
+   `.env`, isolated build from `preview-branch`, host routing, and cleanup on
+   the committed `fixtures/stock-laravel`; fixed operator previews to inherit
+   base environment secrets with rotation/removal sync and GC)
 6. ~~Monorepo root directory fixture with `composer.json` in a subdirectory.~~
    (shipped loop 796: committed `fixtures/monorepo/apps/shop`, `root_directory`
    Dockerfile `COPY`/build-plan/deploy and root-aware detection; live
@@ -613,6 +617,7 @@ not every legacy version or Octane at once.
 | 11 | ~~Managed Reverb fixture publish/fan-out~~ (shipped loop 795): concurrent fixture server (`stream_select`), channel subscribe + ping/pong, `POST /apps/<id>/events` + `/batch_events` publish, live 2-replica gateway fan-out publish with WebSocket receive verified; Rust Reverb unchanged | 1 |
 | 12 | ~~Stock Laravel 13 fixture~~ (shipped loop 800): committed real Laravel skeleton (`fixtures/stock-laravel`) with Composer/npm locks, real Artisan migrations, `/fixture`, queued job, scheduled task; live kind build/deploy (`/up`, `/`, migrate, queue, scheduler, `/fixture`), zero-downtime redeploy, rollback, cleanup; operator defers scheduler CronJob until an image exists | 1 |
 | 13 | ~~Octane/FrankenPHP fixture on stock Laravel~~ (shipped loop 801): added `laravel/octane` ^2.28 + published `config/octane.php` + `public/frankenphp-worker.php` to `stock-laravel`, snapshot checks; live `PHP_RUNTIME=octane` deploy on the Octane base image, default/override worker sizing, `/up`/`/`/`/fixture`, 250/250 zero-downtime samples, 12.12s scale-to-zero wake | 1 |
+| 14 | ~~Stock fixture preview fixture acceptance~~ (shipped loop 802): live PR branch DB copy/refresh/drop, preview `.env`, isolated branch build, host routing, and cleanup on `stock-laravel`; operator preview secret inheritance (base env secrets -> `<preview>-secrets`, rotation/removal sync, preview overrides preserved, ownership GC), 2 unit tests | 1 |
 
 ## 9. Decisions and risks to settle before/while building
 

@@ -1,3 +1,4 @@
+use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -8,7 +9,8 @@ use k8s_openapi::api::core::v1::{ConfigMap, PersistentVolumeClaim, Secret, Servi
 use k8s_openapi::api::networking::v1::NetworkPolicy;
 use k8s_openapi::api::policy::v1::PodDisruptionBudget;
 use k8s_openapi::api::rbac::v1::{Role, RoleBinding};
-use kube::ResourceExt;
+use k8s_openapi::apimachinery::pkg::apis::meta::v1::ObjectMeta;
+use kube::{Resource, ResourceExt};
 use kube::api::{Api, ListParams, Patch, PatchParams};
 use kube::runtime::controller::Action;
 use serde_json::json;
@@ -26,10 +28,10 @@ use crate::resources::{
     database_env_secret_for, database_extensions_job, database_hba_configmap, database_is_mysql, database_pvc_for,
     database_replica_deployment_for_with_promotion, database_replica_pvc_for, database_replica_service_for,
     database_secret_for, database_service_for, database_wake_deployment_for, database_wal_pvc_for,
-    deployment_for_with_replicas, egress_network_policy_for, environment_for_preview, pod_disruption_budget_for,
-    queue_deployment_for, reverb_deployment_for, reverb_service_for, schedule_wake_due, scheduled_replicas,
-    scheduler_active, scheduler_cronjob_for, service_for, wake_proxy_role, wake_proxy_role_binding,
-    wake_proxy_service_account, within_awake_window,
+    deployment_for_with_replicas, egress_network_policy_for, environment_for_preview, merge_preview_secrets,
+    pod_disruption_budget_for, queue_deployment_for, reverb_deployment_for, reverb_service_for, schedule_wake_due,
+    scheduled_replicas, scheduler_active, scheduler_cronjob_for, service_for, wake_proxy_role,
+    wake_proxy_role_binding, wake_proxy_service_account, within_awake_window, PREVIEW_INHERITED_SECRET_KEYS,
 };
 
 /// Apply the shared wake-proxy identity into a namespace.
@@ -363,6 +365,10 @@ pub async fn reconcile_preview(preview: Arc<Preview>, ctx: Arc<Context>) -> Resu
             .await?;
     }
 
+    if base.is_some() {
+        sync_preview_secrets(&ctx.client, &namespace, &preview, &base_name, &derived_name).await?;
+    }
+
     let ready = environments.get_opt(&derived_name).await?.is_some();
     let url = derived.spec.hosts.first().map(|host| format!("https://{host}"));
     let status = PreviewStatus {
@@ -381,6 +387,71 @@ pub async fn reconcile_preview(preview: Arc<Preview>, ctx: Arc<Context>) -> Resu
 
     info!(preview = %name, environment = %derived_name, ready, "preview reconciled");
     Ok(Action::requeue(Duration::from_secs(30)))
+}
+
+/// Copy the base environment's secrets into the derived preview secret.
+///
+/// The base Secret stays the source of truth: rotating or removing a base key
+/// updates the preview, while keys owned by the preview are left untouched.
+async fn sync_preview_secrets(
+    client: &kube::Client,
+    namespace: &str,
+    preview: &Preview,
+    base_name: &str,
+    derived_name: &str,
+) -> Result<(), kube::Error> {
+    let secrets: Api<Secret> = Api::namespaced(client.clone(), namespace);
+    let base = secrets.get_opt(&format!("{base_name}-secrets")).await?;
+    let base_data = base.and_then(|secret| secret.data).unwrap_or_default();
+
+    let secret_name = format!("{derived_name}-secrets");
+    let current = secrets.get_opt(&secret_name).await?;
+    let current_data = current
+        .as_ref()
+        .and_then(|secret| secret.data.clone())
+        .unwrap_or_default();
+    let previous_annotation = current
+        .as_ref()
+        .and_then(|secret| secret.metadata.annotations.as_ref())
+        .and_then(|annotations| annotations.get(PREVIEW_INHERITED_SECRET_KEYS))
+        .cloned()
+        .unwrap_or_default();
+    let previous: Vec<String> = serde_json::from_str(&previous_annotation).unwrap_or_default();
+
+    let (merged, inherited) = merge_preview_secrets(&base_data, &current_data, &previous);
+    if merged.is_empty() {
+        if current.is_some() {
+            secrets.delete(&secret_name, &Default::default()).await?;
+        }
+        return Ok(());
+    }
+
+    let annotation = serde_json::to_string(&inherited).unwrap_or_else(|_| "[]".to_string());
+    if current.is_some() && current_data == merged && previous_annotation == annotation {
+        return Ok(());
+    }
+
+    let secret = Secret {
+        metadata: ObjectMeta {
+            name: Some(secret_name.clone()),
+            namespace: Some(namespace.to_string()),
+            annotations: Some(BTreeMap::from([(PREVIEW_INHERITED_SECRET_KEYS.to_string(), annotation)])),
+            owner_references: preview.controller_owner_ref(&()).map(|owner| vec![owner]),
+            ..Default::default()
+        },
+        data: Some(merged),
+        type_: Some("Opaque".to_string()),
+        ..Default::default()
+    };
+    secrets
+        .patch(
+            &secret_name,
+            &PatchParams::apply("stratus-operator").force(),
+            &Patch::Apply(secret),
+        )
+        .await?;
+
+    Ok(())
 }
 
 pub fn error_policy_preview(preview: Arc<Preview>, error: &kube::Error, _ctx: Arc<Context>) -> Action {

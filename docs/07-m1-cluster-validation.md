@@ -12543,3 +12543,63 @@ Shipped `docs/37` §7 item 2:
   staging HTTP/HTTPS 200, disk **~3.9 GiB free** on `/`.
 
 Tests: php-image 1 extended (no Rust changes); fmt clean.
+
+## Laravel PHP runtime — stock fixture preview acceptance (loop 802)
+
+Shipped `docs/37` §7 item 5 and fixed preview secret inheritance found live:
+
+- `services/operator/src/reconciler.rs::sync_preview_secrets` copies the base
+  environment's `<base>-secrets` into the derived preview's
+  `<preview>-secrets` (annotation `stratus.dev/preview-inherited-keys`, owner
+  reference to the Preview). Base rotation/removal propagates on the 30s
+  reconcile, preview-specific keys win, and deleting the Preview GCs the
+  secret. `resources.rs::merge_preview_secrets` is pure and covered by two
+  unit tests. Stock Laravel previews with `APP_KEY` in the base environment
+  secret previously failed because derived environments referenced a
+  non-existent `<preview>-secrets`.
+- Verified live on kind: stock-laravel served by a local git daemon (`main`
+  `1c3b49b`, `preview-branch` `88c81ee` with a `/fixture` branch marker),
+  external Postgres `stock_preview_php`, app `stock-preview` + env
+  `stock-preview-main` (`resources: [stock-preview-db]`, 512Mi,
+  `FIXTURE_RELEASE=main-v1`, `APP_KEY` env secret):
+
+```
+deploy 280 succeeded -> host.docker.internal:5050/stock-preview:manual-280
+GET /up HTTP+HTTPS 200; /fixture laravel 13.48.0/php 8.5.13/
+  release=main-v1/app_env=production/app_debug=false/config_cached=true/
+  db_ok=true/migrations=4/storage_writable=true
+pod .env 0600 1000:1000 (18 values)
+POST previews PR 1 (branch preview-branch, database_branch=true,
+  host pr-1.stock-preview.siren.local, FIXTURE_RELEASE=preview-pr-1)
+  branch Job copied stock_preview_php -> stock_preview_php_pr_1
+  derived env inherited base env/resources, branch DATABASE_URL/DB_* aliases,
+  hosts/scale-to-zero; org secret APP_KEY injected
+deploy 281 succeeded from preview-branch commit 88c81ee (isolated build)
+  -> host.docker.internal:5050/stock-preview:manual-281
+GET pr-1 host /up HTTP+HTTPS 200, / 200; /fixture
+  release=preview-pr-1, branch_marker=preview-branch, events=[main-seed],
+  db_ok=true, migrations=4
+pod .env mode 0600 DB_DATABASE=stock_preview_php_pr_1
+kubectl exec fixture:event preview-only -> branch has [main-seed, preview-only],
+  main DB stays [main-seed] (branch isolation)
+POST /api/previews/84/database/refresh -> 200
+  new branch stock_preview_php_pr_1_1797512624683 copied main-seed/main-seed-2,
+  old branch dropped, Preview/derived env updated, pod rolled to new branch;
+  /fixture events=[main-seed, main-seed-2]
+DELETE /api/previews/84 -> 204: branch DB dropped, Preview/derived env/pod
+  gone, preview host -> 404, previews []
+secret inheritance live: base env secret APP_KEY (org secret removed)
+  -> derived secret stock-preview-pr-2-secrets inherited APP_KEY
+  (annotation stratus.dev/preview-inherited-keys=["APP_KEY"], ownerRef
+  stock-preview-pr-2); deploy 282 succeeded (manual-282) and /fixture worked
+  with the inherited key; rotating base APP_KEY updated preview secret in 33s;
+  deleting PR 2 GC'd the secret and dropped its branch DB
+cleanup: app 204, stock_preview_php dropped, branch/drop Jobs deleted, Zot
+  stock-preview manifests/dir removed (catalog [siren, stratus/php,
+  stratus/rust]), node stock-preview images removed, git daemon stopped, temp
+  dirs and org APP_KEY removed; 6 pods, 0 Jobs, apps [siren], API health 200,
+  staging HTTP/HTTPS 200, disk ~3.3 GiB free
+```
+
+Tests: operator **36** (+2 preview secret merge); fmt and clippy clean;
+operator release rebuilt via watchdog (11.7s) and restarted detached.

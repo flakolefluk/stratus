@@ -20,9 +20,47 @@ use k8s_openapi::api::networking::v1::{
 use k8s_openapi::api::policy::v1::{PodDisruptionBudget, PodDisruptionBudgetSpec};
 use k8s_openapi::api::rbac::v1::{PolicyRule, Role, RoleBinding, RoleRef, Subject};
 use k8s_openapi::apimachinery::pkg::api::resource::Quantity;
+use k8s_openapi::ByteString;
 use k8s_openapi::apimachinery::pkg::apis::meta::v1::{LabelSelector, ObjectMeta};
 use k8s_openapi::apimachinery::pkg::util::intstr::IntOrString;
 use kube::{Resource, ResourceExt};
+
+/// Secret annotation listing keys copied from the base environment's secret.
+pub const PREVIEW_INHERITED_SECRET_KEYS: &str = "stratus.dev/preview-inherited-keys";
+
+/// Merge a preview's inherited base secrets with its own secret values.
+///
+/// Base keys fill gaps, previously inherited keys follow the base (including
+/// rotation and removal), and preview-specific keys always win. The returned
+/// list is the set of keys the preview inherited from the base.
+pub fn merge_preview_secrets(
+    base: &BTreeMap<String, ByteString>,
+    current: &BTreeMap<String, ByteString>,
+    previous_inherited: &[String],
+) -> (BTreeMap<String, ByteString>, Vec<String>) {
+    let mut merged = current.clone();
+    let mut inherited = Vec::new();
+
+    for key in previous_inherited {
+        if let Some(value) = base.get(key) {
+            merged.insert(key.clone(), value.clone());
+            inherited.push(key.clone());
+        } else {
+            merged.remove(key);
+        }
+    }
+    for (key, value) in base {
+        if inherited.iter().any(|existing| existing == key) || merged.contains_key(key) {
+            continue;
+        }
+        merged.insert(key.clone(), value.clone());
+        inherited.push(key.clone());
+    }
+
+    inherited.sort();
+    inherited.dedup();
+    (merged, inherited)
+}
 
 /// Trim a RuntimeClass name from configuration; empty means the default runtime.
 fn normalized_runtime_class(value: Option<&str>) -> Option<String> {
@@ -3044,6 +3082,42 @@ mod tests {
                 .map(String::as_str),
             Some("siren-pr-7")
         );
+    }
+
+    #[test]
+    fn preview_secrets_inherit_base_and_keep_preview_overrides() {
+        let base = BTreeMap::from([
+            ("APP_KEY".to_string(), ByteString(b"base-key".to_vec())),
+            ("SHARED".to_string(), ByteString(b"base-shared".to_vec())),
+        ]);
+        let current = BTreeMap::from([
+            ("PREVIEW_ONLY".to_string(), ByteString(b"preview".to_vec())),
+            ("SHARED".to_string(), ByteString(b"preview-shared".to_vec())),
+        ]);
+
+        let (merged, inherited) = merge_preview_secrets(&base, &current, &[]);
+
+        assert_eq!(merged.get("APP_KEY"), Some(&ByteString(b"base-key".to_vec())));
+        assert_eq!(merged.get("PREVIEW_ONLY"), Some(&ByteString(b"preview".to_vec())));
+        assert_eq!(merged.get("SHARED"), Some(&ByteString(b"preview-shared".to_vec())));
+        assert_eq!(inherited, vec!["APP_KEY".to_string()]);
+    }
+
+    #[test]
+    fn preview_secrets_follow_base_rotation_and_removal() {
+        let base = BTreeMap::from([("APP_KEY".to_string(), ByteString(b"rotated".to_vec()))]);
+        let current = BTreeMap::from([
+            ("APP_KEY".to_string(), ByteString(b"old".to_vec())),
+            ("OLD".to_string(), ByteString(b"old-secret".to_vec())),
+            ("KEEP".to_string(), ByteString(b"preview".to_vec())),
+        ]);
+
+        let (merged, inherited) = merge_preview_secrets(&base, &current, &["APP_KEY".to_string(), "OLD".to_string()]);
+
+        assert_eq!(merged.get("APP_KEY"), Some(&ByteString(b"rotated".to_vec())));
+        assert!(!merged.contains_key("OLD"));
+        assert_eq!(merged.get("KEEP"), Some(&ByteString(b"preview".to_vec())));
+        assert_eq!(inherited, vec!["APP_KEY".to_string()]);
     }
 
     #[test]

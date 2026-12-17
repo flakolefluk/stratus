@@ -6,7 +6,7 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **801 loops**. Loops 610-633 completed multi-cluster end to
+> Snapshot after **802 loops**. Loops 610-633 completed multi-cluster end to
 > end, closed the egress-enforcement proof, finished route telemetry, added
 > ACME issuance, completed the MySQL/Postgres story, and verified a CNPG
 > install. Loops 634-649 implemented the agent-first program (ADR-0010) end to
@@ -204,6 +204,7 @@
 > - **799** Laravel PHP private npm auth live proof (`npm_token` against the repo's effective registry via `.npmrc`, build-command failure masking fixed with `|| exit 1`, committed `fixtures/private-npm`, live 401 -> authenticated build/deploy with token absent from logs/layers/config)
 > - **800** Laravel PHP stock Laravel 13 fixture (committed `fixtures/stock-laravel`, live in-cluster build/deploy with real Artisan migrate/`/up`/`/`/`/fixture`, database queue job, scheduler CronJob + captured wake, zero-downtime redeploy/rollback; operator defers the scheduler CronJob until the environment has a deployed image)
 > - **801** Laravel PHP Octane fixture on stock Laravel (committed `laravel/octane` ^2.28 + `config/octane.php` + `frankenphp-worker.php` in `stock-laravel`, live `PHP_RUNTIME=octane` deploy with default 5/override 7 workers, 250/250 zero-downtime samples, scale-to-zero wake in 12.12s)
+> - **802** Laravel PHP stock fixture preview acceptance (live PR branch DB copy/refresh/drop, preview `.env`, isolated branch build, host routing, cleanup; operator now inherits base environment secrets into derived preview secrets with rotation/removal sync)
 
 > Remaining v1.0: published images, a real host, keyless cosign, and
 > multi-node HA.
@@ -263,7 +264,8 @@
   loop 801 for the Octane base-image override and restored to the original
   FPM launcher; operator rebuilt and
   restarted detached at loop 800 with `/tmp/stratus-key` (scheduler CronJob
-  waits for a deployed image); MCP restarted loop 792); 6 pods (`smoke`,
+  waits for a deployed image), rebuilt/restarted at loop 802 (preview secrets);
+  MCP restarted loop 792); 6 pods (`smoke`,
   `staging`, `staging-reverb`, gateway, postgres, valkey), 0 Jobs;
   health/staging HTTP+HTTPS all **200**; staging runs deployment 250 (`host.docker.internal:5050/siren:manual-250`, digest
   `sha256:ae1055d3ce7b2d03f279813a6ae3b15c4f6b04d56f3145db230515bafebb29af`,
@@ -276,7 +278,7 @@
   (`manual-180`, `manual-250`), `stratus/rust` (`1.100-bookworm`), and
   `stratus/php` (`8.5-fpm-bookworm`, Phase 3 entrypoint refreshed loop 784,
   Phase 7 Octane entrypoint refreshed loop 788); cert-manager v1.21.3
-  with the `stratus-ca` issuer; disk **~3.9 GiB free** on `/` at loop 801
+  with the `stratus-ca` issuer; disk **~3.3 GiB free** on `/` at loop 802
   (release target lives on the SSD `/Volumes/PortableSSD/stratus-release-target`;
   control plane/operator rebuilt there and copied to `/tmp`); control plane
   restarted at loop 799 (private npm build secrets + dynamic registry npmrc +
@@ -322,7 +324,7 @@
 - **Tooling:** `kind` v0.33.0 is installed in `~/.local/bin` (a real second
   cluster is now easy); Helm is available. A second cluster needs its own
   operator process with that cluster's kubeconfig and the shared sealing key.
-- **Tests:** domain **64**, **358** control-plane + 34 operator,
+- **Tests:** domain **64**, **358** control-plane + 36 operator,
   gateway 48 (33 lib + 15 bin), Siren 93, secrets 10, 9 Go provider unit tests + 2 acceptance, php-image 1,
   291 MCP tools, CLI 6, fleet rehearsal 2, secret-scan/release-artifacts 6,
   docs-site 5; Rust client 243 models / 362 methods; 362 REST
@@ -351,6 +353,44 @@
   `make ci` had drifted since the earlier loops (6 files unformatted plus 8
   clippy warnings in control-plane/operator code); this loop fixed them and
   `make ci` now passes end to end.
+- **Loop 802 shipped:** Laravel PHP stock fixture preview acceptance
+  (docs/37 §7 item 5). Live on kind with the committed `stock-laravel`
+  fixture served by a local git daemon (`main` `1c3b49b`, `preview-branch`
+  `88c81ee` with a route marker), external Postgres `stock_preview_php`,
+  throwaway app `stock-preview` + env `stock-preview-main` (`resources:
+  [stock-preview-db]`, 512Mi, `FIXTURE_RELEASE=main-v1`, `APP_KEY` as an
+  environment secret): deploy 280 succeeded (`manual-280`), `/up` HTTP+HTTPS
+  200, `/fixture` stock Laravel 13.48/PHP 8.5.13/db_ok/migrations 4, pod
+  `.env` mode 0600 uid 1000. Preview PR 1 (`database_branch=true`,
+  `preview-branch`, `FIXTURE_RELEASE=preview-pr-1`) copied the base DB
+  `main-seed` row, deploy 281 succeeded from commit `88c81ee` as an isolated
+  image (`manual-281`), preview `/up` HTTP+HTTPS 200 and `/fixture` reported
+  `branch_marker=preview-branch`, `events=[main-seed]`; a preview-only row
+  stayed out of the main DB; `POST /api/previews/84/database/refresh` created
+  `stock_preview_php_pr_1_1797512624683`, copied `main-seed`/`main-seed-2`,
+  dropped the old branch, updated Preview + derived env, and rolled the pod
+  to the new branch; `DELETE /api/previews/84` dropped the branch DB,
+  removed Preview/derived env/pod, and the preview host returned 404. Found
+  and fixed a preview gap: derived preview environments reference
+  `<preview>-secrets`, so base environment secrets (`APP_KEY`) were not
+  inherited. `services/operator/src/reconciler.rs` now syncs `<base>-secrets`
+  into `<preview>-secrets` with annotation
+  `stratus.dev/preview-inherited-keys`, preserves preview-specific keys,
+  follows base rotation/removal on reconcile, and ownership GCs the secret
+  with the Preview; `resources.rs::merge_preview_secrets` has two unit tests.
+  Verified live with PR 2: base env `APP_KEY` secret (org secret removed) ->
+  derived secret inherited `APP_KEY`, deploy 282 worked with the inherited
+  key, rotating the base `APP_KEY` updated the preview secret in 33s, and
+  deleting PR 2 GC'd the secret. Cleanup: app 204, `stock_preview_php`
+  dropped, branch/drop Jobs deleted, Zot `stock-preview` manifests/dir
+  removed (catalog `[siren, stratus/php, stratus/rust]`), node
+  `stock-preview` images removed, git daemon stopped, temp dirs and org
+  `APP_KEY` removed; 6 pods, 0 Jobs, apps `[siren]`, API health 200, staging
+  HTTP/HTTPS 200, disk **~3.3 GiB free** on `/`. Tests operator **36** (+2);
+  fmt/clippy clean; operator release rebuilt via watchdog (11.7s) and
+  restarted detached. Next candidate: Laravel + Horizon + managed Redis
+  queue fixture (docs/37 §7 item 3); optional tiny CLI fix: `env-update --env`
+  help says "merge" while PATCH `env` replaces the applied map.
 - **Loop 801 shipped:** Laravel PHP Octane fixture on the stock Laravel 13
   app (docs/37 §7 item 2). Added `laravel/octane` `^2.28` (lock v2.28.0), the
   published `config/octane.php`, and `public/frankenphp-worker.php` to
@@ -4563,18 +4603,24 @@ vertical slice.
 > the scheduler CronJob until the environment has an image. Details in
 > `docs/07` and the loop 800 entry above.
 >
-> **Next candidate — Laravel PHP stock fixture preview acceptance (docs/37 §7
-> item 5).** On the committed `fixtures/stock-laravel` app, verify PR preview
-> branch database copy/refresh/drop, preview environment `.env` and isolated
-> build, preview host routing, and cleanup live on kind (loop 790 did this for
-> `fixtures/laravel-app`; the stock Laravel 13 app is the acceptance fixture
-> now). Small follow-up if folded in: CLI `env-update --env` help says "merge"
-> but PATCH `env` replaces the applied map (omitted keys are staged as
-> removals); either make the CLI merge with current variables or correct the
-> help/documentation.
+> **Shipped at loop 802 — Laravel PHP stock fixture preview acceptance
+> (docs/37 §7 item 5).** Live PR branch DB copy/refresh/drop, preview `.env`,
+> isolated branch build, host routing, and cleanup on the committed
+> `stock-laravel` fixture; also fixed previews to inherit the base
+> environment's secrets (`<preview>-secrets`, rotation/removal sync, ownership
+> GC) with two operator unit tests. Details in `docs/07` and the loop 802
+> handoff entry above.
 >
-> Keep disk headroom in mind (~3.9 GB free on `/`; use the SSD target
-> `/Volumes/PortableSSD/stratus-release-target` and
+> **Next candidate — Laravel + Horizon + managed Redis queue fixture (docs/37
+> §7 item 3).** Add/wire a committed Horizon fixture against external Valkey,
+> verify worker deployment, job processing, failed-job surfacing, and queue
+> autoscaling live on kind. Small optional follow-up if folded in: CLI
+> `env-update --env` help says "merge" but PATCH `env` replaces the applied map
+> (omitted keys are staged as removals); either make the CLI merge with current
+> variables or correct the help/documentation.
+>
+> Keep disk headroom in mind (~3.3 GB free on `/` at loop 802; use the SSD
+> target `/Volumes/PortableSSD/stratus-release-target` and
 > `/Volumes/PortableSSD/stratus-ci-target`). `stratus/php:8.5-fpm-bookworm`
 > (Phase 7 entrypoint refreshed loop 788) is in local Zot. If a slice exceeds
 > the iteration, commit a clean compiling stage and record the next step here.
