@@ -6,7 +6,7 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **820 loops**. Loops 610-633 completed multi-cluster end to
+> Snapshot after **821 loops**. Loops 610-633 completed multi-cluster end to
 > end, closed the egress-enforcement proof, finished route telemetry, added
 > ACME issuance, completed the MySQL/Postgres story, and verified a CNPG
 > install. Loops 634-649 implemented the agent-first program (ADR-0010) end to
@@ -223,6 +223,7 @@
 > - **818** interface reference regeneration (docs/16 363 operations + GET /deployments, 264 components, 14 static + 14 templated resources; docs/17 total, docs/19 index)
 > - **819** PHP 8.5 Octane stock Laravel fixture regression after 8.6 default promotion (deployment 365, PHP 8.5.13 ZTS, Octane 5 workers, `/up`/`/fixture` live, cleanup; 8.5/8.6 FPM/Octane matrix complete)
 > - **820** PHP doctor `laravel/reverb` repository-fact live proof via local GitHub stub (Reverb attached by API, `reverb_package_missing` only on the repo without `laravel/reverb`, API/CLI/MCP match, cleanup)
+> - **821** PHP fixture custom domain with local-CA TLS and HTTPS routing (cert-manager `stratus-ca`, SAN/CA verified; domain-delete and app-delete certificate Secret cleanup fixed live)
 
 > Remaining v1.0: published images, a real host, keyless cosign, and
 > multi-node HA.
@@ -277,9 +278,11 @@
   Terraform provider Go step from the workflow. The Terraform provider release
   workflow has never run.
 - **Live dev environment:** kind `stratus` (v1.32.2), one operator process, one
-  control plane (control plane restarted detached at loop 820 after the
-  temporary GitHub-stub probe, script restored to the 8.6 FPM override; same
-  `/tmp/start-cp-keyfile.sh` and `/tmp/stratus-key`; loop 819 PHP 8.5 Octane
+  control plane (control plane restarted detached at loop 821 with the
+  custom-domain TLS cleanup fixes for cert-manager target Secrets and
+  app-delete certificate cascade; rebuilt on the SSD target from loop-820
+  source; same `/tmp/start-cp-keyfile.sh` and `/tmp/stratus-key`; loop 820
+  GitHub-stub probe; loop 819 PHP 8.5 Octane
   base-image probe; loop 817
   PHP 8.5 FPM base-image regression; loop 815 PHP `APP_KEY` org/resource
   `envFrom` + pending checks; loop 814 PHP missing-`APP_KEY`
@@ -307,11 +310,13 @@
   (`manual-180`, `manual-250`), `stratus/rust` (`1.100-bookworm`), and
   `stratus/php` (`8.5-fpm-bookworm`, `8.5-octane-bookworm`,
   `8.6-fpm-bookworm`, `8.6-octane-bookworm`); cert-manager v1.21.3
-  with the `stratus-ca` issuer; disk **~3.2 GiB free** on `/` at loop 820
+  with the `stratus-ca` issuer; disk **~2.5 GiB free** on `/` at loop 821
   (release target lives on the SSD `/Volumes/PortableSSD/stratus-release-target`;
   control plane/operator rebuilt there and copied to `/tmp`); control plane
-  restarted at loop 820 (GitHub-stub doctor probe, then restored to 8.6 FPM
-  launcher), loop 819 (8.5 Octane fixture probe, then restored to 8.6 FPM
+  restarted at loop 821 (custom-domain TLS cleanup fixes; gateway rolled by
+  cert issue/delete and port-forwards restarted), loop 820 (GitHub-stub
+  doctor probe, restored to 8.6 FPM launcher), loop 819 (8.5 Octane fixture
+  probe, then restored to 8.6 FPM
   override), loop 814 (PHP missing-`APP_KEY` deploy preflight), 813
   (script/lockfile-aware PHP Node steps), loop 812
   (Composer-only PHP npm gate), loop 811 (doctor image provenance), loop 810 (temporary Octane base-image override for the short-timeout
@@ -363,7 +368,7 @@
 - **Tooling:** `kind` v0.33.0 is installed in `~/.local/bin` (a real second
   cluster is now easy); Helm is available. A second cluster needs its own
   operator process with that cluster's kubeconfig and the shared sealing key.
-- **Tests:** domain **64**, **371** control-plane + 36 operator, **5** generated Rust client,
+- **Tests:** domain **64**, **372** control-plane + 36 operator, **5** generated Rust client,
   gateway 48 (33 lib + 15 bin), Siren 93, secrets 10, 9 Go provider unit tests + 2 acceptance, php-image 1,
   291 MCP tools, CLI 6, fleet rehearsal 2, secret-scan/release-artifacts 6,
   docs-site 5; Rust client 243 models / 362 methods; 363 REST
@@ -393,6 +398,39 @@
   `make ci` had drifted since the earlier loops (6 files unformatted plus 8
   clippy warnings in control-plane/operator code); this loop fixed them and
   `make ci` now passes end to end.
+- **Loop 821 shipped:** live-verified a PHP fixture custom domain with local-CA
+  TLS (`stratus-ca`) and HTTPS routing through the gateway, and fixed two
+  custom-domain certificate cleanup leaks found during the probe. Served
+  `stock-laravel` from a local git daemon (commit `afdcc21b…`), attached
+  external Postgres `loop821_php_domain`, created app `loop821-php-domain` /
+  env `loop821-php-domain-main` (`FIXTURE_RELEASE=php-domain-821`, `APP_KEY`
+  secret, 512Mi), and added `loop821.php.test` before deploying. Deployment
+  **366** succeeded (`manual-366`), applied CR hosts
+  `["loop821-php-domain.siren.local","loop821.php.test"]`, and served `/up`
+  **200** + `/fixture` (Laravel 13.48.0 / PHP 8.6.0 / `php-domain-821` /
+  `db_ok` / migrations 4) over HTTP and HTTPS. `POST
+  /domains/loop821.php.test/certificate` issued via cert-manager `stratus-ca`
+  in 2.2s (`stratus-cert-loop821-php-test` Ready); live TLS handshake carried
+  SAN `DNS:loop821.php.test`, issuer `CN=Stratus Local CA`, verify OK, and
+  curl failed without `--cacert` (exit 60); `/api/routes` and CLI `stratus
+  routes` showed `tls.state: ok` / issuer `stratus-ca` / 89 days. Fixes:
+  `certificates::remove` now deletes the cert-manager target Secret
+  `stratus-cert-<hostname>` (it contains the leaf key and is left behind when
+  the Certificate CR is deleted), and `applications::delete_cascade` now
+  removes certificates for every environment domain before deleting the app
+  (previously direct app deletion orphaned the Certificate CR, target Secret,
+  and gateway leaf keys). Both proven live with throwaway
+  `loop821-cert-cleanup` (domain delete) and `loop821-cascade` (direct app
+  delete); control plane rebuilt via watchdog on the SSD target and restarted
+  detached. Tests control plane **372** (+1 naming test; certificates 5/5),
+  fmt clean. Cleanup: apps 204, DB dropped, Zot manifest 202 + dir removed
+  (catalog `[siren, stratus/php, stratus/rust]`), node `manual-366` removed,
+  git daemon/temp removed, gateway port-forwards restarted. Final: 6 pods, 0
+  Jobs, apps `[siren]`, 4 certs, gateway cert secret baseline, health 200
+  (no-auth 401), staging HTTP/HTTPS 200, disk **~2.5 GiB free** on `/`.
+  Next candidate: live-verify environment `forceHttps` redirect on a custom
+  domain through the gateway (HTTP redirect to HTTPS, HTTPS 200 with local-CA
+  certificate).
 - **Loop 820 shipped:** live-verified the PHP doctor repository-fact check for a
   missing `laravel/reverb` package via the local GitHub stub (closing the last
   loop-797 rule without live evidence; no source changes). Temporarily
@@ -4092,10 +4130,13 @@ wake on the Octane and FPM PHP 8.6 fixtures. Loop 814 added the PHP
 missing-`APP_KEY` deploy preflight (422 before enqueueing, matching the PHP
 doctor), loop 815 extended it to organization/attached-resource
 `envFrom` secrets and pending staged env changes, loops 817/819 closed the
-8.5/8.6 FPM/Octane stock-fixture matrix, and loop 820 live-verified the PHP
-doctor `laravel/reverb` repository-fact check via the local GitHub stub. The
-next unblocked candidate is live-verifying a PHP fixture custom domain with
-local-CA TLS (`stratus-ca`) and HTTPS routing through the gateway; the
+8.5/8.6 FPM/Octane stock-fixture matrix, loop 820 live-verified the PHP
+doctor `laravel/reverb` repository-fact check via the local GitHub stub, and
+loop 821 live-verified the PHP fixture custom domain with local-CA TLS
+(`stratus-ca`) and HTTPS routing through the gateway (fixing cert-manager
+target-Secret cleanup on domain delete and certificate removal in the app
+delete cascade). The next unblocked candidate is live-verifying environment
+`forceHttps` redirect on a custom domain through the gateway; the
 publishing/cold-install blockers
 (registry decision still open in `docs/33-decision-log.md`, fresh-host
 acceptance, keyless cosign, multi-node HA, Actions billing, DNS-01) remain
@@ -5250,6 +5291,15 @@ vertical slice.
 > scheduler wake captured; cleanup and 8.6 FPM override restored. Completes
 > the 8.5/8.6 × FPM/Octane fixture matrix after loops 809/817.
 >
+> **Shipped at loop 821 — PHP fixture custom domain with local-CA TLS.**
+> Live-verified `loop821.php.test` on the stock Laravel fixture (deployment
+> 366, `/up` HTTP/HTTPS 200, `/fixture` healthy, cert-manager `stratus-ca`
+> leaf SAN and CA verify OK, route table/CLI `tls.state: ok`); fixed
+> `certificates::remove` to delete the cert-manager target Secret and
+> `applications::delete_cascade` to remove certificates for environment
+> domains on direct app deletion, both proven live. Details in `docs/07` and
+> the loop 821 handoff entry above.
+>
 > **Shipped at loop 820 — PHP doctor repository-fact live proof for missing
 > `laravel/reverb`.** Local GitHub stub via `STRATUS_GITHUB_API_URL` served
 > `acme/reverbless` (no `laravel/reverb`) and `acme/reverbful`
@@ -5258,7 +5308,7 @@ vertical slice.
 > CLI, and MCP matched), then everything was cleaned up and the normal control
 > plane restored.
 >
-> Keep disk headroom in mind (~3.2 GiB free on `/` at loop 820; use the SSD
+> Keep disk headroom in mind (~2.5 GiB free on `/` at loop 821; use the SSD
 > target `/Volumes/PortableSSD/stratus-release-target` and
 > `/Volumes/PortableSSD/stratus-ci-target`). Local Zot serves
 > `stratus/php:{8.5-fpm-bookworm,8.5-octane-bookworm,8.6-fpm-bookworm,8.6-octane-bookworm}`.

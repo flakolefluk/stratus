@@ -13338,3 +13338,69 @@ Live verification only; no source changes. Closes the loop-797 unit-tested
   health **200** (auth 401/200), staging HTTP/HTTPS **200**, disk **~3.2 GiB
   free** on `/`.
 - Tests unchanged: control plane **371**, domain **64**, client **5**.
+
+## PHP fixture custom domain with local-CA TLS and HTTPS routing (loop 821)
+
+Live verification on kind plus two custom-domain TLS cleanup fixes surfaced by
+the probe.
+
+- Served the committed `stock-laravel` fixture from a local git daemon
+  (`git://host.docker.internal:9418/stock-laravel.git`, temp commit
+  `afdcc21b80d9ccb958bd7f6f58787df8f71561f9`), attached external Postgres
+  `loop821_php_domain` on `stratus-postgres:5432`, and created throwaway app
+  `loop821-php-domain` (`php-laravel`) with env `loop821-php-domain-main`
+  (`loop821-php-domain.siren.local`, 512Mi, `FIXTURE_RELEASE=php-domain-821`,
+  `APP_KEY` secret). Attached custom domain `loop821.php.test` before the
+  deploy (`POST /environments/{env}/domains` staged `pending.hosts`); the
+  first deployment applied the CR hosts
+  (`["loop821-php-domain.siren.local","loop821.php.test"]`) and cleared the
+  pending host edit.
+- Deployment **366** succeeded (`host.docker.internal:5050/loop821-php-domain:manual-366`).
+  HTTP `Host: loop821.php.test` `/up` **200** and `/fixture` reported
+  `laravel=13.48.0`, `php=8.6.0`, `release=php-domain-821`,
+  `db_ok=true`, `migrations=4`, `config_cached=true`, `storage_writable=true`.
+- `POST /domains/loop821.php.test/certificate` issued via cert-manager
+  ClusterIssuer `stratus-ca` in 2.2s: certificate CR
+  `stratus-cert-loop821-php-test` Ready, target secret
+  `stratus-cert-loop821.php.test`, gateway leaf keys written to
+  `stratus-gateway-certificates`, gateway rolled; response issuer
+  `cert-manager:stratus-ca`, expiry `2027-03-17T19:18:32Z`. Live TLS
+  handshake showed leaf SAN `DNS:loop821.php.test`, issuer
+  `CN=Stratus Local CA`, `Verify return code: 0 (ok)`; `curl --cacert ca.crt`
+  HTTPS `/up` **200** and `/fixture` healthy; without `--cacert` curl failed
+  (exit 60). `GET /api/routes` and CLI `stratus routes` showed
+  `loop821.php.test` `tls.state: ok`, issuer `stratus-ca`, 89 days remaining;
+  `GET /domains/loop821.php.test/certificate` returned 200. Default-host
+  `loop821-php-domain.siren.local` showed `tls.state: missing` as expected.
+- **Cleanup fix 1 (`services/certificates.rs`):** deleting a domain removed
+  the cert-manager Certificate and gateway secret keys but left the
+  cert-manager target Secret (`stratus-cert-<hostname>`, including the leaf
+  key) behind. `certificates::remove` now deletes that Secret too.
+- **Cleanup fix 2 (`services/applications.rs`):** deleting an application
+  directly (without deleting its custom domains first) removed the
+  Environment CR but orphaned domain Certificate CRs, target Secrets, and
+  gateway leaf keys. `delete_cascade` now calls `certificates::remove` for
+  each environment's `Domain` rows before deleting the environment.
+- Live proof after rebuilding/restarting the control plane detached (watchdog
+  on the SSD release target): throwaway `loop821-cert-cleanup` with
+  `loop821-cleanup.php.test` issued a cert (CR Ready, target Secret present,
+  gateway keys present), then `DELETE /domains/loop821-cleanup.php.test`
+  **204** left 0 Certificate CR, 0 target Secret, and no gateway keys;
+  throwaway `loop821-cascade` with `loop821-cascade.php.test` issued a cert,
+  then `DELETE /applications/loop821-cascade` **204** (no domain delete)
+  removed the Environment/Deployment/pod/Secret, Certificate CR, target
+  Secret, and gateway keys.
+- Tests: control plane **372** (+1 for cert-manager certificate/target-secret
+  naming; certificates module 5/5 pass), domain 64, client 5. `cargo fmt
+  --check` clean for the control-plane manifest.
+- **Cleanup:** apps deleted **204** (no loop821 objects left), DB
+  `loop821_php_domain` dropped, Zot manifest `202` and repo directory removed
+  (catalog `[siren, stratus/php, stratus/rust]`), node image `manual-366`
+  removed, git daemon stopped, temp repo/files removed, gateway port-forwards
+  restarted after the final rollout. Final: 6 default pods, 0 Jobs, apps
+  `[siren]`, 4 certificates, gateway certificate secret at baseline keys, API
+  health **200** (no-auth **401**), staging HTTP/HTTPS **200**, disk **~2.5 GiB
+  free** on `/`.
+- **Next candidate:** live-verify environment `forceHttps` redirect on a
+  custom domain through the gateway (HTTP 301/308 to HTTPS, HTTPS 200 with
+  the local-CA certificate).

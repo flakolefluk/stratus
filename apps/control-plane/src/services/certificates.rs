@@ -335,6 +335,11 @@ pub async fn remove(hostname: &str) -> Result<(), String> {
         {
             let _ = certificates.delete(&cert_name, &Default::default()).await;
         }
+        // cert-manager leaves the target Secret behind when the Certificate is
+        // deleted; remove the leaf key material explicitly.
+        let _ = secrets
+            .delete(&certificate_secret(&hostname), &Default::default())
+            .await;
     }
 
     if secrets
@@ -676,5 +681,11 @@ mod tests {
     #[test]
     fn ca_secret_and_gateway_secret_have_distinct_defaults() {
         assert_ne!(ca_secret_name(), gateway_secret_name());
+    }
+
+    #[test]
+    fn cert_manager_certificate_and_target_secret_names() {
+        assert_eq!(certificate_name("app.example.com"), "stratus-cert-app-example-com");
+        assert_eq!(certificate_secret("app.example.com"), "stratus-cert-app.example.com");
     }
 }

@@ -3,7 +3,7 @@
 use k8s_openapi::api::core::v1::Secret;
 use kube::api::Api;
 
-use crate::models::{Application, Bucket, Environment, NotificationDelivery, Preview};
+use crate::models::{Application, Bucket, Domain, Environment, NotificationDelivery, Preview};
 use crate::services::environments::EnvironmentTarget;
 use crate::services::previews;
 use crate::services::secrets::EnvironmentSecrets;
@@ -30,6 +30,18 @@ pub async fn delete_cascade(application: Application) -> Result<(), String> {
     for environment in &environments {
         let _ = crate::services::deploy_hooks::delete_for(environment.id).await;
         let _ = crate::services::reverb::remove_for(environment).await;
+
+        if let Ok(domains) = Domain::query()
+            .filter(Domain::environment_id.eq(environment.id))
+            .get()
+            .await
+        {
+            for domain in domains {
+                if let Err(error) = crate::services::certificates::remove(&domain.hostname).await {
+                    tracing::warn!(%error, hostname = %domain.hostname, "certificate removal failed");
+                }
+            }
+        }
 
         if let Ok(target) = EnvironmentTarget::for_environment(environment).await {
             target.delete(&environment.slug).await?;
