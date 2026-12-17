@@ -202,6 +202,7 @@
 > - **797** Laravel PHP negative/doctor fixtures (committed `fixtures/negative/` manifests + doctor tests, explicit fix wording, live API/CLI/MCP blockers and repository-fact checks via local GitHub stub)
 > - **798** Laravel PHP private Composer auth live proof (in-cluster build Job receives `composer_auth` from the environment `COMPOSER_AUTH` via a short-lived Secret and `buildctl --secret`; logs redacted; 401 without auth, authenticated build/deploy succeeded with private package in image and token absent from image/layers/logs)
 > - **799** Laravel PHP private npm auth live proof (`npm_token` against the repo's effective registry via `.npmrc`, build-command failure masking fixed with `|| exit 1`, committed `fixtures/private-npm`, live 401 -> authenticated build/deploy with token absent from logs/layers/config)
+> - **800** Laravel PHP stock Laravel 13 fixture (committed `fixtures/stock-laravel`, live in-cluster build/deploy with real Artisan migrate/`/up`/`/`/`/fixture`, database queue job, scheduler CronJob + captured wake, zero-downtime redeploy/rollback; operator defers the scheduler CronJob until the environment has a deployed image)
 
 > Remaining v1.0: published images, a real host, keyless cosign, and
 > multi-node HA.
@@ -258,8 +259,8 @@
 - **Live dev environment:** kind `stratus` (v1.32.2), one operator process, one
   control plane (control plane rebuilt/restarted detached at loop 799 with the
   same `/tmp/start-cp-keyfile.sh` and `/tmp/stratus-key`; operator rebuilt and
-  restarted detached at loop 791 with `/tmp/stratus-key`; MCP restarted loop
-  792); 6 pods (`smoke`,
+  restarted detached at loop 800 with `/tmp/stratus-key` (scheduler CronJob
+  waits for a deployed image); MCP restarted loop 792); 6 pods (`smoke`,
   `staging`, `staging-reverb`, gateway, postgres, valkey), 0 Jobs;
   health/staging HTTP+HTTPS all **200**; staging runs deployment 250 (`host.docker.internal:5050/siren:manual-250`, digest
   `sha256:ae1055d3ce7b2d03f279813a6ae3b15c4f6b04d56f3145db230515bafebb29af`,
@@ -272,7 +273,7 @@
   (`manual-180`, `manual-250`), `stratus/rust` (`1.100-bookworm`), and
   `stratus/php` (`8.5-fpm-bookworm`, Phase 3 entrypoint refreshed loop 784,
   Phase 7 Octane entrypoint refreshed loop 788); cert-manager v1.21.3
-  with the `stratus-ca` issuer; disk **~4.8 GiB free** on `/` at loop 799
+  with the `stratus-ca` issuer; disk **~3.8 GiB free** on `/` at loop 800
   (release target lives on the SSD `/Volumes/PortableSSD/stratus-release-target`;
   control plane/operator rebuilt there and copied to `/tmp`); control plane
   restarted at loop 799 (private npm build secrets + dynamic registry npmrc +
@@ -284,9 +285,9 @@
   792: 291 MCP tools,
   `ship`/`app-update --runtime`, runtime summary in doctor, `env-status`
   scheduled wakes/next wake); operator
-  restarted at loop 767 with the same
-  `/tmp/stratus-key` (mode 0600; the loop-767 rotation rehearsal ended restored
-  to the original K0 key and no previous key); kubectl context
+  rebuilt at loop 800 with the same `/tmp/stratus-key` (mode 0600; the loop-767
+  rotation rehearsal ended restored to the original K0 key and no previous
+  key); kubectl context
   `kind-stratus`. Failure/recovery procedures live in
   `docs/36-operations-runbook.md`. Migrations through `2027_03_19` are applied (`actor`,
   token `budget`, `approvals` + `consumed_at`, token `require_approval`, org
@@ -318,7 +319,7 @@
 - **Tooling:** `kind` v0.33.0 is installed in `~/.local/bin` (a real second
   cluster is now easy); Helm is available. A second cluster needs its own
   operator process with that cluster's kubeconfig and the shared sealing key.
-- **Tests:** domain **64**, **358** control-plane + 33 operator,
+- **Tests:** domain **64**, **358** control-plane + 34 operator,
   gateway 48 (33 lib + 15 bin), Siren 93, secrets 10, 9 Go provider unit tests + 2 acceptance, php-image 1,
   291 MCP tools, CLI 6, fleet rehearsal 2, secret-scan/release-artifacts 6,
   docs-site 5; Rust client 243 models / 362 methods; 362 REST
@@ -347,6 +348,53 @@
   `make ci` had drifted since the earlier loops (6 files unformatted plus 8
   clippy warnings in control-plane/operator code); this loop fixed them and
   `make ci` now passes end to end.
+- **Loop 800 shipped:** Laravel PHP stock Laravel 13 fixture (docs/37 §7
+  item 1). Added committed `deploy/images/php/fixtures/stock-laravel`: the
+  real Laravel `laravel/laravel` 13.48 skeleton with `composer.lock`,
+  `package-lock.json`, upstream migrations, an additive `fixture_events`
+  migration, a `/fixture` JSON route, a queued `RecordFixtureEvent` job with
+  `fixture:queue`, and a scheduled `fixture:event scheduler` task
+  (`schedule:list` shows `* * * * *`); snapshot checks added to
+  `scripts/test-php-image.py`. Found and fixed an operator bug exposed by the
+  fixture: `scheduler_cronjob_for` used the placeholder
+  `stratus/<app>:<branch>` image before the first deploy, so the CronJob
+  spawned an ImagePullBackOff Job whose `Forbid` concurrency permanently
+  blocked later runs; `resources::scheduler_active` now requires a non-empty
+  `spec.image` and the reconciler deletes/skips the CronJob until one exists
+  (unit test `scheduler_waits_for_a_deployed_image`). Verified live on kind
+  with the fixture served by a local git daemon
+  (`git://host.docker.internal:9418/stock-laravel.git`, commit `b48ebff`),
+  external Postgres `php-stock-db` (`stock_php` on `stratus-postgres`),
+  throwaway app `php-stock` + env `php-stock-env` (`scheduler: true`,
+  `FIXTURE_RELEASE=v1`, `APP_KEY` secret, 512Mi):
+  deploy 274 succeeded (31s) from the in-cluster BuildKit Job (Composer +
+  `npm ci` + `vite build`), migration audit output showed all 4 real Laravel
+  migrations, `/up` HTTP+HTTPS 200, `/` Vite-rendered welcome 200 (35,777
+  bytes), `/fixture` reported `laravel=13.48.0 php=8.5.13 release=v1
+  app_env=production app_debug=false config_cached=true db_ok=true
+  migrations=4 storage_writable=true`; CR captured `scheduleWakeTimes:
+  ["* * * * *"]` with `schedule_next_wake_at` exposed; queue
+  `php-stock-q` ran `php artisan queue:work --queue=default` and processed
+  `fixture:queue --name queue-job` (`RecordFixtureEvent ... DONE`); scheduler
+  API run and the per-minute CronJob both ran `php artisan schedule:run`
+  (`fixture:event scheduler`); `/fixture` events became
+  `["scheduler","queue-job",...]`; after the operator fix a pre-deploy
+  scheduler env had no CronJob, and deleting/reconciling recreated the
+  CronJob with `manual-274` whose next Job completed (`artisan
+  fixture:event scheduler DONE`); redeploy 275 (commit `d966e42`,
+  `FIXTURE_RELEASE=v2`) held 77/77 `/up` samples at 200 and served
+  `release=v2`; rollback 276 restored `manual-274` and `release=v1` with
+  `/up` HTTP+HTTPS 200. Cleanup: app 204 (pods/CR/Deployments/CronJob/Job/
+  queue gone), `stock_php` dropped, Zot `php-stock` manifests deleted
+  (catalog `[siren, stratus/php, stratus/rust]`), node images removed, git
+  daemon stopped, temp dirs removed, Docker `composer:2`/`node:22-bookworm-slim`
+  removed; 6 pods, 0 Jobs, apps `[siren]`, API 200, staging HTTP/HTTPS 200,
+  disk **~3.8 GiB free** on `/`. Tests operator **34** (+1), php-image 1
+  extended; fmt clean; operator release rebuilt via watchdog (12s) and
+  restarted detached. Next candidate: Laravel + Octane (FrankenPHP/Caddy)
+  fixture on the stock app (docs/37 §7 item 2; build/load
+  `stratus/php:8.5-octane-bookworm` into Zot first, or fall back to the stock
+  fixture preview branch/preview env/cleanup if disk cannot pull FrankenPHP).
 - **Loop 799 shipped:** Laravel PHP private npm authentication live proof
   (docs/37 §7 item 7). The generated `npm_token` snippet writes the user
   npmrc for the repository's effective npm registry (`npm config get
@@ -4472,13 +4520,24 @@ vertical slice.
 > authenticated build/deploy with the token absent from logs, DB, 49 image
 > layers, and config env. Details in `docs/07` and the loop 799 entry above.
 >
-> **Next candidate — Laravel PHP stock Laravel app fixture (docs/37 §7 item
-> 1).** Add a committed real-framework Laravel skeleton fixture and verify an
-> in-cluster build + deploy live on kind (fall back to the `laravel/reverb`
-> doctor repository-fact live proof if Packagist is unreachable). Other v1.0
-> items remain blocked/decision-bound per the list above.
+> **Shipped at loop 800 — Laravel PHP stock Laravel 13 fixture (docs/37 §7
+> item 1).** Committed real `fixtures/stock-laravel` (Laravel 13.48 + Composer/
+> npm locks + real migrations/queue/scheduler/`/fixture`), live in-cluster
+> build + deploy/migrate/`/up`/`/`, queue job, scheduler capture/run,
+> zero-downtime v1->v2 redeploy, rollback, and cleanup; operator now defers
+> the scheduler CronJob until the environment has an image. Details in
+> `docs/07` and the loop 800 entry above.
 >
-> Keep disk headroom in mind (~4.5 GB free on `/`; use the SSD target
+> **Next candidate — Laravel + Octane (FrankenPHP/Caddy) fixture on the stock
+> app (docs/37 §7 item 2).** Build/load
+> `host.docker.internal:5050/stratus/php:8.5-octane-bookworm` into Zot first
+> (only `8.5-fpm-bookworm` is there today), add the Octane package/runtime to
+> the stock fixture (or a sibling fixture), then verify `PHP_RUNTIME=octane`,
+> worker sizing, `/up`, zero-downtime, and wake live. If disk cannot pull
+> FrankenPHP, fall back to the stock fixture preview branch/preview env/
+> cleanup acceptance (docs/37 §7 item 5).
+>
+> Keep disk headroom in mind (~3.8 GB free on `/`; use the SSD target
 > `/Volumes/PortableSSD/stratus-release-target` and
 > `/Volumes/PortableSSD/stratus-ci-target`). `stratus/php:8.5-fpm-bookworm`
 > (Phase 7 entrypoint refreshed loop 788) is in local Zot. If a slice exceeds

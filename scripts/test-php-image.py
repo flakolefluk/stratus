@@ -336,8 +336,36 @@ def main() -> int:
     check(executable(npm_dir / "artisan"), "private npm fixture artisan should be executable")
     check((npm_dir / "public" / "index.php").is_file(), "private npm fixture exposes public/index.php")
 
+    # Stock Laravel framework fixture (docs/37 §7 item 1): a real Laravel
+    # skeleton built by Composer/npm with the default Laravel PHP build plan.
+    stock_dir = IMAGE_DIR / "fixtures" / "stock-laravel"
+    stock_composer = json.loads((stock_dir / "composer.json").read_text())
+    check(stock_composer["name"] == "laravel/laravel", "stock fixture is the upstream Laravel skeleton")
+    check(stock_composer["require"]["php"] == "^8.3", "stock fixture PHP constraint")
+    check(stock_composer["require"]["laravel/framework"].startswith("^13"), "stock fixture requires Laravel 13")
+    stock_lock = json.loads((stock_dir / "composer.lock").read_text())
+    stock_framework = next(package for package in stock_lock["packages"] if package["name"] == "laravel/framework")
+    check(stock_framework["version"].startswith("v13."), "stock fixture composer.lock pins Laravel 13")
+    stock_package = json.loads((stock_dir / "package.json").read_text())
+    check("vite build" in stock_package["scripts"].get("build", ""), "stock fixture builds Vite assets")
+    check((stock_dir / "package-lock.json").is_file(), "stock fixture commits package-lock.json for npm ci")
+    check(executable(stock_dir / "artisan"), "stock fixture artisan should be executable")
+    check("health: '/up'" in (stock_dir / "bootstrap" / "app.php").read_text(), "stock fixture keeps the Laravel /up route")
+    stock_web = (stock_dir / "routes" / "web.php").read_text()
+    check("'/fixture'" in stock_web and "fixture_events" in stock_web, "stock fixture exposes /fixture with DB state")
+    stock_console = (stock_dir / "routes" / "console.php").read_text()
+    check("fixture:event" in stock_console and "Schedule::command" in stock_console, "stock fixture schedules a real artisan task")
+    check("fixture:queue" in stock_console, "stock fixture dispatches a queued job")
+    check("ShouldQueue" in (stock_dir / "app" / "Jobs" / "RecordFixtureEvent.php").read_text(), "stock fixture job is queued")
+    check(
+        "fixture_events" in (stock_dir / "database" / "migrations" / "2026_12_17_000000_create_fixture_events_table.php").read_text(),
+        "stock fixture migration creates fixture_events",
+    )
+    for excluded in (".env", "vendor", "node_modules", "database/database.sqlite", "bootstrap/cache/config.php"):
+        check(not (stock_dir / excluded).exists(), f"stock fixture should not commit {excluded}")
+
     print(
-        "ok: php base image matrix ({} tags, {} extensions) matches fixture, runtime spec, workflow, local path, Phase 3/7 entrypoint, Phase 5-7 fixture app, monorepo fixture, negative doctor fixtures, private Composer fixture, and private npm fixture".format(
+        "ok: php base image matrix ({} tags, {} extensions) matches fixture, runtime spec, workflow, local path, Phase 3/7 entrypoint, Phase 5-7 fixture app, monorepo fixture, negative doctor fixtures, private Composer fixture, private npm fixture, and stock Laravel fixture".format(
             len(fixture["tags"]), len(fixture["extensions"])
         )
     )

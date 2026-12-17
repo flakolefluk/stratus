@@ -570,6 +570,19 @@ pub fn canary_service_for(environment: &Environment) -> Service {
     }
 }
 
+/// Whether the scheduler CronJob should exist: only after the environment has
+/// a deployed image. Creating it before the first deploy schedules Jobs with
+/// the placeholder image; those Jobs never finish and `Forbid` blocks every
+/// later run.
+pub fn scheduler_active(environment: &Environment) -> bool {
+    environment.spec.scheduler
+        && environment
+            .spec
+            .image
+            .as_deref()
+            .is_some_and(|image| !image.trim().is_empty())
+}
+
 pub fn scheduler_cronjob_for(environment: &Environment) -> CronJob {
     let name = format!("{}-scheduler", environment.name_any());
     let namespace = environment.namespace().unwrap_or_else(|| "default".to_string());
@@ -3307,6 +3320,26 @@ mod tests {
         let mut with_extensions = database.clone();
         with_extensions.spec.extensions = vec!["vector".to_string()];
         assert!(database_extensions_job(&with_extensions).is_none());
+    }
+
+    #[test]
+    fn scheduler_waits_for_a_deployed_image() {
+        let mut environment = environment();
+        environment.spec.scheduler = true;
+        assert!(scheduler_active(&environment), "deployed image should schedule");
+
+        environment.spec.image = None;
+        assert!(!scheduler_active(&environment), "no image should defer the scheduler");
+
+        environment.spec.image = Some("  ".to_string());
+        assert!(
+            !scheduler_active(&environment),
+            "blank image should defer the scheduler"
+        );
+
+        environment.spec.image = Some("registry/siren:abc123".to_string());
+        environment.spec.scheduler = false;
+        assert!(!scheduler_active(&environment), "disabled scheduler stays off");
     }
 
     #[test]

@@ -12427,3 +12427,68 @@ cleanup: apps deleted 204 (cascade CR/deployments), GitHub disconnected,
 ```
 
 Tests: control plane **353** (+2), php-image 1 extended; fmt clean.
+
+## Laravel PHP runtime — stock Laravel 13 fixture (loop 800)
+
+Shipped `docs/37` §7 item 1 and fixed an operator scheduler bug found live:
+
+- Added committed `deploy/images/php/fixtures/stock-laravel`: the real
+  `laravel/laravel` 13.48 skeleton (PHP constraint `^8.3`, Composer
+  `composer.lock`, `package-lock.json`, Vite build) with the upstream
+  migrations plus `fixture_events`, a `/fixture` JSON route, a queued
+  `RecordFixtureEvent` job (`fixture:queue`), and a scheduled
+  `fixture:event scheduler` task (`* * * * *`, shown by real
+  `php artisan schedule:list`). `scripts/test-php-image.py` snapshot-checks
+  the manifests and excludes committed `.env`/vendor/build artefacts.
+- `services/operator/src/resources.rs` adds `scheduler_active` (scheduler
+  enabled and `spec.image` non-empty); the reconciler only applies the
+  scheduler CronJob once an image has been deployed and removes it otherwise.
+  Before this fix, creating a scheduler environment before its first deploy
+  scheduled a Job with the placeholder `stratus/<app>:<branch>` image; the Job
+  stuck in ImagePullBackOff and `concurrencyPolicy: Forbid` blocked every
+  later scheduler run. Unit test `scheduler_waits_for_a_deployed_image`.
+
+Verified live on kind with the fixture served by a local git daemon
+(`git://host.docker.internal:9418/stock-laravel.git`, commit `b48ebff`),
+external Postgres `php-stock-db` (`stock_php` on `stratus-postgres`), and
+throwaway app `php-stock` + env `php-stock-env` (`scheduler: true`,
+`FIXTURE_RELEASE=v1`, `APP_KEY` secret, 512Mi):
+
+```
+build-plan: FROM host.docker.internal:5050/stratus/php:8.5-fpm-bookworm
+  composer install --no-dev ... && npm ci && npm run build || exit 1
+deploy 274 succeeded in 31s (in-cluster BuildKit Job)
+  audit deployment.commands: php artisan migrate --force ran 4 real Laravel
+  migrations (users, cache, jobs, fixture_events)
+GET host php-stock.siren.local /up HTTP 200 / HTTPS 200
+GET / -> 200 35,777 bytes (Vite-built Laravel welcome view)
+GET /fixture -> {"framework":"laravel","laravel":"13.48.0","php":"8.5.13",
+  "release":"v1","app_env":"production","app_debug":false,
+  "config_cached":true,"db_ok":true,"migrations":4,"events":[],
+  "storage_writable":true}
+CR php-stock-env: scheduleWakeTimes ["* * * * *"], scheduler
+  ["php","artisan","schedule:run"], image manual-274, ready 1/1
+POST /api/environments/php-stock-env/scheduler/run -> job Complete
+POST command "php artisan fixture:queue --name queue-job" -> job Complete
+POST /api/applications/php-stock/queues (php-stock-q default 1/1) ->
+  Deployment command ["php","artisan","queue:work","--queue=default"];
+  worker log RecordFixtureEvent 8.92ms DONE
+GET /fixture events -> ["scheduler","queue-job"]
+operator fix live: throwaway scheduler env without image had no CronJob;
+  after reconcile the scheduler CronJob image was manual-274 and the next
+  per-minute Job completed ("Running ['artisan' fixture:event scheduler]
+  68.14ms DONE")
+deploy 275 (commit d966e42, FIXTURE_RELEASE=v2): 77/77 /up samples 200
+  (zero downtime); /fixture release=v2, config_cached=true, db_ok=true
+rollback 276 -> manual-274, /fixture release=v1, /up HTTP+HTTPS 200
+pod storage/logs/laravel.log writable (0600 .env, 15 env values rendered,
+  php artisan optimize, php-fpm pm.max_children=17 at 512MB)
+cleanup: app 204 (pods/CR/Deployments/CronJob/Job/queue gone), stock_php
+  dropped, Zot php-stock manifests deleted (catalog [siren, stratus/php,
+  stratus/rust]), node images removed, git daemon stopped, temp dirs and
+  Docker composer:2/node:22-bookworm-slim removed; 6 pods, 0 Jobs, apps
+  [siren], API 200, staging HTTP/HTTPS 200, disk ~3.8 GiB free
+```
+
+Tests: operator **34** (+1), php-image 1 extended; fmt clean; operator
+release rebuilt via watchdog (12s) and restarted detached.

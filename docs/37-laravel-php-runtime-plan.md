@@ -523,10 +523,16 @@ Stratus use `DATABASE_URL`/`REDIS_URL`. The plan:
 
 **Fixtures (real Git repos, built in-cluster by BuildKit):**
 
-1. Stock Laravel app (Laravel 12/13, PHP 8.5 first, then 8.6):
+1. ~~Stock Laravel app (Laravel 12/13, PHP 8.5 first, then 8.6):
    `.env`/env injection, `/up`,
    `php artisan migrate --force`, storage/logs, queue job processed, scheduler
-   run, zero-downtime redeploy/rollback.
+   run, zero-downtime redeploy/rollback.~~ (shipped loop 800: committed
+   `fixtures/stock-laravel` (real Laravel 13.48 skeleton with Composer/npm
+   locks, real migrations, `/fixture`, a queued job, and a scheduled
+   `fixture:event scheduler` task); live kind build/deploy verified `/up`,
+   `/`, `/fixture`, migrate output, queue job, scheduler run/CronJob capture,
+   zero-downtime v1->v2 redeploy, rollback, and cleanup; also fixed the
+   operator creating the scheduler CronJob before the first image existed)
 2. Laravel + Octane (FrankenPHP/Caddy): toggle on, workers sizing, health,
    zero-downtime, wake latency.
 3. Laravel + Horizon + managed Redis queue: worker deployment, job processed,
@@ -587,6 +593,7 @@ not every legacy version or Octane at once.
 | 9 | ~~E2E fixtures, previews/scale-to-zero, live verification, docs/roadmap/support-matrix updates~~ (shipped loop 790): git-built fixture E2E, queue/scheduler, preview branch DB copy/refresh/drop + resource env secret resolution, scale-to-zero wake, support matrix/roadmap docs; deploy-time `schedule:list` wake capture remains follow-up | 2–3 |
 | 10 | ~~Managed Reverb fixture injection and gateway WebSocket routing~~ (shipped loop 794): runtime-aware `php artisan reverb:start` CR command, fixture `/env` `reverb_aliases` + `reverb_configured`, fixture Pusher WebSocket handshake, live gateway upgrade verified; Rust Reverb unchanged | 1–2 |
 | 11 | ~~Managed Reverb fixture publish/fan-out~~ (shipped loop 795): concurrent fixture server (`stream_select`), channel subscribe + ping/pong, `POST /apps/<id>/events` + `/batch_events` publish, live 2-replica gateway fan-out publish with WebSocket receive verified; Rust Reverb unchanged | 1 |
+| 12 | ~~Stock Laravel 13 fixture~~ (shipped loop 800): committed real Laravel skeleton (`fixtures/stock-laravel`) with Composer/npm locks, real Artisan migrations, `/fixture`, queued job, scheduled task; live kind build/deploy (`/up`, `/`, migrate, queue, scheduler, `/fixture`), zero-downtime redeploy, rollback, cleanup; operator defers scheduler CronJob until an image exists | 1 |
 
 ## 9. Decisions and risks to settle before/while building
 

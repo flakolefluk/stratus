@@ -28,8 +28,8 @@ use crate::resources::{
     database_secret_for, database_service_for, database_wake_deployment_for, database_wal_pvc_for,
     deployment_for_with_replicas, egress_network_policy_for, environment_for_preview, pod_disruption_budget_for,
     queue_deployment_for, reverb_deployment_for, reverb_service_for, schedule_wake_due, scheduled_replicas,
-    scheduler_cronjob_for, service_for, wake_proxy_role, wake_proxy_role_binding, wake_proxy_service_account,
-    within_awake_window,
+    scheduler_active, scheduler_cronjob_for, service_for, wake_proxy_role, wake_proxy_role_binding,
+    wake_proxy_service_account, within_awake_window,
 };
 
 /// Apply the shared wake-proxy identity into a namespace.
@@ -205,7 +205,7 @@ pub async fn reconcile_environment(environment: Arc<Environment>, ctx: Arc<Conte
 
     let cronjobs: Api<CronJob> = Api::namespaced(ctx.client.clone(), &namespace);
     let scheduler_name = format!("{name}-scheduler");
-    if environment.spec.scheduler {
+    if scheduler_active(&environment) {
         cronjobs
             .patch(
                 &scheduler_name,
