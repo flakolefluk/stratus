@@ -173,6 +173,9 @@ pub async fn branches(organization: Organization, Query(query): Query<BranchesQu
 pub struct RepositoryQuery {
     /// Repository as `owner/name`.
     repository: String,
+    /// Optional monorepo subdirectory containing the application.
+    #[validate(max_length(255))]
+    root_directory: Option<String>,
 }
 
 /// Detect the runtime from the repository root.
@@ -187,7 +190,10 @@ pub async fn detection(organization: Organization, Query(query): Query<Repositor
         Err(error) => return (StatusCode::INTERNAL_SERVER_ERROR, error).into_response(),
     };
 
-    match GithubClient::new(token).detect(&query.repository).await {
+    match GithubClient::new(token)
+        .detect(&query.repository, query.root_directory.as_deref())
+        .await
+    {
         Ok(detection) => Json(detection).into_response(),
         Err(error) => (StatusCode::BAD_GATEWAY, error).into_response(),
     }
@@ -233,7 +239,7 @@ pub async fn set_repository_web(application: Application, Valid(form): Valid<Cho
     };
 
     let detection = client
-        .detect(&repository)
+        .detect(&repository, application.root_directory.as_deref())
         .await
         .unwrap_or_else(|_| serde_json::json!({}));
     let framework = detection

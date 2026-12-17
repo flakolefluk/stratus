@@ -198,6 +198,7 @@
 > - **793** next scheduled wake timestamp (domain `next_cron_occurrence`/`format_utc`, `schedule_next_wake_at` on environment status API/OpenAPI/Rust client, dashboard, CLI `env-status`; live API/CLI/MCP/dashboard probe)
 > - **794** Laravel PHP fixture Reverb injection and gateway WebSocket routing (`php artisan reverb:start` runtime command, fixture `.env` `REVERB_*`/`VITE_REVERB_*`/`PUSHER_*` reporting, fixture Pusher WebSocket handshake; live deploy/attach/WS upgrade/detach verified)
 > - **795** Laravel PHP fixture Reverb publish and gateway fan-out (concurrent fixture Pusher server: channel subscribe, ping/pong, `/apps/<id>/events` + `/batch_events` publish, event delivery; live 2-replica gateway fan-out publish/WS receive verified)
+> - **796** Laravel PHP monorepo root-directory fixture (`root_directory` normalized in build-plan/Dockerfile `COPY`, GitHub detection honors configured root; committed monorepo fixture, live in-cluster build + default migrate deploy verified)
 
 > Remaining v1.0: published images, a real host, keyless cosign, and
 > multi-node HA.
@@ -252,7 +253,7 @@
   Terraform provider Go step from the workflow. The Terraform provider release
   workflow has never run.
 - **Live dev environment:** kind `stratus` (v1.32.2), one operator process, one
-  control plane (control plane rebuilt/restarted detached at loop 794 with the
+  control plane (control plane rebuilt/restarted detached at loop 796 with the
   same `/tmp/start-cp-keyfile.sh` and `/tmp/stratus-key`; operator rebuilt and
   restarted detached at loop 791 with `/tmp/stratus-key`; MCP restarted loop
   792); 6 pods (`smoke`,
@@ -268,12 +269,13 @@
   (`manual-180`, `manual-250`), `stratus/rust` (`1.100-bookworm`), and
   `stratus/php` (`8.5-fpm-bookworm`, Phase 3 entrypoint refreshed loop 784,
   Phase 7 Octane entrypoint refreshed loop 788); cert-manager v1.21.3
-  with the `stratus-ca` issuer; disk **~4.4 GB free** on `/` at loop 794
+  with the `stratus-ca` issuer; disk **~4.4 GB free** on `/` at loop 796
   (release target lives on the SSD `/Volumes/PortableSSD/stratus-release-target`;
   control plane/operator rebuilt there and copied to `/tmp`); control plane
-  restarted at loop 794 (PHP Reverb fixture support,
-  `STRATUS_BUILD_BASE_IMAGE_PHP` still set in `/tmp/start-cp-keyfile.sh`),
-  CLI rebuilt at loop 793 (MCP rebuilt at loop 792: 291 MCP tools,
+  restarted at loop 796 (PHP monorepo `root_directory` support + root-aware
+  GitHub detection, `STRATUS_BUILD_BASE_IMAGE_PHP` still set in
+  `/tmp/start-cp-keyfile.sh`), CLI rebuilt at loop 793 (MCP rebuilt at loop
+  792: 291 MCP tools,
   `ship`/`app-update --runtime`, runtime summary in doctor, `env-status`
   scheduled wakes/next wake); operator
   restarted at loop 767 with the same
@@ -310,7 +312,7 @@
 - **Tooling:** `kind` v0.33.0 is installed in `~/.local/bin` (a real second
   cluster is now easy); Helm is available. A second cluster needs its own
   operator process with that cluster's kubeconfig and the shared sealing key.
-- **Tests:** domain **62**, **349** control-plane + 33 operator,
+- **Tests:** domain **64**, **351** control-plane + 33 operator,
   gateway 48 (33 lib + 15 bin), Siren 93, secrets 10, 9 Go provider unit tests + 2 acceptance, php-image 1,
   291 MCP tools, CLI 6, fleet rehearsal 2, secret-scan/release-artifacts 6,
   docs-site 5; Rust client 243 models / 362 methods; 362 REST
@@ -339,6 +341,40 @@
   `make ci` had drifted since the earlier loops (6 files unformatted plus 8
   clippy warnings in control-plane/operator code); this loop fixed them and
   `make ci` now passes end to end.
+- **Loop 796 shipped:** Laravel PHP monorepo root-directory fixture.
+  `crates/domain/src/build.rs` adds `BuildSpec.root_directory` and
+  `normalize_root_directory` (relative path components only; `..`, absolute,
+  backslash, and shell characters rejected), renders the generated PHP/Rust
+  Dockerfile `COPY` from the subdirectory (`COPY --chown=1000:1000 apps/shop
+  /workspace`) while build commands still run in `/workspace`;
+  `services/build.rs::plan_for_runtime_with_root` normalizes the app's
+  `root_directory`, exposes it on `BuildPlan` (OpenAPI + Rust client), and both
+  build-plan and deploy pass it; `GithubClient::detect` and
+  `POST /organizations/{org}/github/detection?root_directory=` detect
+  `composer.json` inside the configured subdirectory (set-repository-web uses
+  the app's root). Added committed monorepo fixture
+  `deploy/images/php/fixtures/monorepo/apps/shop` (snapshot checked by
+  `scripts/test-php-image.py`). Verified live on kind with git-served fixture
+  (`git://host.docker.internal:9418/monorepo.git`, commit `b9e0190`), app
+  `php-monorepo` + env `php-monorepo-env`: build-plan returned `root_directory:
+  apps/shop` and `COPY --chown=1000:1000 apps/shop /workspace`; invalid
+  `root_directory: ../escape` returned 422 on build-plan and deploy; deploy response `deployment_id` 264
+  cloned and built in-cluster using `moby/buildkit:rootless`
+  loaded into the kind node, build log showed the `apps/shop` COPY and
+  `composer install`, image `host.docker.internal:5050/php-monorepo:manual-264`
+  deployed, default `php artisan migrate --force` wrote row
+  `1|monorepo-e2e` in `monorepo_php`, `/up` 200, `/env` showed
+  `release=monorepo-e2e`, `db_ok=true`, `db_rows=1`, `app_env=production`,
+  `/` returned `{"service":"php-fixture","release":"monorepo-e2e"}`, pod logs
+  showed entrypoint render/optimize/php-fpm ready. Cleanup: apps deleted 204
+  (env/pods gone), database dropped, Zot `php-monorepo` manifest deleted
+  (catalog `[siren, stratus/php, stratus/rust]`), node `php-monorepo` and
+  `moby/buildkit:rootless` images removed, git daemon stopped, temp dirs
+  removed; 6 pods, 0 Jobs, gateway/staging HTTP+HTTPS 200, API health 200, disk
+  **~4.4 GiB free** on `/`. Tests domain **64** (+2), control plane **351**
+  (+2), client 5, php-image 1 extended; fmt/clippy clean; control plane release
+  rebuilt via watchdog (76s) and restarted detached. Next candidate: Laravel PHP
+  negative/doctor fixtures (docs/37 §7 item 8).
 - **Loop 795 shipped:** Laravel PHP fixture Reverb publish and gateway
   fan-out. `deploy/images/php/fixtures/laravel-app/artisan`'s `reverb:start`
   server is now a non-blocking `stream_select` event loop that handles
@@ -3350,8 +3386,10 @@ rollout (loop 779), the v0.1 → v0.2 upgrade rehearsal (loop 771), and the
 Laravel PHP runtime Phase 0 abstraction (loop 780), Phase 1 base image
 matrix (loop 782; `stratus/php:8.5-fpm-bookworm` is in local Zot), Phase 2
 build plan/Dockerfile (loop 783), and Phase 3 runtime entrypoint (loop 784).
-The next unblocked candidate is the Laravel PHP monorepo root-directory
-fixture (`composer.json` in a subdirectory, docs/37 §7 item 6);
+Loop 796 shipped the Laravel PHP monorepo root-directory fixture
+(`root_directory` build-plan/Dockerfile/detection + live in-cluster deploy).
+The next unblocked candidate is the Laravel PHP negative/doctor fixtures
+(docs/37 §7 item 8; verify each doctor blocker loudly live);
 the publishing/cold-install blockers (registry decision still
 open in `docs/33-decision-log.md`, fresh-host acceptance, keyless cosign,
 multi-node HA, Actions billing, DNS-01) remain blocked/decision-bound. If
@@ -4308,11 +4346,21 @@ vertical slice.
 > verified HTTP publish fan-out to both pods and event receipt on the
 > subscribed pod; details in `docs/07` and the loop 795 entry above.
 >
-> **Next candidate — Laravel PHP monorepo root-directory fixture.** Exercise
-> an application whose `composer.json` lives in a subdirectory (`root_directory`)
-> through build-plan, in-cluster build, and deploy (docs/37 §7 item 6);
-> unblocked, vertical slice extending the PHP fixture. Other v1.0 items remain
-> blocked/decision-bound per the list above.
+> **Shipped at loop 796 — Laravel PHP monorepo root-directory fixture.**
+> `root_directory` is normalized and validated before interpolation into the
+> generated Dockerfile (`COPY --chown=1000:1000 <root> /workspace`), exposed on
+> `BuildPlan` (OpenAPI/Rust client), passed by build-plan and deploy, and used
+> by GitHub detection/doctor facts; committed `fixtures/monorepo/apps/shop`
+> fixture. Live on kind: in-cluster build + default migrate deploy of a
+> subdirectory app succeeded (`/up` 200, `/env` db_ok, `/` release marker),
+> invalid root 422, full cleanup. Details in `docs/07` and the loop 796 entry
+> above.
+>
+> **Next candidate — Laravel PHP negative/doctor fixtures.** Exercise the PHP
+> doctor blockers from docs/37 §7 item 8 live (e.g. SQLite production, missing
+> `APP_KEY`, local disk/file session, unsupported PHP version, missing
+> extension) and verify each returns a clear blocker/fix through API/CLI/MCP.
+> Other v1.0 items remain blocked/decision-bound per the list above.
 >
 > Keep disk headroom in mind (~4.5 GB free on `/`; use the SSD target
 > `/Volumes/PortableSSD/stratus-release-target` and

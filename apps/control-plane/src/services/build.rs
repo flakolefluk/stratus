@@ -10,7 +10,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::Serialize;
 use stratus_domain::{
-    BuildRuntime, BuildSpec, PhpServer, RuntimeKind, non_secret_build_env, render_dockerfile,
+    BuildRuntime, BuildSpec, PhpServer, RuntimeKind, non_secret_build_env, normalize_root_directory, render_dockerfile,
     render_dockerfile_with_base,
 };
 
@@ -28,6 +28,8 @@ pub struct BuildPlan {
     pub build_secrets: Vec<String>,
     /// Whether config caching runs at build time instead of runtime.
     pub config_cache: bool,
+    /// Normalized application subdirectory inside the repository, when set.
+    pub root_directory: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -273,11 +275,42 @@ pub fn plan_for_runtime_with_env(
     commands: Option<Vec<String>>,
     build_env: Option<&BTreeMap<String, String>>,
 ) -> Result<BuildPlan, String> {
+    plan_for_runtime_with_root(
+        runtime,
+        application_slug,
+        commit,
+        binary,
+        registry,
+        base_image,
+        commands,
+        build_env,
+        None,
+    )
+}
+
+/// Build a plan for an application, including its monorepo root directory.
+#[allow(clippy::too_many_arguments)]
+pub fn plan_for_runtime_with_root(
+    runtime: &str,
+    application_slug: &str,
+    commit: &str,
+    binary: &str,
+    registry: &str,
+    base_image: Option<&str>,
+    commands: Option<Vec<String>>,
+    build_env: Option<&BTreeMap<String, String>>,
+    root_directory: Option<&str>,
+) -> Result<BuildPlan, String> {
     let runtime = RuntimeKind::parse(runtime).unwrap_or(RuntimeKind::DEFAULT);
     let mut spec = BuildSpec::for_runtime(runtime, binary);
     if let Some(commands) = commands {
         spec.build_commands = commands;
     }
+    let normalized_root = match root_directory {
+        Some(raw) => normalize_root_directory(raw)?,
+        None => None,
+    };
+    spec.root_directory = normalized_root.clone();
     if runtime == RuntimeKind::LaravelPhp {
         let php_version = resolve_php_version(runtime.as_str(), build_env)?;
         let server = resolve_php_runtime(runtime.as_str(), build_env)?;
@@ -302,6 +335,7 @@ pub fn plan_for_runtime_with_env(
         build_env: spec.build_env.clone(),
         build_secrets: spec.build_secrets.clone(),
         config_cache: spec.config_cache,
+        root_directory: normalized_root,
     })
 }
 
@@ -793,6 +827,40 @@ mod tests {
             resolve_octane_workers("laravel-rust", Some(&invalid_workers)).unwrap(),
             None
         );
+    }
+
+    #[test]
+    fn php_plan_honors_root_directory_and_rejects_unsafe_paths() {
+        let plan = plan_for_runtime_with_root(
+            "php-laravel",
+            "monorepo",
+            "abc123",
+            "monorepo",
+            "stratus-registry:5000",
+            None,
+            None,
+            None,
+            Some(" ./apps/shop/ "),
+        )
+        .expect("plan");
+
+        assert_eq!(plan.root_directory.as_deref(), Some("apps/shop"));
+        assert!(plan.dockerfile.contains("COPY --chown=1000:1000 apps/shop /workspace"));
+        assert_eq!(plan.deploy_command, "php artisan migrate --force");
+
+        let error = plan_for_runtime_with_root(
+            "php-laravel",
+            "monorepo",
+            "abc123",
+            "monorepo",
+            "stratus-registry:5000",
+            None,
+            None,
+            None,
+            Some("../outside"),
+        )
+        .expect_err("unsafe root directory");
+        assert!(error.contains(".."));
     }
 
     #[test]

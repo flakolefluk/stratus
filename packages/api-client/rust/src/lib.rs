@@ -110,6 +110,8 @@ pub struct BuildPlan {
     pub build_env: serde_json::Value,
     pub build_secrets: Vec<String>,
     pub config_cache: bool,
+    #[serde(default)]
+    pub root_directory: Option<String>,
 }
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct ManagedResource {

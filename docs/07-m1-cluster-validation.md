@@ -12218,3 +12218,56 @@ test extended; fmt clean. Control plane release binary rebuilt via watchdog
 
 Tests: fixture snapshot script extended (no Rust code changed; control plane
 349, no rebuild needed).
+
+## Laravel PHP runtime — monorepo root-directory fixture (loop 796)
+
+- `crates/domain/src/build.rs`: `BuildSpec.root_directory` plus
+  `normalize_root_directory` (relative safe path components; rejects absolute
+  paths, `..`, backslashes, and unsupported characters). The generated PHP
+  and Rust Dockerfiles copy the configured subdirectory
+  (`COPY --chown=1000:1000 apps/shop /workspace`) while build commands and
+  the entrypoint continue to work in `/workspace`.
+- `apps/control-plane/src/services/build.rs`: `plan_for_runtime_with_root`
+  normalizes the app's `root_directory`, sets it on `BuildSpec`, and exposes
+  it on `BuildPlan` (added to OpenAPI and the generated Rust client). The
+  build-plan endpoint and deploy job pass the application field; invalid
+  values return 422. `services/github.rs::contents_paths` shares root-aware
+  repository paths between runtime detection (`?root_directory=`) and doctor
+  repository facts; set-repository-web uses the app's configured root.
+- Added committed monorepo fixture
+  `deploy/images/php/fixtures/monorepo/apps/shop` (no root `composer.json`),
+  checked by `scripts/test-php-image.py`.
+
+Verified live on kind with the fixture served by a local git daemon
+(`git://host.docker.internal:9418/monorepo.git`, commit `b9e0190`), throwaway
+app `php-monorepo` (`php-laravel`, `root_directory=apps/shop`) and env
+`php-monorepo-env` (external `stratus-postgres` database `monorepo_php`,
+`FIXTURE_RELEASE=monorepo-e2e`):
+
+```
+GET /api/applications/php-monorepo/build-plan -> 200
+  root_directory="apps/shop"
+  WORKDIR /workspace
+  COPY --chown=1000:1000 apps/shop /workspace
+app with root_directory="../escape":
+  build-plan -> 422 "root directory `../escape` must not contain `..`"
+  deploy -> 422 same message
+POST /api/environments/php-monorepo-env/deploy -> 200 deployment_id 264
+  status succeeded; in-cluster build Job used moby/buildkit:rootless loaded
+  into the kind node, build log showed the apps/shop COPY + composer install
+  image host.docker.internal:5050/php-monorepo:manual-264
+  default migrate row: 1|monorepo-e2e
+GET host php-monorepo-env.siren.local /up -> 200
+GET /env -> release=monorepo-e2e app_env=production db_ok=true db_rows=1
+  DB_HOST/DB_PORT/DB_DATABASE/DB_USERNAME/DB_PASSWORD true
+GET / -> {"service":"php-fixture","release":"monorepo-e2e"}
+pod logs: rendered 10 environment values; fixture optimize ok; php-fpm ready
+cleanup: apps 204, database dropped, Zot manifest deleted (catalog
+  [siren, stratus/php, stratus/rust]), node php-monorepo/buildkit images
+  removed, git daemon stopped, temp dirs removed; 6 pods, 0 Jobs,
+  health/staging HTTP+HTTPS 200, disk ~4.4 GiB free
+```
+
+Tests: domain **64** (+2), control plane **351** (+2), client 5 (updated
+BuildPlan model), php-image 1 extended; fmt/clippy clean. Control plane
+release rebuilt via watchdog (76s) and restarted detached.

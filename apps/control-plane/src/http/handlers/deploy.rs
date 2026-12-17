@@ -9,7 +9,7 @@ use crate::models::{Application, Deployment, Environment};
 use crate::services::access::{self, Access};
 use crate::services::audit;
 use crate::services::build::{
-    BuildBackendKind, BuildKitBackend, PrebuiltBuildBackend, base_image_override, plan_for_runtime_with_env,
+    BuildBackendKind, BuildKitBackend, PrebuiltBuildBackend, base_image_override, plan_for_runtime_with_root,
     resolve_octane_workers, resolve_php_runtime, resolve_php_version,
 };
 use crate::services::build_job::InClusterBuildBackend;
@@ -658,7 +658,7 @@ async fn start_deployment(
     } else {
         std::collections::BTreeMap::new()
     };
-    let plan = match plan_for_runtime_with_env(
+    let plan = match plan_for_runtime_with_root(
         &application.runtime,
         &application.slug,
         &tag,
@@ -667,6 +667,7 @@ async fn start_deployment(
         base_image.as_deref(),
         commands,
         (!build_env.is_empty()).then_some(&build_env),
+        application.root_directory.as_deref(),
     ) {
         Ok(plan) => plan,
         Err(error) => return Err((StatusCode::UNPROCESSABLE_ENTITY, error).into_response()),

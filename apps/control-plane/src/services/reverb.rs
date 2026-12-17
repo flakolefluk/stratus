@@ -520,7 +520,11 @@ mod tests {
             vec!["/usr/local/bin/php".to_string(), "reverb:start".to_string()]
         );
         assert_eq!(
-            reverb_command("laravel-rust", &json!({ "deployCommand": "/usr/local/bin/siren migrate --force" }), "app"),
+            reverb_command(
+                "laravel-rust",
+                &json!({ "deployCommand": "/usr/local/bin/siren migrate --force" }),
+                "app"
+            ),
             vec!["/usr/local/bin/siren".to_string(), "reverb:start".to_string()]
         );
     }

@@ -123,5 +123,13 @@ Every image carries:
 - `dev.stratus.user=1000:1000`
 
 `scripts/test-php-image.py` checks the Dockerfile, runtime spec, workflow
-matrix, entrypoint syntax, and tag/label snapshot against
-`fixtures/expected-images.json`.
+matrix, entrypoint syntax, the Laravel fixture apps, and the tag/label
+snapshot against `fixtures/expected-images.json`.
+
+## Fixtures
+
+- `fixtures/laravel-app/` — minimal Laravel-contract fixture app at the
+  repository root (migrate, optimize, queue, schedule, Reverb).
+- `fixtures/monorepo/apps/shop/` — the same fixture under a monorepo
+  subdirectory; set the application `root_directory` to `apps/shop` and the
+  generated Dockerfile copies that subdirectory into `/workspace`.

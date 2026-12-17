@@ -16,8 +16,8 @@ pub mod schedule;
 
 pub use autoscale::Runtime;
 pub use build::{
-    BuildRuntime, BuildSpec, PhpServer, non_secret_build_env, render_dockerfile, render_dockerfile_with_base,
-    sensitive_build_env_key,
+    BuildRuntime, BuildSpec, PhpServer, non_secret_build_env, normalize_root_directory, render_dockerfile,
+    render_dockerfile_with_base, sensitive_build_env_key,
 };
 pub use deploy::{DeploymentState, TransitionError};
 pub use env::{EnvSource, EnvVar, ResolvedEnv, resolve};

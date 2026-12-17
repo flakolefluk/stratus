@@ -97,6 +97,8 @@ pub struct BuildSpec {
     pub runtime: BuildRuntime,
     pub workdir: String,
     pub binary: String,
+    /// Optional subdirectory inside the repository that holds the application.
+    pub root_directory: Option<String>,
     pub port: u16,
     pub build_commands: Vec<String>,
     pub cargo_cache: bool,
@@ -170,6 +172,46 @@ fn shell_single_quote(value: &str) -> String {
     value.replace('\'', "'\\''")
 }
 
+/// Normalize an application's repository root directory.
+///
+/// The path is relative to the repository clone and is interpolated into the
+/// generated Dockerfile, so only safe path components are accepted. Empty,
+/// `.`, and `./` mean the repository root (`None`).
+pub fn normalize_root_directory(raw: &str) -> Result<Option<String>, String> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() || trimmed == "." || trimmed == "./" {
+        return Ok(None);
+    }
+    if trimmed.len() > 255 {
+        return Err("root directory must be at most 255 characters".to_string());
+    }
+    if trimmed.starts_with('/') || trimmed.contains('\\') {
+        return Err(format!(
+            "root directory `{raw}` must be a relative path inside the repository"
+        ));
+    }
+    let mut parts = Vec::new();
+    for part in trimmed.split('/') {
+        if part.is_empty() || part == "." {
+            continue;
+        }
+        if part == ".." {
+            return Err(format!("root directory `{raw}` must not contain `..`"));
+        }
+        if !part
+            .chars()
+            .all(|character| character.is_ascii_alphanumeric() || matches!(character, '_' | '-' | '.'))
+        {
+            return Err(format!("root directory `{raw}` contains unsupported characters"));
+        }
+        parts.push(part);
+    }
+    if parts.is_empty() {
+        return Ok(None);
+    }
+    Ok(Some(parts.join("/")))
+}
+
 impl BuildSpec {
     /// The default Laravel Rust plan, matching Siren's production build.
     pub fn laravel_rust(binary: impl Into<String>) -> Self {
@@ -177,6 +219,7 @@ impl BuildSpec {
             runtime: BuildRuntime::laravel_rust(),
             workdir: "/workspace".to_string(),
             binary: binary.into(),
+            root_directory: None,
             port: 8080,
             build_commands: vec![
                 "npm ci".to_string(),
@@ -208,6 +251,7 @@ impl BuildSpec {
             runtime: BuildRuntime::laravel_php_with(php_version, server),
             workdir: "/workspace".to_string(),
             binary: "php-entrypoint".to_string(),
+            root_directory: None,
             port: 8080,
             build_commands: vec![
                 "composer install --no-dev --no-interaction --prefer-dist --optimize-autoloader".to_string(),
@@ -284,7 +328,11 @@ fn render_rust_dockerfile(spec: &BuildSpec, base_image: &str) -> String {
 
     dockerfile.push_str(&format!("FROM {base_image}\n"));
     dockerfile.push_str(&format!("WORKDIR {}\n", spec.workdir));
-    dockerfile.push_str(&format!("COPY . {}\n", spec.workdir));
+    dockerfile.push_str(&format!(
+        "COPY {} {}\n",
+        spec.root_directory.as_deref().unwrap_or("."),
+        spec.workdir
+    ));
 
     let mut mounts = Vec::new();
     if spec.npm_cache {
@@ -324,7 +372,11 @@ fn render_php_dockerfile(spec: &BuildSpec, base_image: &str) -> String {
     dockerfile.push_str(&format!("WORKDIR {}\n", spec.workdir));
     // The PHP base image runs as uid 1000, so COPY must chown the workspace;
     // a later `chown -R` as non-root would fail.
-    dockerfile.push_str(&format!("COPY --chown=1000:1000 . {}\n", spec.workdir));
+    dockerfile.push_str(&format!(
+        "COPY --chown=1000:1000 {} {}\n",
+        spec.root_directory.as_deref().unwrap_or("."),
+        spec.workdir
+    ));
 
     let mut mounts = Vec::new();
     if spec.composer_cache {
@@ -525,6 +577,47 @@ mod tests {
         assert!(render_dockerfile(&php).contains("ghcr.io/stratus/php:8.5-fpm-bookworm"));
         assert_eq!(rust.binary, "siren");
         assert!(render_dockerfile(&rust).contains("cargo build --release"));
+    }
+
+    #[test]
+    fn root_directory_selects_the_subdirectory_for_copy() {
+        assert_eq!(normalize_root_directory("").unwrap(), None);
+        assert_eq!(normalize_root_directory(" . ").unwrap(), None);
+        assert_eq!(
+            normalize_root_directory(" ./apps/shop/ ").unwrap(),
+            Some("apps/shop".to_string())
+        );
+
+        let mut php = BuildSpec::laravel_php("8.5");
+        php.root_directory = normalize_root_directory("apps/shop").unwrap();
+        let dockerfile = render_dockerfile(&php);
+        assert!(dockerfile.contains("COPY --chown=1000:1000 apps/shop /workspace"));
+        assert!(dockerfile.contains("WORKDIR /workspace"));
+        assert!(dockerfile.contains("rm -f /workspace/.env"));
+
+        let mut rust = BuildSpec::laravel_rust("siren");
+        rust.root_directory = normalize_root_directory("apps/api").unwrap();
+        let dockerfile = render_dockerfile(&rust);
+        assert!(dockerfile.contains("COPY apps/api /workspace"));
+        assert!(dockerfile.contains("cp /workspace/target/release/siren"));
+    }
+
+    #[test]
+    fn invalid_root_directory_is_rejected() {
+        for raw in [
+            "/apps/shop",
+            "../apps",
+            "apps/../shop",
+            "apps\\shop",
+            "apps/shop;rm",
+            "apps/\nshop",
+        ] {
+            assert!(
+                normalize_root_directory(raw).is_err(),
+                "expected `{raw}` to be rejected"
+            );
+        }
+        assert!(normalize_root_directory(&"a".repeat(256)).is_err());
     }
 
     #[test]

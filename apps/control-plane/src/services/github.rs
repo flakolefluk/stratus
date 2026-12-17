@@ -24,6 +24,25 @@ pub struct GithubClient {
     token: String,
 }
 
+/// GitHub contents API paths for the repository root or an app subdirectory.
+fn contents_paths(repository: &str, root_directory: Option<&str>, file: &str) -> (String, String) {
+    let root = stratus_domain::normalize_root_directory(root_directory.unwrap_or(""))
+        .ok()
+        .flatten()
+        .unwrap_or_default();
+    if root.is_empty() {
+        (
+            format!("/repos/{repository}/contents/"),
+            format!("/repos/{repository}/contents/{file}"),
+        )
+    } else {
+        (
+            format!("/repos/{repository}/contents/{root}"),
+            format!("/repos/{repository}/contents/{root}/{file}"),
+        )
+    }
+}
+
 impl GithubClient {
     pub fn new(token: impl Into<String>) -> Self {
         Self {
@@ -126,9 +145,10 @@ impl GithubClient {
         Ok(body)
     }
 
-    /// Detect the runtime from the repository root.
-    pub async fn detect(&self, repository: &str) -> Result<Value, String> {
-        let entries = self.get(&format!("/repos/{repository}/contents/")).await?;
+    /// Detect the runtime from the repository root or a configured subdirectory.
+    pub async fn detect(&self, repository: &str, root_directory: Option<&str>) -> Result<Value, String> {
+        let (listing_path, composer_path) = contents_paths(repository, root_directory, "composer.json");
+        let entries = self.get(&listing_path).await?;
         let files = entries
             .as_array()
             .map(|entries| {
@@ -140,9 +160,7 @@ impl GithubClient {
             })
             .unwrap_or_default();
         let composer = if files.iter().any(|file| file == "composer.json") {
-            self.get_text(&format!("/repos/{repository}/contents/composer.json"))
-                .await
-                .ok()
+            self.get_text(&composer_path).await.ok()
         } else {
             None
         };
@@ -163,13 +181,10 @@ impl GithubClient {
             .timeout(std::time::Duration::from_secs(4))
             .build()
             .map_err(|error| error.to_string())?;
-        let root = root_directory.map(str::trim).unwrap_or("").trim_matches('/');
-        let root_path = if root.is_empty() {
-            format!("/repos/{repository}/contents/")
-        } else {
-            format!("/repos/{repository}/contents/{root}")
-        };
-        let entries = self.get_with(&http, &root_path, "application/vnd.github+json").await?;
+        let (listing_path, composer_path) = contents_paths(repository, root_directory, "composer.json");
+        let entries = self
+            .get_with(&http, &listing_path, "application/vnd.github+json")
+            .await?;
         let entries: Value = serde_json::from_str(&entries).map_err(|error| error.to_string())?;
         let files = entries
             .as_array()
@@ -182,11 +197,6 @@ impl GithubClient {
             })
             .unwrap_or_default();
         let composer_json = if files.iter().any(|file| file == "composer.json") {
-            let composer_path = if root.is_empty() {
-                format!("/repos/{repository}/contents/composer.json")
-            } else {
-                format!("/repos/{repository}/contents/{root}/composer.json")
-            };
             self.get_with(&http, &composer_path, "application/vnd.github.raw+json")
                 .await
                 .ok()
@@ -254,7 +264,7 @@ pub async fn token_for(organization_id: i64) -> Result<Option<String>, String> {
 
 #[cfg(test)]
 mod tests {
-    use super::api_base;
+    use super::{api_base, contents_paths};
 
     #[test]
     fn api_base_defaults_to_github_and_accepts_an_override() {
@@ -263,6 +273,24 @@ mod tests {
         let base = api_base();
         assert!(base.starts_with("http"));
         assert!(!base.ends_with('/'));
+    }
+
+    #[test]
+    fn contents_paths_honors_the_root_directory() {
+        assert_eq!(
+            contents_paths("acme/shop", None, "composer.json"),
+            (
+                "/repos/acme/shop/contents/".to_string(),
+                "/repos/acme/shop/contents/composer.json".to_string()
+            )
+        );
+        assert_eq!(
+            contents_paths("acme/shop", Some(" ./apps/shop/ "), "composer.json"),
+            (
+                "/repos/acme/shop/contents/apps/shop".to_string(),
+                "/repos/acme/shop/contents/apps/shop/composer.json".to_string()
+            )
+        );
     }
 }
 

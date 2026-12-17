@@ -6185,6 +6185,11 @@ paths:
         schema:
           type: string
         description: Repository as owner/name
+      - name: root_directory
+        in: query
+        schema:
+          type: string
+        description: Optional monorepo subdirectory containing composer.json
     get:
       operationId: detectGithubRepository
       summary: Detect the runtime from the repository root files
@@ -8798,7 +8803,7 @@ components:
           description: Runtime identifier; unknown values are rejected with 422
     BuildPlan:
       type: object
-      required: [image, binary, binary_path, dockerfile, deploy_command, build_env, build_secrets, config_cache]
+      required: [image, binary, binary_path, dockerfile, deploy_command, build_env, build_secrets, config_cache, root_directory]
       properties:
         image:
           type: string
@@ -8820,6 +8825,9 @@ components:
             type: string
         config_cache:
           type: boolean
+        root_directory:
+          type: [string, "null"]
+          description: Normalized monorepo subdirectory copied into the image workspace
     Environment:
       type: object
       required: [id, application_id, name, slug, branch, status]

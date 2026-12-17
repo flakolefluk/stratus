@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use laravel::prelude::*;
 
 use crate::models::{Application, Environment};
-use crate::services::build::{base_image_override, plan_for_runtime_with_env};
+use crate::services::build::{base_image_override, plan_for_runtime_with_root};
 use crate::services::environments::EnvironmentTarget;
 
 #[laravel::query]
@@ -49,7 +49,7 @@ pub async fn show(application: Application, Query(query): Query<BuildPlanQuery>)
     }
 
     let base_image = base_image_override(&application.runtime, |key| std::env::var(key).ok());
-    match plan_for_runtime_with_env(
+    match plan_for_runtime_with_root(
         &application.runtime,
         &application.slug,
         "HEAD",
@@ -58,6 +58,7 @@ pub async fn show(application: Application, Query(query): Query<BuildPlanQuery>)
         base_image.as_deref(),
         application.build_command_list(),
         (!variables.is_empty()).then_some(&variables),
+        application.root_directory.as_deref(),
     ) {
         Ok(plan) => Json(plan).into_response(),
         Err(error) => (StatusCode::UNPROCESSABLE_ENTITY, error).into_response(),

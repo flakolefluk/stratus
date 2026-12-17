@@ -461,7 +461,10 @@ Stratus use `DATABASE_URL`/`REDIS_URL`. The plan:
    `supported: true`; non-Laravel PHP returns an explicit unsupported
    message until generic PHP ships. Monorepo `root_directory` support reuses
    the existing root-directory flow (detect `composer.json` in the configured
-   root).
+   root). **Loop 796:** `root_directory` is normalized and validated into the
+   generated Dockerfile `COPY` from the subdirectory, exposed on `BuildPlan`,
+   used by build-plan/deploy, and honored by GitHub detection
+   (`?root_directory=`) and doctor repository facts.
 3. **Per-runtime doctor** — move rules into runtime-aware modules driven by
    the spec; PHP blockers/warnings:
    - committed `composer.lock` / `package-lock.json` (or lockfile policy);
@@ -517,7 +520,10 @@ Stratus use `DATABASE_URL`/`REDIS_URL`. The plan:
    channel subscribe/ping and `/apps/<id>/events` + `/batch_events` fan-out,
    live gateway WebSocket upgrade + 2-replica publish/fan-out receive verified)
 5. Preview fixture: PR branch DB + preview env `.env`, isolated build, cleanup.
-6. Monorepo root directory fixture with `composer.json` in a subdirectory.
+6. ~~Monorepo root directory fixture with `composer.json` in a subdirectory.~~
+   (shipped loop 796: committed `fixtures/monorepo/apps/shop`, `root_directory`
+   Dockerfile `COPY`/build-plan/deploy and root-aware detection; live
+   in-cluster build + default migrate deploy verified on kind)
 7. Private Composer authentication via BuildKit secret (no token in image,
    layers, or logs).
 8. Negative/doctor fixtures: SQLite production, missing `composer.lock`,

@@ -273,8 +273,16 @@ def main() -> int:
     check("env_file_mode" in front and "env_file_owner" in front, "fixture reports rendered .env metadata")
     check("php_runtime" in front and "octane_workers" in front, "fixture reports PHP runtime mode and Octane workers")
 
+    # Monorepo root-directory fixture (docs/37 §7 item 6).
+    monorepo_dir = IMAGE_DIR / "fixtures" / "monorepo" / "apps" / "shop"
+    monorepo_composer = json.loads((monorepo_dir / "composer.json").read_text())
+    check(monorepo_composer["name"] == "stratus/php-laravel-fixture", "monorepo fixture composer name")
+    check(executable(monorepo_dir / "artisan"), "monorepo fixture artisan should be executable")
+    check((monorepo_dir / "public" / "index.php").is_file(), "monorepo fixture exposes public/index.php")
+    check(not (IMAGE_DIR / "fixtures" / "monorepo" / "composer.json").exists(), "monorepo fixture has no root composer.json")
+
     print(
-        "ok: php base image matrix ({} tags, {} extensions) matches fixture, runtime spec, workflow, local path, Phase 3/7 entrypoint, and Phase 5-7 fixture app".format(
+        "ok: php base image matrix ({} tags, {} extensions) matches fixture, runtime spec, workflow, local path, Phase 3/7 entrypoint, and Phase 5-7 fixture app and monorepo fixture".format(
             len(fixture["tags"]), len(fixture["extensions"])
         )
     )
