@@ -121,6 +121,20 @@ export default function EnvironmentShow({
         status: 'ok' | 'warnings' | 'blockers';
         counts: { blockers: number; warnings: number; info: number };
         checks: { id: string; severity: 'blocker' | 'warning' | 'info'; message: string }[];
+        runtime: {
+            runtime: string;
+            php_version: string | null;
+            server: string | null;
+            octane_workers: number | null;
+            octane_workers_source: string | null;
+            schedule_command: string;
+            queue_command: string;
+            deploy_command: string | null;
+            health_path: string;
+            health_initial_delay_seconds: number | null;
+            health_period_seconds: number | null;
+            worker_sizing: string;
+        };
     };
     pending: { env?: Record<string, string | null>; hosts?: string[] };
     can_reveal: boolean;
@@ -1084,6 +1098,58 @@ export default function EnvironmentShow({
                         {reverb.enabled ? 'Disable Reverb' : 'Enable Reverb'}
                     </button>
                 </form>
+            </section>
+
+            <section className="mt-10">
+                <h2 className="text-xl font-semibold">Runtime</h2>
+                <p className="mt-1 text-sm text-neutral-500">
+                    Effective runtime, server mode, worker sizing, and default commands for this environment.
+                </p>
+                <dl className="mt-3 grid grid-cols-1 gap-x-6 gap-y-2 text-sm sm:grid-cols-2">
+                    <div>
+                        <dt className="text-xs uppercase tracking-wide text-neutral-500">Runtime</dt>
+                        <dd className="font-mono text-xs">{doctor.runtime.runtime}</dd>
+                    </div>
+                    {doctor.runtime.php_version ? (
+                        <div>
+                            <dt className="text-xs uppercase tracking-wide text-neutral-500">PHP version</dt>
+                            <dd className="font-mono text-xs">{doctor.runtime.php_version}</dd>
+                        </div>
+                    ) : null}
+                    {doctor.runtime.server ? (
+                        <div>
+                            <dt className="text-xs uppercase tracking-wide text-neutral-500">Server mode</dt>
+                            <dd className="font-mono text-xs">
+                                {doctor.runtime.server}
+                                {doctor.runtime.octane_workers !== null
+                                    ? ` · ${doctor.runtime.octane_workers} workers (${doctor.runtime.octane_workers_source ?? 'derived'})`
+                                    : ''}
+                            </dd>
+                        </div>
+                    ) : null}
+                    <div>
+                        <dt className="text-xs uppercase tracking-wide text-neutral-500">Schedule command</dt>
+                        <dd className="font-mono text-xs">{doctor.runtime.schedule_command}</dd>
+                    </div>
+                    <div>
+                        <dt className="text-xs uppercase tracking-wide text-neutral-500">Queue default</dt>
+                        <dd className="font-mono text-xs">{doctor.runtime.queue_command}</dd>
+                    </div>
+                    <div>
+                        <dt className="text-xs uppercase tracking-wide text-neutral-500">Deploy command</dt>
+                        <dd className="font-mono text-xs">{doctor.runtime.deploy_command ?? 'none'}</dd>
+                    </div>
+                    <div>
+                        <dt className="text-xs uppercase tracking-wide text-neutral-500">Health probe</dt>
+                        <dd className="font-mono text-xs">
+                            {doctor.runtime.health_path}
+                            {doctor.runtime.health_initial_delay_seconds !== null
+                                ? ` · delay ${doctor.runtime.health_initial_delay_seconds}s / period ${doctor.runtime.health_period_seconds ?? 0}s`
+                                : ''}
+                        </dd>
+                    </div>
+                </dl>
+                <p className="mt-3 text-xs text-neutral-500">{doctor.runtime.worker_sizing}</p>
             </section>
 
             <section className="mt-10">

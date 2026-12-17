@@ -62,7 +62,8 @@ pub async fn schedule(environment: Environment) -> Response {
         Ok(application) => application,
         Err(error) => return (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response(),
     };
-    let command = crate::services::runtime_commands::schedule_list_command(&application.runtime, &spec, &application.slug);
+    let command =
+        crate::services::runtime_commands::schedule_list_command(&application.runtime, &spec, &application.slug);
     let commands = match CommandTarget::for_environment(&environment).await {
         Ok(target) => target,
         Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
@@ -182,5 +183,3 @@ pub async fn destroy_web(environment: Environment, Params((_, name)): Params<(St
         response
     }
 }
-
-

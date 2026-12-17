@@ -168,9 +168,8 @@ pub fn resolve_php_version(runtime: &str, variables: Option<&BTreeMap<String, St
     else {
         return Ok(DEFAULT_PHP_VERSION.to_string());
     };
-    normalize_php_version(raw).ok_or_else(|| {
-        format!("PHP version `{raw}` is not available in the base image matrix; use 8.5 or 8.6")
-    })
+    normalize_php_version(raw)
+        .ok_or_else(|| format!("PHP version `{raw}` is not available in the base image matrix; use 8.5 or 8.6"))
 }
 
 /// Resolve the PHP server mode for a runtime from environment settings.
@@ -189,9 +188,7 @@ pub fn resolve_php_runtime(runtime: &str, variables: Option<&BTreeMap<String, St
     else {
         return Ok(PhpServer::Fpm);
     };
-    PhpServer::parse(raw).ok_or_else(|| {
-        format!("PHP runtime `{raw}` is not supported; use fpm or octane")
-    })
+    PhpServer::parse(raw).ok_or_else(|| format!("PHP runtime `{raw}` is not supported; use fpm or octane"))
 }
 
 /// Validate an explicit Octane worker override (`OCTANE_WORKERS`, falling back
@@ -629,7 +626,10 @@ mod tests {
         );
         assert_eq!(plan.build_secrets, ["composer_auth", "npm_token"]);
         assert!(!plan.config_cache);
-        assert!(plan.dockerfile.contains("'APP_NAME=Acme' 'APP_URL=https://acme.example.test' > /workspace/.env"));
+        assert!(
+            plan.dockerfile
+                .contains("'APP_NAME=Acme' 'APP_URL=https://acme.example.test' > /workspace/.env")
+        );
         assert!(!plan.dockerfile.contains("base64:secret"));
         assert!(!plan.dockerfile.contains("postgres://u:p@db/acme"));
         assert!(!plan.dockerfile.contains("sk_live"));
@@ -751,12 +751,18 @@ mod tests {
 
         assert!(plan.dockerfile.contains("FROM ghcr.io/stratus/php:8.5-octane-bookworm"));
         assert!(plan.dockerfile.contains("ENV PHP_RUNTIME=octane"));
-        assert_eq!(resolve_php_runtime("php-laravel", Some(&env)).unwrap(), PhpServer::Octane);
+        assert_eq!(
+            resolve_php_runtime("php-laravel", Some(&env)).unwrap(),
+            PhpServer::Octane
+        );
         assert_eq!(resolve_octane_workers("php-laravel", Some(&env)).unwrap(), Some(8));
         assert_eq!(
             resolve_octane_workers(
                 "php-laravel",
-                Some(&BTreeMap::from([("LARAVEL_CLOUD_OCTANE_WORKERS".to_string(), "6".to_string())]))
+                Some(&BTreeMap::from([(
+                    "LARAVEL_CLOUD_OCTANE_WORKERS".to_string(),
+                    "6".to_string()
+                )]))
             )
             .unwrap(),
             Some(6)
@@ -779,12 +785,14 @@ mod tests {
         assert!(error.contains("swoole"));
         assert!(error.contains("fpm or octane"));
 
-        let invalid_workers =
-            BTreeMap::from([("LARAVEL_CLOUD_OCTANE_WORKERS".to_string(), "0".to_string())]);
+        let invalid_workers = BTreeMap::from([("LARAVEL_CLOUD_OCTANE_WORKERS".to_string(), "0".to_string())]);
         let error = resolve_octane_workers("php-laravel", Some(&invalid_workers)).expect_err("zero");
         assert!(error.contains("LARAVEL_CLOUD_OCTANE_WORKERS"));
         assert!(error.contains("between 1 and 512"));
-        assert_eq!(resolve_octane_workers("laravel-rust", Some(&invalid_workers)).unwrap(), None);
+        assert_eq!(
+            resolve_octane_workers("laravel-rust", Some(&invalid_workers)).unwrap(),
+            None
+        );
     }
 
     #[test]

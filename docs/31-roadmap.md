@@ -48,9 +48,10 @@ with real credentials, keyless cosign, and a fresh-host acceptance run. See
   Phase 6 PHP `schedule:run`/`schedule:list` defaults, `queue:work
   --queue=<name>` default, worker sizing/90s grace loop 787, Phase 7
   `PHP_RUNTIME=octane` FrankenPHP base variant, Octane start/worker
-  sizing+override, live fixture verify/scale-to-zero wake loop 788; next:
-  Phase 8 per-runtime doctor rules + surfaces, plus deploy-time `schedule:list`
-  wake capture).
+  sizing+override, live fixture verify/scale-to-zero wake loop 788, Phase 8
+  per-runtime doctor rules + effective runtime summary on API/dashboard/CLI/
+  MCP loop 789; next: Phase 9 E2E fixtures + previews/scale-to-zero live
+  verification, plus deploy-time `schedule:list` wake capture).
 - Runtime catalog and per-runtime doctor rules.
 - ~~Fleet load test (many tokens, concurrent requests, approval storms,
   budget exhaustion) and capacity guidance.~~ Done (loop 763:

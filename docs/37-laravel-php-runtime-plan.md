@@ -52,8 +52,17 @@
 > (`deploy/images/php/Dockerfile.octane`); `OCTANE_WORKERS` (and the Laravel
 > Cloud alias `LARAVEL_CLOUD_OCTANE_WORKERS`) overrides the default of one
 > third of the FPM worker count; unsupported `PHP_RUNTIME`/worker values are
-> 422 on build-plan/deploy. Next slice: Phase 8 (per-runtime doctor rules +
-> dashboard/CLI/MCP surfacing).** v0.1 remains Laravel Rust only
+> 422 on build-plan/deploy. Phase 8 (per-runtime doctor rules + dashboard/CLI/
+> MCP surfacing) shipped in loop 789: PHP doctor checks for `PHP_RUNTIME`/
+> Octane worker validation, prebuilt deploy command, composer/package lockfiles,
+> PHP requirement constraints, base-image extensions, Octane/Reverb packages,
+> and queue-worker/schedule guidance with best-effort GitHub repository facts;
+> doctor responses now include an effective `runtime` summary (version, server
+> mode, Octane workers/source, schedule/queue/deploy defaults, health timings,
+> worker sizing) shown on the dashboard environment page and CLI doctor and
+> returned by MCP `environment_doctor`. Next slice: Phase 9 (E2E fixtures,
+> previews/scale-to-zero live verification, docs/roadmap/support-matrix
+> updates).** v0.1 remains Laravel Rust only
 > (`docs/05-dogfood-siren.md`, `docs/30-support-matrix.md`) and its launch
 > checklist is unchanged. Nothing here changes the v0.1 scope or acceptance
 > checklist.
@@ -499,7 +508,7 @@ not every legacy version or Octane at once.
 | 5 | ~~Deploy lifecycle: migrate default, config/optimize behavior, zero-downtime fixture, rollback/wake~~ (shipped loop 786): fixture app committed under `deploy/images/php/fixtures/laravel-app`, live git build + default migrate, `/up` probes, resource aliases in rendered `.env`, config cache, forwarded logs, zero-downtime redeploy/rollback, scale-to-zero wake; gateway skips idle scale-down during an in-flight wake | 1–2 |
 | 6 | ~~Queues/Horizon + scheduler + worker sizing~~ (shipped loop 787): PHP `schedule:run` default, runtime-aware scheduler run/list commands, `queue:work --queue=<name>` default with explicit/Horizon override, worker pod env sizing/security/90 s grace, fixture `schedule:run`/`queue:work`; deploy-time `schedule:list` wake capture remains follow-up | 2–3 |
 | 7 | ~~Octane/FrankenPHP mode + worker sizing/override~~ (shipped loop 788): `PHP_RUNTIME=fpm|octane` toggle + 422 guard, `-octane-bookworm` FrankenPHP base variant (`Dockerfile.octane`, workflow matrix, build script `--server octane`, snapshot fixtures), entrypoint Octane start/supervision/drain, memory-derived workers with `OCTANE_WORKERS`/`LARAVEL_CLOUD_OCTANE_WORKERS` override, build-plan snapshot tests, live fixture deploy/override/health/scale-to-zero wake | 2–3 |
-| 8 | Per-runtime doctor rules + dashboard/CLI/MCP surfacing | 1–2 |
+| 8 | ~~Per-runtime doctor rules + dashboard/CLI/MCP surfacing~~ (shipped loop 789): PHP `PHP_RUNTIME`/Octane worker/prebuilt command checks, lockfile/PHP-constraint/base-extension/Octane+Reverb package rules via best-effort repository facts, queue/schedule guidance, and effective `runtime` summary in doctor API/dashboard/CLI/MCP; Rust rules unchanged | 1–2 |
 | 9 | E2E fixtures, previews/scale-to-zero, live verification, docs/roadmap/support-matrix updates | 2–3 |
 
 ## 9. Decisions and risks to settle before/while building

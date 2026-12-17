@@ -150,6 +150,76 @@ impl GithubClient {
         Ok(detection_with_composer(repository, &files, composer.as_deref()))
     }
 
+    /// Fetch the root file listing and `composer.json` for doctor checks.
+    ///
+    /// Best-effort and time-boxed so a slow or unreachable forge never blocks
+    /// the doctor response; callers skip repository checks on error.
+    pub async fn repository_facts(
+        &self,
+        repository: &str,
+        root_directory: Option<&str>,
+    ) -> Result<crate::services::doctor::RepositoryFacts, String> {
+        let http = reqwest::Client::builder()
+            .timeout(std::time::Duration::from_secs(4))
+            .build()
+            .map_err(|error| error.to_string())?;
+        let root = root_directory.map(str::trim).unwrap_or("").trim_matches('/');
+        let root_path = if root.is_empty() {
+            format!("/repos/{repository}/contents/")
+        } else {
+            format!("/repos/{repository}/contents/{root}")
+        };
+        let entries = self.get_with(&http, &root_path, "application/vnd.github+json").await?;
+        let entries: Value = serde_json::from_str(&entries).map_err(|error| error.to_string())?;
+        let files = entries
+            .as_array()
+            .map(|entries| {
+                entries
+                    .iter()
+                    .filter_map(|entry| entry.get("name").and_then(Value::as_str))
+                    .map(ToString::to_string)
+                    .collect::<Vec<_>>()
+            })
+            .unwrap_or_default();
+        let composer_json = if files.iter().any(|file| file == "composer.json") {
+            let composer_path = if root.is_empty() {
+                format!("/repos/{repository}/contents/composer.json")
+            } else {
+                format!("/repos/{repository}/contents/{root}/composer.json")
+            };
+            self.get_with(&http, &composer_path, "application/vnd.github.raw+json")
+                .await
+                .ok()
+        } else {
+            None
+        };
+
+        Ok(crate::services::doctor::RepositoryFacts { files, composer_json })
+    }
+
+    async fn get_with(&self, http: &reqwest::Client, path: &str, accept: &str) -> Result<String, String> {
+        let response = http
+            .get(format!("{}{path}", self.base))
+            .timeout(std::time::Duration::from_secs(4))
+            .header("authorization", format!("Bearer {}", self.token))
+            .header("accept", accept)
+            .header("user-agent", "stratus")
+            .send()
+            .await
+            .map_err(|error| error.to_string())?;
+
+        let status = response.status();
+        let body = response.text().await.unwrap_or_default();
+        if !status.is_success() {
+            return Err(format!(
+                "GitHub API {status}: {}",
+                body.chars().take(200).collect::<String>()
+            ));
+        }
+
+        Ok(body)
+    }
+
     /// Branches for `owner/name`.
     pub async fn branches(&self, repository: &str) -> Result<Vec<Value>, String> {
         let branches = self.get(&format!("/repos/{repository}/branches?per_page=100")).await?;

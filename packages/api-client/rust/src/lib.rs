@@ -790,6 +790,7 @@ pub struct DoctorReport {
     pub status: String,
     pub counts: DoctorCounts,
     pub checks: Vec<DoctorCheck>,
+    pub runtime: RuntimeSummary,
 }
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct DoctorCounts {
@@ -802,6 +803,21 @@ pub struct DoctorCheck {
     pub id: String,
     pub severity: String,
     pub message: String,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct RuntimeSummary {
+    pub runtime: String,
+    pub php_version: Option<String>,
+    pub server: Option<String>,
+    pub octane_workers: Option<i64>,
+    pub octane_workers_source: Option<String>,
+    pub schedule_command: String,
+    pub queue_command: String,
+    pub deploy_command: Option<String>,
+    pub health_path: String,
+    pub health_initial_delay_seconds: Option<i64>,
+    pub health_period_seconds: Option<i64>,
+    pub worker_sizing: String,
 }
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct EnvironmentEvent {
@@ -2938,7 +2954,7 @@ impl Client {
         )
         .await
     }
-    /// Check an environment's configuration against its runtime's doctor rules
+    /// Check an environment's configuration against its runtime's doctor rules and show the effective runtime summary
     pub async fn environment_doctor(&self, environment: &str) -> Result<EnvironmentDoctor, Error> {
         self.request("GET", &format!("/environments/{environment}/doctor"), &[], None)
             .await

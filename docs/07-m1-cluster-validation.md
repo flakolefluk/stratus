@@ -11852,3 +11852,71 @@ Tests: domain **58** (+2), control plane **340** (+1), php-image 1 extended;
 fmt clean; clippy clean for changed files (pre-existing warnings elsewhere).
 Next: Phase 8 per-runtime doctor rules + dashboard/CLI/MCP surfacing
 (`schedule:list` wake capture remains a follow-up).
+
+## Laravel PHP runtime Phase 8 — doctor rules and runtime summary surfaces (loop 789)
+
+Shipped `docs/37` Phase 8:
+
+- Extended `services/doctor.rs` PHP rules (Rust rules unchanged): blockers for
+  unsupported `PHP_RUNTIME`, invalid `OCTANE_WORKERS` /
+  `LARAVEL_CLOUD_OCTANE_WORKERS`, and repository facts for unsupported PHP
+  requirements (`require.php` / `config.platform.php` < 8.3) and required
+  `ext-*` extensions missing from the base image; warnings for legacy 8.3/8.4
+  constraints, missing `composer.lock`, `package.json` without a lockfile,
+  `PHP_RUNTIME=octane` without `laravel/octane`, managed Reverb without
+  `laravel/reverb`, and prebuilt images without `deployCommand`; info notes for
+  Octane mode, queue-worker sizing/90 s grace guidance, and scheduler defaults.
+  Repository facts are fetched best-effort from GitHub root contents +
+  `composer.json` with a 4 s timeout when the org has a token and the
+  application repository is `owner/name` (including `root_directory`), and are
+  skipped silently otherwise.
+- Added `services/runtime_commands.rs::runtime_summary` (`RuntimeSummary`)
+  resolving `runtime`, `php_version`, `server` (`fpm`/`octane`),
+  `octane_workers` + source (`override`/`memory-derived` from the spec
+  `memoryLimit`), effective schedule/queue/deploy commands, health path/delay/
+  period, and worker-sizing guidance. `GET /environments/{env}/doctor` returns
+  it as `doctor.runtime`; the dashboard environment page has a new Runtime
+  section (tracked Vite assets rebuilt), CLI `stratus doctor` prints a runtime
+  summary line, and MCP `environment_doctor` returns the endpoint JSON with an
+  updated description. OpenAPI adds `RuntimeSummary` and requires
+  `DoctorReport.runtime`; generated Rust client now has 243 models / 362
+  methods and the client test covers the new response shape.
+- Verified live on kind after rebuilding/restarting control plane + CLI + MCP
+  detached via the watchdog (74 s / 24 s / 33 s) and `npm run types:check` +
+  `npm run build`:
+
+```
+GET /api/environments/staging/doctor (Laravel Rust unchanged rules):
+  warnings=1 info=2; runtime {runtime:"laravel-rust", php_version:null,
+  server:null, schedule_command:"./app schedule:run",
+  queue_command:"./siren queue:work --queue=<name>",
+  deploy_command:"/usr/local/bin/siren migrate --force", health_path:"/up"}
+throwaway php-doctor-probe (runtime php-laravel) + doctor-probe env
+  (memoryLimit 512Mi, APP_ENV=production, APP_DEBUG=true, PHP_VERSION=8.4,
+  PHP_RUNTIME=octane, DB_CONNECTION=sqlite, CACHE_STORE=file,
+  SESSION_DRIVER=file, QUEUE_CONNECTION=database, FILESYSTEM_DISK=local,
+  BROADCAST_CONNECTION=log):
+GET /api/environments/doctor-probe/doctor -> blockers=3 warnings=2 info=4
+  checks: app_debug, missing_app_key, sqlite_production (blockers);
+  legacy_php_version, local_filesystem (warnings); php_octane_runtime,
+  queue_worker_guidance, schedule_guidance, trust_proxies (info)
+  runtime: {runtime:"php-laravel", php_version:null, server:"octane",
+  octane_workers:5, octane_workers_source:"memory-derived",
+  schedule_command:"php artisan schedule:run",
+  queue_command:"php artisan queue:work --queue=<name>",
+  deploy_command:"php artisan migrate --force", health_path:"/up",
+  health_initial_delay_seconds:10, health_period_seconds:5, worker_sizing:...}
+stratus doctor doctor-probe -> runtime=php-laravel | server=octane |
+  octane_workers=5 (memory-derived) | schedule=php artisan schedule:run |
+  queue=php artisan queue:work --queue=<name>, then checks + exits on blockers
+MCP stdio tools/call environment_doctor {environment:"doctor-probe"} ->
+  status blockers, server octane, octane_workers 5
+cleanup: doctor-probe env + php-doctor-probe app deleted (cascade CR/
+  deployments); 6 pods, 0 Jobs, staging HTTP/HTTPS 200, Zot catalog
+  [siren, stratus/php, stratus/rust], host disk ~4.7 GB free
+```
+
+Tests: control plane **344** (+4: PHP doctor rules/repository checks, runtime
+summary defaults/override/prebuilt/Rust), client 5; fmt clean. Next: Phase 9
+E2E fixtures/previews/scale-to-zero live verification (`schedule:list` wake
+capture remains a follow-up).

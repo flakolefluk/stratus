@@ -6,7 +6,7 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **788 loops**. Loops 610-633 completed multi-cluster end to
+> Snapshot after **789 loops**. Loops 610-633 completed multi-cluster end to
 > end, closed the egress-enforcement proof, finished route telemetry, added
 > ACME issuance, completed the MySQL/Postgres story, and verified a CNPG
 > install. Loops 634-649 implemented the agent-first program (ADR-0010) end to
@@ -191,6 +191,7 @@
 > - **786** Laravel PHP runtime Phase 5 (committed fixture app, live git build + default migrate, `/up` probes, resource aliases in `.env`, config cache, forwarded logs, zero-downtime redeploy/rollback, scale-to-zero wake, gateway wake-race fix)
 > - **787** Laravel PHP runtime Phase 6 (PHP `schedule:run` default + runtime-aware `schedule:list`/run, `queue:work --queue=<name>` default with explicit/Horizon override, worker pod env sizing/security/90s grace, fixture `schedule:run`/`queue:work`)
 > - **788** Laravel PHP runtime Phase 7 (`PHP_RUNTIME=fpm|octane` toggle + 422 guard, `-octane-bookworm` FrankenPHP base variant/Dockerfile.octane/CI matrix/build script, entrypoint Octane start/supervision/drain, memory-derived workers + `OCTANE_WORKERS`/`LARAVEL_CLOUD_OCTANE_WORKERS` override, live fixture deploy/override/health/scale-to-zero wake)
+> - **789** Laravel PHP runtime Phase 8 (PHP doctor rules for runtime/worker validation, prebuilt deploy command, lockfiles/PHP constraint/base extensions/Octane+Reverb packages via best-effort GitHub facts, queue/schedule guidance; effective `runtime` summary in doctor API + dashboard/CLI/MCP)
 
 > Remaining v1.0: published images, a real host, keyless cosign, and
 > multi-node HA.
@@ -245,9 +246,9 @@
   Terraform provider Go step from the workflow. The Terraform provider release
   workflow has never run.
 - **Live dev environment:** kind `stratus` (v1.32.2), one operator process, one
-  control plane (control plane rebuilt/restarted detached at loop 788 with the
+  control plane (control plane rebuilt/restarted detached at loop 789 with the
   same `/tmp/start-cp-keyfile.sh` and `/tmp/stratus-key`; operator remains from
-  loop 787); 6 pods (`smoke`,
+  loop 787; MCP restarted loop 789); 6 pods (`smoke`,
   `staging`, `staging-reverb`, gateway, postgres, valkey), 0 Jobs;
   health/staging HTTP+HTTPS all **200**; staging runs deployment 250 (`host.docker.internal:5050/siren:manual-250`, digest
   `sha256:ae1055d3ce7b2d03f279813a6ae3b15c4f6b04d56f3145db230515bafebb29af`,
@@ -263,9 +264,9 @@
   with the `stratus-ca` issuer; disk **~4.7 GB free** on `/` at loop 787
   (release target lives on the SSD `/Volumes/PortableSSD/stratus-release-target`;
   control plane/operator rebuilt there and copied to `/tmp`); control plane
-  restarted at loop 785 (PHP Phase 4, `STRATUS_BUILD_BASE_IMAGE_PHP` still set
-  in `/tmp/start-cp-keyfile.sh`), CLI/MCP rebuilt at loop 780
-  (291 MCP tools, `ship`/`app-update --runtime`); operator
+  restarted at loop 789 (PHP Phase 8, `STRATUS_BUILD_BASE_IMAGE_PHP` still set
+  in `/tmp/start-cp-keyfile.sh`), CLI/MCP rebuilt at loop 789
+  (291 MCP tools, `ship`/`app-update --runtime`, runtime summary in doctor); operator
   restarted at loop 767 with the same
   `/tmp/stratus-key` (mode 0600; the loop-767 rotation rehearsal ended restored
   to the original K0 key and no previous key); kubectl context
@@ -300,11 +301,11 @@
 - **Tooling:** `kind` v0.33.0 is installed in `~/.local/bin` (a real second
   cluster is now easy); Helm is available. A second cluster needs its own
   operator process with that cluster's kubeconfig and the shared sealing key.
-- **Tests:** domain **58**, **340** control-plane + 32 operator,
+- **Tests:** domain **58**, **344** control-plane + 32 operator,
   gateway 48 (33 lib + 15 bin), Siren 93, secrets 10, 9 Go provider unit tests + 2 acceptance, php-image 1,
   291 MCP tools, CLI 5, fleet rehearsal 2, secret-scan/release-artifacts 6,
-  docs-site 5; Rust client 242 models / 362 methods; 362 REST
-  operations, 263 schemas, 307 CLI commands, 14 MCP resources, 11 prompts.
+  docs-site 5; Rust client 243 models / 362 methods; 362 REST
+  operations, 264 schemas, 307 CLI commands, 14 MCP resources, 11 prompts.
 - **Dev-stack rule:** the control plane uses the ambient kubeconfig for
   "local" calls. Keep `kubectl config use-context kind-stratus` current (or pin
   `KUBECONFIG`) before starting it, and after deleting a test cluster.
@@ -329,6 +330,42 @@
   `make ci` had drifted since the earlier loops (6 files unformatted plus 8
   clippy warnings in control-plane/operator code); this loop fixed them and
   `make ci` now passes end to end.
+- **Loop 789 shipped:** Laravel PHP runtime Phase 8 (doctor rules + effective
+  runtime summary surfaces). `services/doctor.rs` adds PHP checks for
+  unsupported `PHP_RUNTIME`, invalid `OCTANE_WORKERS`/Laravel Cloud override,
+  prebuilt images without `deployCommand`, and (using best-effort, 4s-timeout
+  GitHub root/`composer.json` facts when the org has a token and repo is
+  `owner/name`) missing `composer.lock`, package lockfiles, unsupported/legacy
+  `require.php`/`config.platform.php`, `ext-*` requirements missing from the
+  base image, and `PHP_RUNTIME=octane`/managed Reverb package requirements;
+  adds queue-worker sizing/grace and scheduler guidance plus an Octane runtime
+  note. Existing Rust rules unchanged. `services/runtime_commands.rs` resolves
+  a `RuntimeSummary` (`runtime`, `php_version`, `server`, `octane_workers` +
+  source, schedule/queue/deploy commands, health path/delay/period, worker
+  sizing) exposed as `doctor.runtime` in `GET /environments/{env}/doctor` and
+  the dashboard environment page (new Runtime section), printed by CLI
+  `stratus doctor`, and returned by MCP `environment_doctor`; OpenAPI,
+  generated Rust client (243 models / 362 methods), and tracked frontend build
+  refreshed. Verified live on kind with a throwaway `php-doctor-probe` app +
+  `doctor-probe` env (`PHP_RUNTIME=octane`, 512Mi memory, `PHP_VERSION=8.4`,
+  `APP_DEBUG=true`, SQLite, file/local settings): doctor returned 3 blockers
+  (`app_debug`, `missing_app_key`, `sqlite_production`), 2 warnings
+  (`legacy_php_version`, `local_filesystem`), 4 infos (Octane + queue/schedule/
+  proxy guidance), and runtime summary `php-laravel server=octane
+  octane_workers=5 (memory-derived)`, schedule `php artisan schedule:run`,
+  queue `php artisan queue:work --queue=<name>`, deploy
+  `php artisan migrate --force`; CLI doctor printed the runtime line and
+  checks, MCP `environment_doctor` returned status `blockers`, server `octane`,
+  workers `5`; staging doctor (Laravel Rust) showed runtime `laravel-rust`,
+  schedule `./app schedule:run`, queue `./siren queue:work --queue=<name>`,
+  deploy `/usr/local/bin/siren migrate --force` and unchanged warnings/info.
+  Control plane + CLI + MCP rebuilt via watchdog (74s/24s/33s) and restarted
+  detached; frontend types/build clean. Cleanup: probe env/app deleted
+  (cascade CR/deployments), 6 pods, 0 Jobs, staging HTTP/HTTPS 200, Zot catalog
+  `siren, stratus/php, stratus/rust`, disk ~4.7 GB. Tests control plane
+  **344** (+4), client 5; fmt clean. Next: Phase 9 E2E fixtures + previews/
+  scale-to-zero live verification (deploy-time `schedule:list` wake capture
+  remains a follow-up).
 - **Loop 788 shipped:** Laravel PHP runtime Phase 7 (Octane/FrankenPHP mode +
   worker sizing/override). Added `PHP_RUNTIME=fpm|octane` validation on
   build-plan/deploy (unsupported -> 422), `stratus_domain::PhpServer`
@@ -4055,18 +4092,20 @@ vertical slice.
 > `/env` fields, and live deploy/override/health/scale-to-zero wake proof.
 > Details in `docs/07` and the loop 788 entry above.
 >
-> **Next candidate — Laravel PHP runtime, Phase 8 (per-runtime doctor rules +
-> dashboard/CLI/MCP surfacing).**
-> Follow `docs/37` §8 Phase 8:
-> 1. Extend PHP doctor rules (extensions/composer.lock, SQLite, cache/session
->    drivers, queue worker, Octane/Reverb package/config checks) and verify
->    against the fixture/probe environments.
-> 2. Surface runtime/server mode (`PHP_RUNTIME`, worker sizing, schedule/queue
->    defaults) on the dashboard, CLI, and MCP where runtime state is shown.
-> 3. Keep existing Rust doctor rules untouched; add rules + tests and update
->    docs/30/31/37/08/19.
-> 4. Optional follow-up in the same area: deploy-time `schedule:list` capture
->    for sleeping-environment wake times.
+> **Shipped at loop 789 — Laravel PHP runtime, Phase 8 (per-runtime doctor rules + surfaces).**
+> PHP doctor checks (`PHP_RUNTIME`/Octane worker validation, prebuilt deploy
+> command, composer/package lockfiles, PHP constraints, base extensions,
+> Octane/Reverb packages via best-effort GitHub repository facts, queue/
+> schedule guidance) plus effective `runtime` summary on doctor API/dashboard/
+> CLI/MCP. Details in `docs/07` and the loop 789 entry above.
+>
+> **Next candidate — Laravel PHP runtime, Phase 9 (E2E fixtures, previews/
+> scale-to-zero live verification, docs/roadmap/support-matrix updates).**
+> Follow `docs/37` §7/§8 Phase 9: exercise the committed Laravel PHP fixture as
+> a real git-backed app through previews (branch DB aliases, isolated build,
+> cleanup), verify scale-to-zero/wake and queue/scheduler behavior from a clean
+> fixture, and refresh support-matrix/roadmap/docs with the remaining Phase 9
+> gaps (deploy-time `schedule:list` wake capture remains a follow-up).
 >
 > Keep disk headroom in mind (~4.7 GB free on `/`; use the SSD target
 > `/Volumes/PortableSSD/stratus-release-target` and

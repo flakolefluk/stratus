@@ -20,7 +20,12 @@ pub struct BuildPlanQuery {
 /// non-secret variables as the build-time `.env`.
 pub async fn show(application: Application, Query(query): Query<BuildPlanQuery>) -> Response {
     let mut variables = BTreeMap::new();
-    if let Some(slug) = query.environment.as_deref().map(str::trim).filter(|slug| !slug.is_empty()) {
+    if let Some(slug) = query
+        .environment
+        .as_deref()
+        .map(str::trim)
+        .filter(|slug| !slug.is_empty())
+    {
         let environment = match Environment::query()
             .filter(Environment::application_id.eq(application.id))
             .filter(Environment::slug.eq(slug))

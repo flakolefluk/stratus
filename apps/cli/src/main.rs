@@ -5135,6 +5135,26 @@ async fn run(cli: Cli, client: Client, config: &RepoConfig) -> anyhow::Result<()
                 println!("{}", serde_json::to_string_pretty(&result)?);
             } else {
                 let doctor = &result["doctor"];
+                if let Some(runtime) = doctor.get("runtime") {
+                    let mut parts = vec![format!("runtime={}", runtime["runtime"].as_str().unwrap_or("unknown"))];
+                    if let Some(version) = runtime["php_version"].as_str() {
+                        parts.push(format!("php={version}"));
+                    }
+                    if let Some(server) = runtime["server"].as_str() {
+                        parts.push(format!("server={server}"));
+                    }
+                    if let Some(workers) = runtime["octane_workers"].as_u64() {
+                        let source = runtime["octane_workers_source"].as_str().unwrap_or("derived");
+                        parts.push(format!("octane_workers={workers} ({source})"));
+                    }
+                    if let Some(schedule) = runtime["schedule_command"].as_str() {
+                        parts.push(format!("schedule={schedule}"));
+                    }
+                    if let Some(queue) = runtime["queue_command"].as_str() {
+                        parts.push(format!("queue={queue}"));
+                    }
+                    println!("{environment}: {}", parts.join(" | "));
+                }
                 for check in doctor["checks"].as_array().into_iter().flatten() {
                     println!(
                         "[{:7}] {}: {}",

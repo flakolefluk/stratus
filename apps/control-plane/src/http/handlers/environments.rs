@@ -201,13 +201,33 @@ pub async fn index_json(
     Ok(Json(environments))
 }
 
+/// Best-effort repository facts for PHP manifest doctor checks. Runs only when
+/// the repository looks like `owner/name` and the organization has a GitHub
+/// token; any failure simply skips repository checks.
+async fn repository_facts_for(application: &Application) -> Option<crate::services::doctor::RepositoryFacts> {
+    let repository = application.repository.as_deref()?.trim();
+    if repository.is_empty() || !repository.contains('/') || repository.contains("://") {
+        return None;
+    }
+    let token = crate::services::github::token_for(application.organization_id)
+        .await
+        .ok()
+        .flatten()?;
+    crate::services::github::GithubClient::new(token)
+        .repository_facts(repository, application.root_directory.as_deref())
+        .await
+        .ok()
+}
+
 /// Doctor report for an environment spec. Shared by the API and the page.
 fn doctor_report(
     runtime: &str,
+    application_slug: &str,
     spec: &serde_json::Value,
     variables: &BTreeMap<String, String>,
     secret_keys: &[String],
     reverb_enabled: bool,
+    repository: Option<&crate::services::doctor::RepositoryFacts>,
 ) -> serde_json::Value {
     let resources = spec
         .get("resources")
@@ -227,9 +247,17 @@ fn doctor_report(
         replicas,
         resources,
         reverb_enabled,
+        image: spec
+            .get("image")
+            .and_then(serde_json::Value::as_str)
+            .map(str::trim)
+            .filter(|image| !image.is_empty()),
+        deploy_command: spec.get("deployCommand").and_then(serde_json::Value::as_str),
+        repository,
     };
     let checks = crate::services::doctor::diagnose_for(runtime, &facts);
     let count = |severity: &str| checks.iter().filter(|check| check.severity == severity).count();
+    let runtime = crate::services::runtime_commands::runtime_summary(runtime, application_slug, spec, variables);
 
     json!({
         "status": crate::services::doctor::status(&checks),
@@ -239,6 +267,7 @@ fn doctor_report(
             "info": count("info"),
         },
         "checks": checks,
+        "runtime": runtime,
     })
 }
 
@@ -266,15 +295,33 @@ pub async fn doctor(environment: Environment) -> Response {
         Ok(store) => store.keys(&environment.slug).await.unwrap_or_default(),
         Err(_) => Vec::new(),
     };
-    let runtime = Application::query()
+    let application = Application::query()
         .filter(Application::id.eq(environment.application_id))
         .first()
         .await
         .ok()
-        .flatten()
-        .map(|application| application.runtime)
+        .flatten();
+    let runtime = application
+        .as_ref()
+        .map(|application| application.runtime.clone())
         .unwrap_or_else(|| "laravel-rust".to_string());
-    let report = doctor_report(&runtime, &spec, &variables, &secret_keys, reverb_enabled);
+    let application_slug = application
+        .as_ref()
+        .map(|application| application.slug.clone())
+        .unwrap_or_default();
+    let repository = match &application {
+        Some(application) => repository_facts_for(application).await,
+        None => None,
+    };
+    let report = doctor_report(
+        &runtime,
+        &application_slug,
+        &spec,
+        &variables,
+        &secret_keys,
+        reverb_enabled,
+        repository.as_ref(),
+    );
 
     Json(json!({ "environment": environment.slug, "doctor": report })).into_response()
 }
@@ -422,16 +469,27 @@ pub async fn show(environment: Environment, Query(query): Query<VariablesQuery>)
         Ok(store) => store.registry_server(&environment.slug).await,
         Err(_) => None,
     };
-    let runtime = Application::query()
+    let application = Application::query()
         .filter(Application::id.eq(environment.application_id))
         .first()
         .await
         .ok()
-        .flatten()
-        .map(|application| application.runtime)
+        .flatten();
+    let runtime = application
+        .as_ref()
+        .map(|application| application.runtime.clone())
         .unwrap_or_else(|| "laravel-rust".to_string());
+    let application_slug = application
+        .as_ref()
+        .map(|application| application.slug.clone())
+        .unwrap_or_default();
+    let repository = match &application {
+        Some(application) => repository_facts_for(application).await,
+        None => None,
+    };
     let doctor = doctor_report(
         &runtime,
+        &application_slug,
         &spec,
         &applied_variables,
         &secret_keys,
@@ -439,6 +497,7 @@ pub async fn show(environment: Environment, Query(query): Query<VariablesQuery>)
             .get("enabled")
             .and_then(serde_json::Value::as_bool)
             .unwrap_or(false),
+        repository.as_ref(),
     );
     let canary_analysis = if spec.get("canaryImage").and_then(serde_json::Value::as_str).is_some() {
         let traffic = crate::services::route_traffic::current().await;

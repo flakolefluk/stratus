@@ -1771,7 +1771,7 @@ paths:
       - $ref: "#/components/parameters/EnvironmentSlug"
     get:
       operationId: environmentDoctor
-      summary: Check an environment's configuration against its runtime's doctor rules
+      summary: Check an environment's configuration against its runtime's doctor rules and show the effective runtime summary
       responses:
         "200":
           description: Doctor report with blockers, warnings, and info checks
@@ -9907,7 +9907,7 @@ components:
           type: integer
     DoctorReport:
       type: object
-      required: [status, counts, checks]
+      required: [status, counts, checks, runtime]
       properties:
         status:
           type: string
@@ -9917,6 +9917,36 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/DoctorCheck"
+        runtime:
+          $ref: "#/components/schemas/RuntimeSummary"
+    RuntimeSummary:
+      type: object
+      required: [runtime, schedule_command, queue_command, deploy_command, health_path, health_initial_delay_seconds, health_period_seconds, worker_sizing]
+      properties:
+        runtime:
+          type: string
+        php_version:
+          type: [string, "null"]
+        server:
+          type: [string, "null"]
+        octane_workers:
+          type: [integer, "null"]
+        octane_workers_source:
+          type: [string, "null"]
+        schedule_command:
+          type: string
+        queue_command:
+          type: string
+        deploy_command:
+          type: [string, "null"]
+        health_path:
+          type: string
+        health_initial_delay_seconds:
+          type: [integer, "null"]
+        health_period_seconds:
+          type: [integer, "null"]
+        worker_sizing:
+          type: string
     EnvironmentDoctor:
       type: object
       required: [environment, doctor]

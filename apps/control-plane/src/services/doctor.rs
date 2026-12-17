@@ -1,14 +1,15 @@
 //! Environment doctor: configuration checks that need only the environment
-//! spec.
+//! spec (plus best-effort repository facts for PHP manifests).
 //!
-//! Rules come from `packages/runtime-specs/laravel-rust.yaml` and
-//! `docs/05-dogfood-siren.md` §3.6. Nothing here inspects the running app or
-//! the cluster, so a report is cheap, deterministic, and safe to run on every
-//! environment page load.
+//! Rules come from `packages/runtime-specs/{laravel-rust,php-laravel}.yaml`
+//! and `docs/37-laravel-php-runtime-plan.md`. Nothing here inspects the running
+//! app or the cluster, so a report is cheap, deterministic, and safe to run on
+//! every environment page load.
 
 use std::collections::BTreeMap;
 
 use serde::Serialize;
+use stratus_domain::PhpServer;
 
 /// One finding. `severity` is `blocker`, `warning`, or `info`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -16,6 +17,15 @@ pub struct Check {
     pub id: &'static str,
     pub severity: &'static str,
     pub message: String,
+}
+
+/// Best-effort repository facts used for manifest/extension checks.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct RepositoryFacts {
+    /// File names at the application root.
+    pub files: Vec<String>,
+    /// Raw `composer.json` text when the file exists and could be fetched.
+    pub composer_json: Option<String>,
 }
 
 /// The spec-derived inputs a report needs.
@@ -26,6 +36,12 @@ pub struct EnvironmentFacts<'a> {
     pub replicas: u32,
     pub resources: Vec<String>,
     pub reverb_enabled: bool,
+    /// Prebuilt image on the environment spec, when one is set.
+    pub image: Option<&'a str>,
+    /// Explicit pre-rollout deploy command on the environment spec.
+    pub deploy_command: Option<&'a str>,
+    /// Repository facts, when the organization has a connected forge token.
+    pub repository: Option<&'a RepositoryFacts>,
 }
 
 impl<'a> EnvironmentFacts<'a> {
@@ -184,6 +200,30 @@ fn diagnose_laravel_rust(facts: &EnvironmentFacts<'_>) -> Vec<Check> {
     blockers
 }
 
+/// Extensions baked into the Laravel PHP base image matrix
+/// (`deploy/images/php/Dockerfile`).
+const PHP_BASE_EXTENSIONS: [&str; 19] = [
+    "bcmath",
+    "ctype",
+    "curl",
+    "dom",
+    "exif",
+    "fileinfo",
+    "gd",
+    "intl",
+    "mbstring",
+    "openssl",
+    "opcache",
+    "pcntl",
+    "pdo_mysql",
+    "pdo_pgsql",
+    "pgsql",
+    "redis",
+    "sodium",
+    "xml",
+    "zip",
+];
+
 fn diagnose_laravel_php(facts: &EnvironmentFacts<'_>) -> Vec<Check> {
     let mut blockers = Vec::new();
     let mut warnings = Vec::new();
@@ -220,6 +260,25 @@ fn diagnose_laravel_php(facts: &EnvironmentFacts<'_>) -> Vec<Check> {
                 format!("PHP_VERSION={other} is not supported by the PHP base image matrix; use 8.5 or 8.6."),
             )),
         }
+    }
+
+    let server = match facts.value("PHP_RUNTIME") {
+        None => Some(PhpServer::Fpm),
+        Some(raw) => match PhpServer::parse(raw) {
+            Some(server) => Some(server),
+            None => {
+                blockers.push(check(
+                    "unsupported_php_runtime",
+                    "blocker",
+                    format!("PHP_RUNTIME={raw} is not supported; use fpm or octane."),
+                ));
+                None
+            }
+        },
+    };
+
+    if let Err(error) = crate::services::build::resolve_octane_workers("php-laravel", Some(facts.env)) {
+        blockers.push(check("invalid_octane_workers", "blocker", error));
     }
 
     if facts.production_like() && facts.is("DB_CONNECTION", "sqlite") {
@@ -265,6 +324,21 @@ fn diagnose_laravel_php(facts: &EnvironmentFacts<'_>) -> Vec<Check> {
         ));
     }
 
+    if let Some(image) = facts.image.map(str::trim).filter(|image| !image.is_empty())
+        && facts
+            .deploy_command
+            .map(str::trim)
+            .is_none_or(|command| command.is_empty())
+    {
+        warnings.push(check(
+            "prebuilt_deploy_command",
+            "warning",
+            format!(
+                "Prebuilt image {image} has no deployCommand; migrations will not run before rollout. Set deployCommand to `php artisan migrate --force` if the app needs migrations."
+            ),
+        ));
+    }
+
     if let Some(warning) = secret_in_spec_check(facts) {
         warnings.push(warning);
     }
@@ -277,6 +351,30 @@ fn diagnose_laravel_php(facts: &EnvironmentFacts<'_>) -> Vec<Check> {
         ));
     }
 
+    if let Some(repository) = facts.repository {
+        repository_checks(facts, server, repository, &mut blockers, &mut warnings);
+    }
+
+    if server == Some(PhpServer::Octane) {
+        info.push(check(
+            "php_octane_runtime",
+            "info",
+            "PHP_RUNTIME=octane serves through FrankenPHP (`php artisan octane:start --server=frankenphp --host=0.0.0.0 --port=8080`); worker count comes from OCTANE_WORKERS/LARAVEL_CLOUD_OCTANE_WORKERS or one third of the FPM pool.",
+        ));
+    }
+
+    info.push(check(
+        "queue_worker_guidance",
+        "info",
+        "Queues default to `php artisan queue:work --queue=<name>` (explicit `php artisan horizon` wins); worker pods inherit the environment CPU/memory sizing with a 90 s termination grace. Keep durable workers awake.",
+    ));
+
+    info.push(check(
+        "schedule_guidance",
+        "info",
+        "The scheduler runs `php artisan schedule:run` every minute and `schedule:list` runs `php artisan schedule:list`.",
+    ));
+
     info.push(check(
         "trust_proxies",
         "info",
@@ -286,6 +384,140 @@ fn diagnose_laravel_php(facts: &EnvironmentFacts<'_>) -> Vec<Check> {
     blockers.extend(warnings);
     blockers.extend(info);
     blockers
+}
+
+fn repository_checks(
+    facts: &EnvironmentFacts<'_>,
+    server: Option<PhpServer>,
+    repository: &RepositoryFacts,
+    blockers: &mut Vec<Check>,
+    warnings: &mut Vec<Check>,
+) {
+    let has = |name: &str| repository.files.iter().any(|file| file.eq_ignore_ascii_case(name));
+    if has("composer.json") && !has("composer.lock") {
+        warnings.push(check(
+            "missing_composer_lock",
+            "warning",
+            "composer.lock is not committed; builds may resolve different dependency versions. Commit composer.lock.",
+        ));
+    }
+    if has("package.json")
+        && !["package-lock.json", "pnpm-lock.yaml", "yarn.lock"]
+            .iter()
+            .any(|lock| has(lock))
+    {
+        warnings.push(check(
+            "missing_package_lock",
+            "warning",
+            "package.json has no committed lockfile (package-lock.json, pnpm-lock.yaml, or yarn.lock); npm ci may fail or drift.",
+        ));
+    }
+
+    let Some(manifest) = repository
+        .composer_json
+        .as_deref()
+        .and_then(|text| serde_json::from_str::<serde_json::Value>(text).ok())
+    else {
+        return;
+    };
+
+    let require = manifest.get("require").and_then(serde_json::Value::as_object);
+    let required_package = |name: &str| {
+        ["require", "require-dev"].iter().any(|section| {
+            manifest
+                .get(section)
+                .and_then(serde_json::Value::as_object)
+                .is_some_and(|packages| packages.keys().any(|key| key.eq_ignore_ascii_case(name)))
+        })
+    };
+
+    let php_constraint = manifest
+        .pointer("/config/platform/php")
+        .and_then(serde_json::Value::as_str)
+        .or_else(|| {
+            require
+                .and_then(|packages| packages.get("php"))
+                .and_then(serde_json::Value::as_str)
+        });
+    if let Some(constraint) = php_constraint {
+        let versions = php_versions(constraint);
+        if let Some((major, minor)) = versions.iter().min() {
+            if *major < 8 || (*major == 8 && *minor < 3) {
+                blockers.push(check(
+                    "unsupported_php_requirement",
+                    "blocker",
+                    format!(
+                        "composer.json requires PHP {constraint}; the PHP base image matrix supports 8.5 and 8.6 (legacy 8.3/8.4). Raise the PHP requirement or use 8.5."
+                    ),
+                ));
+            } else if *major == 8 && (*minor == 3 || *minor == 4) {
+                warnings.push(check(
+                    "legacy_php_requirement",
+                    "warning",
+                    format!(
+                        "composer.json requires PHP {constraint}; 8.3/8.4 are legacy. Prefer 8.5 or 8.6 (set config.platform.php to 8.5)."
+                    ),
+                ));
+            }
+        }
+    }
+
+    if let Some(packages) = require {
+        let missing = packages
+            .keys()
+            .filter_map(|key| key.to_ascii_lowercase().strip_prefix("ext-").map(ToString::to_string))
+            .filter(|extension| !PHP_BASE_EXTENSIONS.contains(&extension.as_str()))
+            .collect::<Vec<_>>();
+        if !missing.is_empty() {
+            blockers.push(check(
+                "missing_php_extension",
+                "blocker",
+                format!(
+                    "composer.json requires PHP extension(s) not in the base image: {}. Remove the requirement or add a custom image extension before deploying.",
+                    missing.join(", ")
+                ),
+            ));
+        }
+    }
+
+    if server == Some(PhpServer::Octane) && !required_package("laravel/octane") {
+        warnings.push(check(
+            "octane_package_missing",
+            "warning",
+            "PHP_RUNTIME=octane is set but composer.json does not require laravel/octane; `php artisan octane:start` will fail at boot.",
+        ));
+    }
+    if facts.reverb_enabled && !required_package("laravel/reverb") {
+        warnings.push(check(
+            "reverb_package_missing",
+            "warning",
+            "Managed Reverb is attached but composer.json does not require laravel/reverb; the app cannot broadcast over Reverb.",
+        ));
+    }
+}
+
+/// Extract `major.minor` PHP versions mentioned in a Composer constraint.
+fn php_versions(constraint: &str) -> Vec<(u32, u32)> {
+    let bytes = constraint.as_bytes();
+    let mut versions = Vec::new();
+    let mut index = 0;
+    while index + 2 < bytes.len() {
+        if bytes[index].is_ascii_digit()
+            && bytes[index + 1] == b'.'
+            && bytes[index + 2].is_ascii_digit()
+            && (index == 0 || !bytes[index - 1].is_ascii_digit())
+        {
+            let major = (bytes[index] - b'0') as u32;
+            let minor = (bytes[index + 2] - b'0') as u32;
+            if matches!(major, 7 | 8) {
+                versions.push((major, minor));
+            }
+            index += 3;
+        } else {
+            index += 1;
+        }
+    }
+    versions
 }
 
 /// Worst severity present, as a short status for badges and exit codes.
@@ -301,7 +533,7 @@ pub fn status(checks: &[Check]) -> &'static str {
 
 #[cfg(test)]
 mod tests {
-    use super::{EnvironmentFacts, diagnose, status};
+    use super::{EnvironmentFacts, RepositoryFacts, diagnose, status};
 
     fn facts<'a>(env: &'a std::collections::BTreeMap<String, String>) -> EnvironmentFacts<'a> {
         EnvironmentFacts {
@@ -310,6 +542,9 @@ mod tests {
             replicas: 1,
             resources: Vec::new(),
             reverb_enabled: false,
+            image: None,
+            deploy_command: None,
+            repository: None,
         }
     }
 
@@ -451,6 +686,9 @@ mod tests {
             replicas: 1,
             resources: Vec::new(),
             reverb_enabled: false,
+            image: None,
+            deploy_command: None,
+            repository: None,
         }
     }
 
@@ -464,11 +702,24 @@ mod tests {
         ]);
         let checks = super::diagnose_for("php-laravel", &php_facts(&env));
 
-        assert_eq!(ids(&checks), vec!["secret_in_spec", "trust_proxies"]);
+        assert_eq!(
+            ids(&checks),
+            vec![
+                "secret_in_spec",
+                "queue_worker_guidance",
+                "schedule_guidance",
+                "trust_proxies"
+            ]
+        );
         assert!(
             checks
                 .iter()
                 .any(|check| check.id == "trust_proxies" && check.message.contains("Laravel"))
+        );
+        assert!(
+            checks
+                .iter()
+                .any(|check| check.id == "queue_worker_guidance" && check.message.contains("90 s"))
         );
     }
 
@@ -478,6 +729,8 @@ mod tests {
             ("APP_ENV".to_string(), "production".to_string()),
             ("APP_DEBUG".to_string(), "true".to_string()),
             ("PHP_VERSION".to_string(), "8.2".to_string()),
+            ("PHP_RUNTIME".to_string(), "swoole".to_string()),
+            ("OCTANE_WORKERS".to_string(), "0".to_string()),
             ("DB_CONNECTION".to_string(), "sqlite".to_string()),
             ("FILESYSTEM_DISK".to_string(), "s3".to_string()),
         ]);
@@ -486,6 +739,8 @@ mod tests {
         assert!(ids(&checks).contains(&"app_debug"));
         assert!(ids(&checks).contains(&"missing_app_key"));
         assert!(ids(&checks).contains(&"unsupported_php_version"));
+        assert!(ids(&checks).contains(&"unsupported_php_runtime"));
+        assert!(ids(&checks).contains(&"invalid_octane_workers"));
         assert!(ids(&checks).contains(&"sqlite_production"));
         assert_eq!(status(&checks), "blockers");
     }
@@ -518,5 +773,103 @@ mod tests {
             assert!(ids(&checks).contains(&id), "missing {id}");
         }
         assert_eq!(status(&checks), "warnings");
+    }
+
+    #[test]
+    fn php_flags_prebuilt_deploy_command_and_octane_mode() {
+        let env = std::collections::BTreeMap::from([
+            ("APP_ENV".to_string(), "production".to_string()),
+            ("APP_KEY".to_string(), "base64:key".to_string()),
+            ("PHP_RUNTIME".to_string(), "octane".to_string()),
+            ("FILESYSTEM_DISK".to_string(), "s3".to_string()),
+        ]);
+        let mut facts = php_facts(&env);
+        facts.image = Some("ghcr.io/acme/app:1");
+        let checks = super::diagnose_for("php-laravel", &facts);
+        assert!(ids(&checks).contains(&"prebuilt_deploy_command"));
+        assert!(ids(&checks).contains(&"php_octane_runtime"));
+
+        let mut with_command = php_facts(&env);
+        with_command.image = Some("ghcr.io/acme/app:1");
+        with_command.deploy_command = Some("php artisan migrate --force");
+        let checks = super::diagnose_for("php-laravel", &with_command);
+        assert!(!ids(&checks).contains(&"prebuilt_deploy_command"));
+    }
+
+    #[test]
+    fn php_repository_checks_lockfiles_php_version_and_extensions() {
+        let env = std::collections::BTreeMap::from([
+            ("APP_ENV".to_string(), "production".to_string()),
+            ("APP_KEY".to_string(), "base64:key".to_string()),
+            ("PHP_RUNTIME".to_string(), "octane".to_string()),
+            ("FILESYSTEM_DISK".to_string(), "s3".to_string()),
+        ]);
+        let repository = RepositoryFacts {
+            files: vec!["composer.json".to_string(), "package.json".to_string()],
+            composer_json: Some(
+                serde_json::json!({
+                    "require": {
+                        "php": "^8.2",
+                        "laravel/framework": "^12.0",
+                        "ext-mbstring": "*",
+                        "ext-imagick": "*"
+                    }
+                })
+                .to_string(),
+            ),
+        };
+        let mut facts = php_facts(&env);
+        facts.reverb_enabled = true;
+        facts.repository = Some(&repository);
+        let checks = super::diagnose_for("php-laravel", &facts);
+
+        assert!(ids(&checks).contains(&"missing_composer_lock"));
+        assert!(ids(&checks).contains(&"missing_package_lock"));
+        assert!(ids(&checks).contains(&"unsupported_php_requirement"));
+        assert!(ids(&checks).contains(&"missing_php_extension"));
+        assert!(ids(&checks).contains(&"octane_package_missing"));
+        assert!(ids(&checks).contains(&"reverb_package_missing"));
+        let extension = checks
+            .iter()
+            .find(|check| check.id == "missing_php_extension")
+            .expect("extension check");
+        assert!(extension.message.contains("imagick"));
+        assert!(!extension.message.contains("mbstring"));
+        assert_eq!(status(&checks), "blockers");
+
+        let clean = RepositoryFacts {
+            files: vec![
+                "composer.json".to_string(),
+                "composer.lock".to_string(),
+                "package.json".to_string(),
+                "package-lock.json".to_string(),
+            ],
+            composer_json: Some(
+                serde_json::json!({
+                    "require": {
+                        "php": "^8.5",
+                        "laravel/framework": "^12.0",
+                        "laravel/octane": "^2.0",
+                        "laravel/reverb": "^1.0",
+                        "ext-mbstring": "*"
+                    }
+                })
+                .to_string(),
+            ),
+        };
+        let mut facts = php_facts(&env);
+        facts.reverb_enabled = true;
+        facts.repository = Some(&clean);
+        let checks = super::diagnose_for("php-laravel", &facts);
+        for id in [
+            "missing_composer_lock",
+            "missing_package_lock",
+            "unsupported_php_requirement",
+            "missing_php_extension",
+            "octane_package_missing",
+            "reverb_package_missing",
+        ] {
+            assert!(!ids(&checks).contains(&id), "unexpected {id}");
+        }
     }
 }

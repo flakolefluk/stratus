@@ -648,7 +648,9 @@ async fn start_deployment(
         })
     });
     let tag = build_tag(deployment_id);
-    let build_env = if stratus_domain::RuntimeKind::parse(&application.runtime) == Some(stratus_domain::RuntimeKind::LaravelPhp) {
+    let build_env = if stratus_domain::RuntimeKind::parse(&application.runtime)
+        == Some(stratus_domain::RuntimeKind::LaravelPhp)
+    {
         crate::services::environments::EnvironmentTarget::with_client(cluster.client.clone(), cluster.namespace.clone())
             .variables(&environment.slug)
             .await

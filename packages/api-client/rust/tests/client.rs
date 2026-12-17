@@ -264,11 +264,14 @@ fn decodes_scheduled_runs_and_retention_preview() {
     assert_eq!(retry.retried, 26);
 
     let doctor: stratus_api::EnvironmentDoctor = serde_json::from_str(
-        r#"{"environment":"staging","doctor":{"status":"warnings","counts":{"blockers":0,"warnings":1,"info":2},"checks":[{"id":"secret_in_spec","severity":"warning","message":"move it to a secret"}]}}"#,
+        r#"{"environment":"staging","doctor":{"status":"warnings","counts":{"blockers":0,"warnings":1,"info":2},"checks":[{"id":"secret_in_spec","severity":"warning","message":"move it to a secret"}],"runtime":{"runtime":"php-laravel","php_version":"8.5","server":"fpm","octane_workers":null,"octane_workers_source":null,"schedule_command":"php artisan schedule:run","queue_command":"php artisan queue:work --queue=<name>","deploy_command":"php artisan migrate --force","health_path":"/up","health_initial_delay_seconds":10,"health_period_seconds":5,"worker_sizing":"workers"}}}"#,
     )
     .expect("doctor");
     assert_eq!(doctor.doctor.counts.warnings, 1);
     assert_eq!(doctor.doctor.checks[0].id, "secret_in_spec");
+    assert_eq!(doctor.doctor.runtime.runtime, "php-laravel");
+    assert_eq!(doctor.doctor.runtime.server.as_deref(), Some("fpm"));
+    assert_eq!(doctor.doctor.runtime.octane_workers, None);
 
     let purge: stratus_api::CachePurge =
         serde_json::from_str(r#"{"purged":true,"environment":"staging","tag":null,"path":null}"#).expect("purge");
