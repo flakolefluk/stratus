@@ -281,8 +281,29 @@ def main() -> int:
     check((monorepo_dir / "public" / "index.php").is_file(), "monorepo fixture exposes public/index.php")
     check(not (IMAGE_DIR / "fixtures" / "monorepo" / "composer.json").exists(), "monorepo fixture has no root composer.json")
 
+    # Negative doctor fixtures (docs/37 §7 item 8): each manifest keeps the
+    # incompatible requirement it is meant to trigger in the PHP doctor.
+    negative_dir = IMAGE_DIR / "fixtures" / "negative"
+    unsupported_dir = negative_dir / "unsupported-app"
+    unsupported = json.loads((unsupported_dir / "composer.json").read_text())
+    check(unsupported["name"] == "stratus/php-negative-unsupported", "unsupported fixture composer name")
+    check(unsupported["require"]["php"] == "^8.2", "unsupported fixture requires legacy PHP")
+    check(unsupported["require"]["ext-imagick"] == "*", "unsupported fixture requires a missing extension")
+    check(unsupported["require"]["ext-mbstring"] == "*", "unsupported fixture requires a base extension")
+    check(not (unsupported_dir / "composer.lock").exists(), "unsupported fixture should omit composer.lock")
+    incomplete_dir = negative_dir / "incomplete-app"
+    incomplete = json.loads((incomplete_dir / "composer.json").read_text())
+    check(incomplete["name"] == "stratus/php-negative-incomplete", "incomplete fixture composer name")
+    check(incomplete["require"]["php"] == "^8.5", "incomplete fixture requires supported PHP")
+    check("ext-" not in json.dumps(incomplete["require"]), "incomplete fixture should not require extra extensions")
+    check(not (incomplete_dir / "composer.lock").exists(), "incomplete fixture should omit composer.lock")
+    incomplete_package = json.loads((incomplete_dir / "package.json").read_text())
+    check("vite" in incomplete_package["devDependencies"], "incomplete fixture package.json has a build dependency")
+    for lock in ("package-lock.json", "pnpm-lock.yaml", "yarn.lock"):
+        check(not (incomplete_dir / lock).exists(), f"incomplete fixture should omit {lock}")
+
     print(
-        "ok: php base image matrix ({} tags, {} extensions) matches fixture, runtime spec, workflow, local path, Phase 3/7 entrypoint, and Phase 5-7 fixture app and monorepo fixture".format(
+        "ok: php base image matrix ({} tags, {} extensions) matches fixture, runtime spec, workflow, local path, Phase 3/7 entrypoint, Phase 5-7 fixture app, monorepo fixture, and negative doctor fixtures".format(
             len(fixture["tags"]), len(fixture["extensions"])
         )
     )

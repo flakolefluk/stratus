@@ -199,6 +199,7 @@
 > - **794** Laravel PHP fixture Reverb injection and gateway WebSocket routing (`php artisan reverb:start` runtime command, fixture `.env` `REVERB_*`/`VITE_REVERB_*`/`PUSHER_*` reporting, fixture Pusher WebSocket handshake; live deploy/attach/WS upgrade/detach verified)
 > - **795** Laravel PHP fixture Reverb publish and gateway fan-out (concurrent fixture Pusher server: channel subscribe, ping/pong, `/apps/<id>/events` + `/batch_events` publish, event delivery; live 2-replica gateway fan-out publish/WS receive verified)
 > - **796** Laravel PHP monorepo root-directory fixture (`root_directory` normalized in build-plan/Dockerfile `COPY`, GitHub detection honors configured root; committed monorepo fixture, live in-cluster build + default migrate deploy verified)
+> - **797** Laravel PHP negative/doctor fixtures (committed `fixtures/negative/` manifests + doctor tests, explicit fix wording, live API/CLI/MCP blockers and repository-fact checks via local GitHub stub)
 
 > Remaining v1.0: published images, a real host, keyless cosign, and
 > multi-node HA.
@@ -269,11 +270,12 @@
   (`manual-180`, `manual-250`), `stratus/rust` (`1.100-bookworm`), and
   `stratus/php` (`8.5-fpm-bookworm`, Phase 3 entrypoint refreshed loop 784,
   Phase 7 Octane entrypoint refreshed loop 788); cert-manager v1.21.3
-  with the `stratus-ca` issuer; disk **~4.4 GB free** on `/` at loop 796
+  with the `stratus-ca` issuer; disk **~4.3 GB free** on `/` at loop 797
   (release target lives on the SSD `/Volumes/PortableSSD/stratus-release-target`;
   control plane/operator rebuilt there and copied to `/tmp`); control plane
-  restarted at loop 796 (PHP monorepo `root_directory` support + root-aware
-  GitHub detection, `STRATUS_BUILD_BASE_IMAGE_PHP` still set in
+  restarted at loop 797 (negative doctor fixtures + fix wording; loop 796
+  monorepo `root_directory` support + root-aware GitHub detection,
+  `STRATUS_BUILD_BASE_IMAGE_PHP` still set in
   `/tmp/start-cp-keyfile.sh`), CLI rebuilt at loop 793 (MCP rebuilt at loop
   792: 291 MCP tools,
   `ship`/`app-update --runtime`, runtime summary in doctor, `env-status`
@@ -312,7 +314,7 @@
 - **Tooling:** `kind` v0.33.0 is installed in `~/.local/bin` (a real second
   cluster is now easy); Helm is available. A second cluster needs its own
   operator process with that cluster's kubeconfig and the shared sealing key.
-- **Tests:** domain **64**, **351** control-plane + 33 operator,
+- **Tests:** domain **64**, **353** control-plane + 33 operator,
   gateway 48 (33 lib + 15 bin), Siren 93, secrets 10, 9 Go provider unit tests + 2 acceptance, php-image 1,
   291 MCP tools, CLI 6, fleet rehearsal 2, secret-scan/release-artifacts 6,
   docs-site 5; Rust client 243 models / 362 methods; 362 REST
@@ -341,6 +343,30 @@
   `make ci` had drifted since the earlier loops (6 files unformatted plus 8
   clippy warnings in control-plane/operator code); this loop fixed them and
   `make ci` now passes end to end.
+- **Loop 797 shipped:** Laravel PHP negative/doctor fixtures. Added committed
+  `deploy/images/php/fixtures/negative/unsupported-app` (`php ^8.2`,
+  `ext-imagick`, no `composer.lock`) and `incomplete-app` (`php ^8.5`, no
+  `composer.lock`, `package.json` without a lockfile) manifests; Rust doctor
+  tests load the fixtures from disk and assert check IDs, severities, and fix
+  wording; `scripts/test-php-image.py` snapshot-checks both manifests. Doctor
+  messages now include concrete fixes (`Set APP_DEBUG=false`,
+  `php artisan key:generate --show`, `composer update --lock`, commit a
+  package lockfile). Verified live on kind with throwaway `doctor-negative`
+  app/env (`replicas: 2`, production SQLite/local disk/file cache+session,
+  `PHP_VERSION=8.2`, `PHP_RUNTIME=swoole`, `OCTANE_WORKERS=0`, no APP_KEY):
+  API/CLI/MCP returned status blockers with 6 blockers / 5 warnings and the
+  fix text, CLI exited 1; repository facts verified live through a local
+  GitHub stub with `acme/unsupported` (blockers unsupported_php_requirement +
+  missing_php_extension, warning missing_composer_lock) and
+  `acme/incomplete` (warnings missing_composer_lock, missing_package_lock,
+  octane_package_missing). Cleanup: apps 204, GitHub disconnected, stub
+  stopped, control plane restarted on the normal launcher; 6 pods, 0 Jobs,
+  staging `/up` + `/api/version` 200, API health 200, disk **~4.3 GiB free**
+  on `/`. Tests control plane **353** (+2), php-image 1 extended; fmt clean;
+  release rebuilt via watchdog and restarted detached. Next candidate:
+  Laravel PHP private Composer authentication live proof (BuildKit
+  `composer_auth` secret; token absent from image, layers, and logs —
+  docs/37 §7 item 7).
 - **Loop 796 shipped:** Laravel PHP monorepo root-directory fixture.
   `crates/domain/src/build.rs` adds `BuildSpec.root_directory` and
   `normalize_root_directory` (relative path components only; `..`, absolute,
@@ -4356,10 +4382,17 @@ vertical slice.
 > invalid root 422, full cleanup. Details in `docs/07` and the loop 796 entry
 > above.
 >
-> **Next candidate — Laravel PHP negative/doctor fixtures.** Exercise the PHP
-> doctor blockers from docs/37 §7 item 8 live (e.g. SQLite production, missing
-> `APP_KEY`, local disk/file session, unsupported PHP version, missing
-> extension) and verify each returns a clear blocker/fix through API/CLI/MCP.
+> **Shipped at loop 797 — Laravel PHP negative/doctor fixtures.** Committed
+> negative manifests (`fixtures/negative/unsupported-app` and
+> `incomplete-app`), Rust fixture tests, Python snapshot checks, explicit fix
+> wording on doctor messages, and live API/CLI/MCP verification of blockers +
+> repository facts (local GitHub stub). Details in `docs/07` and the loop 797
+> entry above.
+>
+> **Next candidate — Laravel PHP private Composer authentication live proof.**
+> Exercise docs/37 §7 item 7: private Composer repository credentials via the
+> BuildKit `composer_auth` secret, verifying the token never appears in the
+> built image, layers, or build logs through the live in-cluster build path.
 > Other v1.0 items remain blocked/decision-bound per the list above.
 >
 > Keep disk headroom in mind (~4.5 GB free on `/`; use the SSD target

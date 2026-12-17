@@ -89,7 +89,13 @@
 > end. Loop 795 extended the fixture server to concurrent WebSocket + HTTP
 > handling with channel subscriptions, ping/pong, and Pusher HTTP publish
 > (`POST /apps/<id>/events` / `/batch_events`) so gateway fan-out across two
-> Reverb replicas delivers events to subscribed WebSocket clients.
+> Reverb replicas delivers events to subscribed WebSocket clients. Loop 796
+> added monorepo `root_directory` support and a committed subdirectory fixture.
+> Loop 797 added committed negative doctor fixtures
+> (`fixtures/negative/unsupported-app`, `fixtures/negative/incomplete-app`)
+> with Rust and Python snapshot checks, actionable fix wording on the PHP
+> blocker/warning messages, and live API/CLI/MCP verification of the negative
+> checks (including repository facts through a local GitHub stub).
 > v0.1 remains Laravel Rust only
 > (`docs/05-dogfood-siren.md`, `docs/30-support-matrix.md`) and its launch
 > checklist is unchanged. Nothing here changes the v0.1 scope or acceptance
@@ -526,10 +532,14 @@ Stratus use `DATABASE_URL`/`REDIS_URL`. The plan:
    in-cluster build + default migrate deploy verified on kind)
 7. Private Composer authentication via BuildKit secret (no token in image,
    layers, or logs).
-8. Negative/doctor fixtures: SQLite production, missing `composer.lock`,
+8. ~~Negative/doctor fixtures: SQLite production, missing `composer.lock`,
    missing `APP_KEY`, local disk uploads, file session with replicas >1,
    unsupported PHP version, missing extension; every blocker must fail loudly
-   with a clear fix.
+   with a clear fix.~~ (shipped loop 797: committed `fixtures/negative/`
+   manifests read by control-plane tests and `scripts/test-php-image.py`,
+   explicit fix wording on the doctor messages, live API/CLI/MCP verification
+   of the env blockers/warnings and repository facts via a local GitHub stub;
+   missing `laravel/reverb` package check remains unit-tested)
 
 **E2E acceptance:** on kind (and later a real-host run if available), create
 the app from the fixture repo, connect domains/TLS, deploy with the default

@@ -126,7 +126,7 @@ fn diagnose_laravel_rust(facts: &EnvironmentFacts<'_>) -> Vec<Check> {
         blockers.push(check(
             "app_debug",
             "blocker",
-            "APP_DEBUG is on in a production-like environment; stack traces and config leak.",
+            "APP_DEBUG is on in a production-like environment; stack traces and config leak. Set APP_DEBUG=false.",
         ));
     }
 
@@ -135,7 +135,7 @@ fn diagnose_laravel_rust(facts: &EnvironmentFacts<'_>) -> Vec<Check> {
         blockers.push(check(
             "missing_app_key",
             "blocker",
-            "APP_KEY is not set; sessions, encryption, and cookies fail at boot.",
+            "APP_KEY is not set; sessions, encryption, and cookies fail at boot. Set APP_KEY in the environment secret.",
         ));
     }
 
@@ -233,7 +233,7 @@ fn diagnose_laravel_php(facts: &EnvironmentFacts<'_>) -> Vec<Check> {
         blockers.push(check(
             "app_debug",
             "blocker",
-            "APP_DEBUG is on in a production-like environment; stack traces and config leak.",
+            "APP_DEBUG is on in a production-like environment; stack traces and config leak. Set APP_DEBUG=false.",
         ));
     }
 
@@ -242,7 +242,7 @@ fn diagnose_laravel_php(facts: &EnvironmentFacts<'_>) -> Vec<Check> {
         blockers.push(check(
             "missing_app_key",
             "blocker",
-            "APP_KEY is not set; sessions, encryption, and cookies fail at boot.",
+            "APP_KEY is not set; sessions, encryption, and cookies fail at boot. Set APP_KEY (`php artisan key:generate --show`) as an environment secret.",
         ));
     }
 
@@ -398,7 +398,7 @@ fn repository_checks(
         warnings.push(check(
             "missing_composer_lock",
             "warning",
-            "composer.lock is not committed; builds may resolve different dependency versions. Commit composer.lock.",
+            "composer.lock is not committed; builds may resolve different dependency versions. Commit composer.lock (`composer update --lock`).",
         ));
     }
     if has("package.json")
@@ -409,7 +409,7 @@ fn repository_checks(
         warnings.push(check(
             "missing_package_lock",
             "warning",
-            "package.json has no committed lockfile (package-lock.json, pnpm-lock.yaml, or yarn.lock); npm ci may fail or drift.",
+            "package.json has no committed lockfile (package-lock.json, pnpm-lock.yaml, or yarn.lock); npm ci may fail or drift. Commit a lockfile.",
         ));
     }
 
@@ -743,6 +743,18 @@ mod tests {
         assert!(ids(&checks).contains(&"invalid_octane_workers"));
         assert!(ids(&checks).contains(&"sqlite_production"));
         assert_eq!(status(&checks), "blockers");
+        let message = |id: &str| {
+            checks
+                .iter()
+                .find(|check| check.id == id)
+                .map(|check| check.message.as_str())
+                .unwrap_or_default()
+        };
+        assert!(message("app_debug").contains("Set APP_DEBUG=false"));
+        assert!(message("missing_app_key").contains("php artisan key:generate"));
+        assert!(message("unsupported_php_version").contains("use 8.5 or 8.6"));
+        assert!(message("unsupported_php_runtime").contains("use fpm or octane"));
+        assert!(message("sqlite_production").contains("Postgres or MySQL"));
     }
 
     #[test]
@@ -871,5 +883,93 @@ mod tests {
         ] {
             assert!(!ids(&checks).contains(&id), "unexpected {id}");
         }
+    }
+
+    fn fixture_repository(dir: &str) -> RepositoryFacts {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../deploy/images/php/fixtures")
+            .join(dir);
+        let mut files = std::fs::read_dir(&root)
+            .unwrap_or_else(|error| panic!("fixture {} unreadable: {error}", root.display()))
+            .map(|entry| entry.expect("fixture entry").file_name().to_string_lossy().to_string())
+            .collect::<Vec<_>>();
+        files.sort();
+        RepositoryFacts {
+            files,
+            composer_json: std::fs::read_to_string(root.join("composer.json")).ok(),
+        }
+    }
+
+    #[test]
+    fn php_negative_unsupported_fixture_blocks_with_fixes() {
+        let env = std::collections::BTreeMap::from([
+            ("APP_ENV".to_string(), "production".to_string()),
+            ("APP_KEY".to_string(), "base64:key".to_string()),
+            ("FILESYSTEM_DISK".to_string(), "s3".to_string()),
+        ]);
+        let repository = fixture_repository("negative/unsupported-app");
+        assert!(repository.files.iter().all(|file| file != "composer.lock"));
+        let mut facts = php_facts(&env);
+        facts.repository = Some(&repository);
+        let checks = super::diagnose_for("php-laravel", &facts);
+
+        assert!(ids(&checks).contains(&"missing_composer_lock"));
+        let requirement = checks
+            .iter()
+            .find(|check| check.id == "unsupported_php_requirement")
+            .expect("unsupported PHP requirement blocker");
+        assert_eq!(requirement.severity, "blocker");
+        assert!(requirement.message.contains("^8.2"));
+        assert!(requirement.message.contains("use 8.5"));
+        let extension = checks
+            .iter()
+            .find(|check| check.id == "missing_php_extension")
+            .expect("missing extension blocker");
+        assert_eq!(extension.severity, "blocker");
+        assert!(extension.message.contains("imagick"));
+        assert!(extension.message.contains("custom image extension"));
+        assert!(!extension.message.contains("mbstring"));
+        assert_eq!(status(&checks), "blockers");
+    }
+
+    #[test]
+    fn php_negative_incomplete_fixture_reports_lock_and_package_gaps() {
+        let env = std::collections::BTreeMap::from([
+            ("APP_ENV".to_string(), "production".to_string()),
+            ("APP_KEY".to_string(), "base64:key".to_string()),
+            ("PHP_RUNTIME".to_string(), "octane".to_string()),
+            ("FILESYSTEM_DISK".to_string(), "s3".to_string()),
+        ]);
+        let repository = fixture_repository("negative/incomplete-app");
+        let mut facts = php_facts(&env);
+        facts.reverb_enabled = true;
+        facts.repository = Some(&repository);
+        let checks = super::diagnose_for("php-laravel", &facts);
+
+        for id in [
+            "missing_composer_lock",
+            "missing_package_lock",
+            "octane_package_missing",
+            "reverb_package_missing",
+        ] {
+            assert!(ids(&checks).contains(&id), "missing {id}");
+        }
+        for id in [
+            "unsupported_php_requirement",
+            "missing_php_extension",
+        ] {
+            assert!(!ids(&checks).contains(&id), "unexpected {id}");
+        }
+        let lock = checks
+            .iter()
+            .find(|check| check.id == "missing_composer_lock")
+            .expect("composer lock check");
+        assert!(lock.message.contains("composer update --lock"));
+        let package_lock = checks
+            .iter()
+            .find(|check| check.id == "missing_package_lock")
+            .expect("package lock check");
+        assert!(package_lock.message.contains("Commit a lockfile"));
+        assert_eq!(status(&checks), "warnings");
     }
 }

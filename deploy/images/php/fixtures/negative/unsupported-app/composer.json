@@ -1,0 +1,11 @@
+{
+  "name": "stratus/php-negative-unsupported",
+  "description": "Negative PHP doctor fixture: legacy PHP requirement, missing base extension, no composer.lock",
+  "type": "project",
+  "require": {
+    "php": "^8.2",
+    "laravel/framework": "^12.0",
+    "ext-mbstring": "*",
+    "ext-imagick": "*"
+  }
+}

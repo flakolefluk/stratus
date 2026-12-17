@@ -12271,3 +12271,55 @@ cleanup: apps 204, database dropped, Zot manifest deleted (catalog
 Tests: domain **64** (+2), control plane **351** (+2), client 5 (updated
 BuildPlan model), php-image 1 extended; fmt/clippy clean. Control plane
 release rebuilt via watchdog (76s) and restarted detached.
+
+## Laravel PHP negative/doctor fixtures (loop 797)
+
+Shipped `docs/37` §7 item 8:
+
+- Added committed negative fixtures under
+  `deploy/images/php/fixtures/negative/`:
+  `unsupported-app` (`php ^8.2`, `ext-imagick` beside base `ext-mbstring`,
+  no `composer.lock`) and `incomplete-app` (`php ^8.5`, no `composer.lock`,
+  `package.json` without a lockfile, no Octane/Reverb packages).
+- `services/doctor.rs` messages now name the concrete fix for the shared and
+  PHP blockers/warnings (`APP_DEBUG=false`, `php artisan key:generate --show`,
+  `composer update --lock`, commit a package lockfile); the existing severity
+  model is unchanged. Two control-plane tests load the committed negative
+  manifests from disk and assert the expected check IDs, severities, and fix
+  wording.
+- Extended `scripts/test-php-image.py` to snapshot-check the negative
+  manifests (legacy PHP, missing extension, no locks, build dependency).
+
+Verified live on kind after rebuilding the control plane release via the
+watchdog and restarting detached:
+
+```
+throwaway app doctor-negative (php-laravel) + env doctor-negative
+  (replicas 2, APP_ENV=production, APP_DEBUG=true, PHP_VERSION=8.2,
+   PHP_RUNTIME=swoole, OCTANE_WORKERS=0, DB_CONNECTION=sqlite,
+   CACHE_STORE=file, SESSION_DRIVER=file, QUEUE_CONNECTION=database,
+   FILESYSTEM_DISK=local, BROADCAST_CONNECTION=log, no APP_KEY):
+GET /api/environments/doctor-negative/doctor -> status blockers
+  blockers=6 warnings=5 info=3
+  blockers: app_debug, missing_app_key, unsupported_php_version,
+    unsupported_php_runtime, invalid_octane_workers, sqlite_production
+  warnings: file_cache_replicas, file_session_replicas,
+    database_queue_replicas, local_filesystem, prebuilt_deploy_command
+  messages include fixes (Set APP_DEBUG=false, php artisan key:generate,
+    use 8.5 or 8.6, use fpm or octane, Postgres or MySQL, Use Redis,
+    S3-compatible bucket)
+stratus doctor doctor-negative -> prints the same checks and exits 1
+MCP environment_doctor doctor-negative -> status blockers (6/5)
+repository facts via a local GitHub stub (STRATUS_GITHUB_API_URL) on
+  throwaway apps acme/unsupported + acme/incomplete:
+  unsupported fixture -> blockers unsupported_php_requirement + 
+    missing_php_extension (imagick only), warning missing_composer_lock
+  incomplete fixture -> warnings missing_composer_lock, missing_package_lock,
+    octane_package_missing; no PHP/extension blockers
+  CLI and MCP returned the same repository checks
+cleanup: apps deleted 204 (cascade CR/deployments), GitHub disconnected,
+  stub/CP restored to the normal launcher; 6 pods, 0 Jobs,
+  staging /up + /api/version 200, API health 200, disk ~4.3 GiB free
+```
+
+Tests: control plane **353** (+2), php-image 1 extended; fmt clean.

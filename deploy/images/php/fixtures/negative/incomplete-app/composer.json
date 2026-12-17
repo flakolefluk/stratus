@@ -1,0 +1,9 @@
+{
+  "name": "stratus/php-negative-incomplete",
+  "description": "Negative PHP doctor fixture: missing composer.lock, package lockfile, and Octane/Reverb packages",
+  "type": "project",
+  "require": {
+    "php": "^8.5",
+    "laravel/framework": "^12.0"
+  }
+}
