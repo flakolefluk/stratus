@@ -226,6 +226,7 @@
 > - **821** PHP fixture custom domain with local-CA TLS and HTTPS routing (cert-manager `stratus-ca`, SAN/CA verified; domain-delete and app-delete certificate Secret cleanup fixed live)
 > - **822** PHP fixture custom-domain `forceHttps` redirect through the gateway (HTTP 308 to `https://loop822.php.test/...`, `X-Forwarded-Proto: https` and HTTPS 200 with local-CA `stratus-ca`, toggle off restores HTTP 200, cleanup)
 > - **823** gateway `www.`→apex plus `forceHttps` single-hop redirect fix (`www.example.test` plain HTTP redirects straight to `https://example.test/...` when the apex forces HTTPS; global `GATEWAY_REDIRECT_HTTPS` too; gateway image rebuilt/imported/rolled, live custom-domain probe with local-CA TLS, cleanup)
+> - **824** full `make ci` parity with SSD target (all checks passed, no source drift; domain 64, control plane 372, operator 36, gateway 49, client 5, secrets 10, provider, docs-site 53/54; live API/staging 200, cleanup)
 
 > Remaining v1.0: published images, a real host, keyless cosign, and
 > multi-node HA.
@@ -408,6 +409,20 @@
   `make ci` had drifted since the earlier loops (6 files unformatted plus 8
   clippy warnings in control-plane/operator code); this loop fixed them and
   `make ci` now passes end to end.
+- **Loop 824 shipped:** ran the full local CI gate with the SSD target and
+  disk guard skipped (`STRATUS_CI_SKIP_DISK_CHECK=1
+  STRATUS_CI_TARGET=/Volumes/PortableSSD/stratus-ci-target make ci`) ->
+  **All CI checks passed** (exit 0), confirming fmt/clippy/test parity after
+  loop 823's gateway change with no source drift and no fixes required. Covered
+  domain **64**, gateway **49** (33 lib + 16 bin), generated Rust client **5**
+  with no generator diff, control plane **372** lib tests + clippy/fmt, operator
+  **36** + clippy/fmt, secrets **10**, Terraform provider gofmt/vet/tests and
+  release packaging, SBOM/secret scan, shell/Python script tests, YAML/Helm
+  templates, and docs-site **53 pages / 54 links**. No rebuild or restart
+  needed. Live re-check: 6 default pods, 0 Jobs, apps `[siren]`, 4 certs,
+  Zot catalog `[siren, stratus/php, stratus/rust]`, API health **401/200**,
+  staging HTTP/HTTPS **200**, disk **~3.9 GiB free** on `/`. Next candidate:
+  cover HTTPS `www.<apex>` custom-domain certificates.
 - **Loop 823 shipped:** fixed and live-verified the `www.`→apex plus
   `forceHttps` redirect interaction on a custom domain. `services/gateway/src/main.rs::www_redirect`
   now takes the gateway global HTTPS flag and consults the apex route's
@@ -4212,13 +4227,14 @@ doctor `laravel/reverb` repository-fact check via the local GitHub stub, and
 loop 821 live-verified the PHP fixture custom domain with local-CA TLS
 (`stratus-ca`) and HTTPS routing through the gateway (fixing cert-manager
 target-Secret cleanup on domain delete and certificate removal in the app
-delete cascade), and loop 822 live-verified environment `forceHttps` on a
+delete cascade), loop 822 live-verified environment `forceHttps` on a
 custom domain through the gateway (HTTP 308 to HTTPS, `X-Forwarded-Proto:
 https` honored, HTTPS 200 with the local-CA certificate, toggle off restores
-HTTP 200). The next unblocked candidate is live-verifying and fixing the
-`www.`→apex plus `forceHttps` redirect order on a custom domain so plain HTTP
-`www.<host>` redirects straight to `https://<apex>`; the
-publishing/cold-install blockers
+HTTP 200), loop 823 fixed and live-verified the `www.`→apex plus `forceHttps`
+single-hop redirect, and loop 824 ran the full `make ci` gate with the SSD
+target to confirm fmt/clippy/test parity (all checks passed, no drift). The
+next unblocked candidate is covering HTTPS `www.<apex>` custom-domain
+certificates; the publishing/cold-install blockers
 (registry decision still open in `docs/33-decision-log.md`, fresh-host
 acceptance, keyless cosign, multi-node HA, Actions billing, DNS-01) remain
 blocked/decision-bound. If nothing new is unblocked, reply

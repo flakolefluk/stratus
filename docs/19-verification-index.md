@@ -465,6 +465,7 @@
 | 821 | PHP fixture custom domain with local-CA TLS and HTTPS routing | 13342 |
 | 822 | PHP fixture custom-domain `forceHttps` redirect through the gateway | 13408 |
 | 823 | Custom-domain `www.`→apex plus `forceHttps` single-hop redirect | 13464 |
+| 824 | Full `make ci` parity after the gateway change | 13524 |
 
 The handoff and live state are in `docs/08-current-state.md`; the fleet
 runbook is `docs/14-agent-fleet-operations.md` and the failure-recovery runbook

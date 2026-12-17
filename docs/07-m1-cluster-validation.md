@@ -13518,6 +13518,31 @@ canonical redirect and per-environment `forceHttps`.
   restarted. Final: 6 default pods, 0 Jobs, apps `[siren]`, 4 certificates,
   API health **200** (no-auth **401**), staging HTTP/HTTPS **200**, disk
   **~3.9 GiB free** on `/` (Docker VM **3.5 GiB**).
-- **Next candidate:** run full `make ci` with SSD targets to confirm
-  fmt/clippy/test parity after the gateway change (secondary: cover HTTPS
-  `www.<apex>` custom-domain certificates).
+- **Next candidate:** cover HTTPS `www.<apex>` custom-domain certificates
+  (the secondary from loop 823; the CI-parity check shipped in loop 824).
+
+## Full `make ci` parity after the gateway change (loop 824)
+
+- Ran the full local CI gate with the SSD target and the disk guard skipped
+  because host `/` had ~3.9 GiB free:
+  `STRATUS_CI_SKIP_DISK_CHECK=1
+  STRATUS_CI_TARGET=/Volumes/PortableSSD/stratus-ci-target make ci` ->
+  **All CI checks passed** (exit 0, 968 log lines), no source drift and no
+  fixes required after loop 823's gateway change.
+- Covered: domain **64** (fmt/clippy/test), YAML syntax + `helm template`
+  for app/gateway charts, shell syntax checks plus the Python script tests
+  (backup control plane, fleet rehearsal 2, capacity plan, secret-scan/release
+  artifacts 6, docs-site 5 + 53 pages/54 links, php-image 1); CLI/MCP/gateway
+  checks + fmt clean and gateway **49** tests (33 lib + 16 bin); generated
+  Rust client **5** tests + `generate-rust.py` produced no diff; Terraform
+  provider `gofmt`/`go vet`/unit tests + release packaging; CycloneDX SBOM
+  check and secret scan; secrets **10** (fmt/clippy/test); control plane
+  clippy/fmt clean + **372** lib tests; operator clippy/fmt clean + **36**
+  tests.
+- No code changes, so no control-plane/operator/gateway rebuild or service
+  restart was needed. Live check after CI: kind `stratus` 6 default pods,
+  0 Jobs, apps `[siren]`, 4 certificates (all Ready), Zot catalog
+  `[siren, stratus/php, stratus/rust]`, API health **401** without token /
+  **200** with token, staging HTTP **200** (`Host: staging.siren.local`) and
+  HTTPS **200** with local CA, disk **~3.9 GiB free** on `/`.
+- **Next candidate:** cover HTTPS `www.<apex>` custom-domain certificates.
