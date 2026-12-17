@@ -13169,3 +13169,24 @@ Shipped the loop-812 follow-up in `crates/domain/src/build.rs`:
 - **Next candidate:** refresh PHP runtime docs surfaces (docs/30 support
   matrix, docs/31 roadmap, docs/18 release notes, docs/37 phase table) for
   loops 808-815.
+
+## PHP runtime docs surfaces refresh (loop 816)
+
+- Docs-only loop. Refreshed `docs/30-support-matrix.md`,
+  `docs/31-roadmap.md`, `docs/18-release-notes.md`, and
+  `docs/37-laravel-php-runtime-plan.md` for loops 808-815: PHP 8.6 default,
+  stock Laravel 13 and Octane fixtures live on kind, gateway `waking` 5s
+  scale-to-zero wake proof, doctor image-provenance prebuilt warning fix,
+  Composer-only/lockfile-aware Node build steps, and missing-`APP_KEY`
+  deploy preflight honoring `envFrom` secrets and pending staged env changes.
+  Updated agent interface counts to 363 operations, 243 models / 362 methods,
+  307 CLI commands, 291 MCP tools, 14 resources, 11 prompts.
+- **Verification:** `make docs-check` -> 5 docs-site tests OK, `docs site
+  check: 53 pages, 54 links verified, 683245 archive bytes, deterministic`.
+  Live re-check: API health **200** with token, staging HTTP/HTTPS **200**,
+  6 default pods, 0 Jobs, apps `[siren]`, disk **~2.8 GiB free** on `/`.
+  No Rust rebuild or service restart needed.
+- **Next candidate:** verify PHP 8.5 still builds/deploys the stock Laravel
+  fixture after the 8.6 default promotion; secondary: regenerate
+  `docs/16-interface-reference.md` (missing `GET /deployments`, still shows
+  362 operations).

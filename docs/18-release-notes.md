@@ -1,16 +1,108 @@
-# Release notes: agent-first fleet pass
+# Release notes
 
-> Loops 634-706. ADR-0010 is the decision record; `docs/14` is the operator
-> runbook; `docs/16` is the generated interface reference.
+> Two release passes: the Laravel PHP runtime preview (loops 780-815) and the
+> agent-first fleet surface (loops 634-706). ADR-0010 is the agent decision
+> record; ADR-0011 enables Laravel PHP development for v0.3. `docs/14` is the
+> fleet runbook; `docs/16` is the generated interface reference; `docs/37` is
+> the Laravel PHP runtime plan.
 
-## Highlights
+## Laravel PHP runtime (v0.3 preview, loops 780-815)
+
+Stratus can build and deploy stock Laravel PHP applications on the same
+control plane, operator, gateway, CLI, MCP, and dashboard as Laravel Rust.
+v0.1 remains Laravel Rust only; PHP is developed as the v0.3 second runtime.
+
+### Highlights
+
+- **Runtime abstraction:** `php-laravel` runtime spec, detection from
+  `composer.json`, create/update/import/export validation, build-plan
+  selection, per-runtime doctor dispatch, and runtime surfaces in the API,
+  CLI, MCP, OpenAPI, and dashboard (loop 780).
+- **PHP base images:** PHP 8.5/8.6 FPM + Nginx + Composer + Node matrix,
+  `-octane-bookworm` FrankenPHP variant, local Zot/kind build script,
+  `STRATUS_BUILD_BASE_IMAGE_PHP`, workflow SBOM/scan, and snapshot checks
+  (loops 782/788). **PHP 8.6 is the default** (loop 808), with 8.5 still
+  supported; the 8.6 images build `phpredis` 6.4.0RC3 from source and add
+  `mbstring` fallback when PECL is absent.
+- **Build plan and Dockerfile:** Composer install, cache mounts, temporary
+  non-secret build `.env`, runtime config cache after env rendering, and
+  BuildKit secrets `composer_auth`/`npm_token` (private Composer and npm auth
+  proven live with 401 without auth and no token in logs, image layers, or
+  config; loops 783/798/799). Node steps are gated on `package.json`, run
+  `npm ci` only with `package-lock.json`, and `npm run build` only when
+  `scripts.build` exists (loops 812/813). Monorepo `root_directory` is
+  normalized into the Dockerfile `COPY` and GitHub detection (loop 796), and
+  negative manifests cover unsupported/incomplete apps (loop 797).
+- **Runtime container:** `php-entrypoint` renders runtime-only
+  `/workspace/.env` (0600, uid 1000), prepares storage/bootstrap dirs, runs
+  `php artisan optimize` for `STRATUS_CONFIG_CACHE=runtime`, derives
+  PHP-FPM workers from container memory, supervises Nginx + PHP-FPM with log
+  forwarding and graceful `SIGTERM` drain, and sets `STOPSIGNAL SIGTERM`
+  (loop 784). `PHP_RUNTIME=octane` starts FrankenPHP with memory-derived
+  workers and `OCTANE_WORKERS`/`LARAVEL_CLOUD_OCTANE_WORKERS` override
+  (loop 788).
+- **Deploy lifecycle:** default `php artisan migrate --force`, `/up` probes,
+  `DB_*`/`REDIS_*`/`REVERB_*`/`PUSHER_*` aliases from resources and previews,
+  zero-downtime redeploy/rollback, and scale-to-zero wake (loops 785/786).
+  Deploy-time `php artisan schedule:list` capture wakes sleeping environments
+  at due cron times, with captured wake times/count and next wake timestamp
+  on the status API, dashboard, and CLI (loops 791-793). Managed Reverb runs
+  `php artisan reverb:start` with gateway WebSocket routing and multi-replica
+  publish fan-out (loops 794/795). Previews copy/refresh/drop branch databases
+  and inherit base environment secrets (loops 790/802).
+- **Fixtures and acceptance:** committed `stock-laravel` (Laravel 13.48,
+  Composer/npm locks, migrations, `/fixture`, queue job, scheduler), Octane,
+  preview, Horizon, managed-cache queue depth/purge/autoscale, and PHP 8.6
+  FPM/Octane deployments were proven live on kind; the dev gateway image was
+  rebuilt with the `waking` fix and 5s scale-to-zero wake was verified on
+  both FPM and Octane (loops 800-810).
+- **Doctor and preflight:** PHP doctor rules (Octane/worker validation,
+  prebuilt deploy command, lockfiles, PHP constraints, base extensions,
+  Octane/Reverb packages, queue/schedule guidance) and effective runtime
+  summary (loop 789); prebuilt warning resolved from deployment image
+  provenance so git-built environments do not warn (loop 811).
+  `php-laravel` deploys missing `APP_KEY` return a **422** before enqueueing
+  (loop 814), honoring organization and attached-resource `envFrom` secrets
+  plus pending staged env changes (loop 815).
+
+### Verification
+
+Full live records are in `docs/07-m1-cluster-validation.md`. The pass ended
+with throwaway resources cleaned up: 6 default pods, 0 Jobs, apps `[siren]`,
+staging HTTP/HTTPS 200, and disk ~2.8 GiB free on `/`. Tests at loop 815:
+control plane **371**, domain **64**, CLI 6, MCP 291 tools / 14 resources /
+11 prompts, Rust client 243 models / 362 methods, 363 REST operations, 307
+CLI commands; `scripts/test-php-image.py` passes.
+
+### Compatibility notes
+
+- PHP 8.6 is the default; `PHP_VERSION=8.5` remains supported. Unsupported
+  PHP versions, `PHP_RUNTIME` values, and Octane worker counts return **422**
+  on build-plan/deploy.
+- `APP_KEY` must be present in applied env, the environment Secret,
+  organization secrets, attached-resource `<resource>-env` secrets, or
+  pending staged env edits; otherwise doctor blocks and deploys return **422**.
+- Node build steps are skipped for Composer-only apps, lockfile-less apps skip
+  `npm ci`, and apps without `scripts.build` skip `npm run build`.
+- Build-time secrets come only from BuildKit secrets and are redacted from
+  logs; runtime `.env` is rendered at container start, never baked into
+  images.
+- File uploads still need S3-compatible storage; SQLite in production and
+  file cache/session with multiple replicas remain doctor blockers.
+
+## Agent-first fleet pass (loops 634-706)
+
+ADR-0010 is the decision record; `docs/14` is the operator runbook; `docs/16`
+is the generated interface reference.
+
+### Highlights
 
 Stratus is now usable by external agents as first-class principals. A coding
 agent can discover the API, deploy an app, hit a confirmation or approval gate,
 wait for a human, and retry the exact approved call — while the operator sees
 who did what, from which client and address, at what cost.
 
-### Identity and access
+#### Identity and access
 
 - Token actors (`human`/`agent`), capability scopes (`read`/`deploy`/`manage`/
   `admin`; `write` is legacy admin), organization/application/environment
@@ -22,7 +114,7 @@ who did what, from which client and address, at what cost.
   rotating the secret.
 - Agents cannot decide approvals; human tokens and signed links decide.
 
-### Approvals
+#### Approvals
 
 - Deployment approvals bind image+commit; action approvals bind
   `method|path|body`.
@@ -35,7 +127,7 @@ who did what, from which client and address, at what cost.
 - Per-application approval webhook URL and sealed signing secret override the
   organization defaults (loop 736).
 
-### Usage, cost, and alerts
+#### Usage, cost, and alerts
 
 - Hourly API usage buckets per token/client/actor/environment with shares,
   optional pricing, and CSV.
@@ -47,7 +139,7 @@ who did what, from which client and address, at what cost.
 - Cross-application delivery inspection (`/notifications`, CLI, MCP) and
   read-only review prompts.
 
-### Discovery and operations
+#### Discovery and operations
 
 - Remote MCP (Streamable HTTP) with `read`/`deploy`/`admin` profiles,
   `/llms.txt`, `stratus mcp-config`, resources (applications, environments,
@@ -63,16 +155,16 @@ who did what, from which client and address, at what cost.
   and reproducible `stratus-docs-<version>.tar.gz` attached to chart and
   release packaging (loop 773).
 
-## Verification
+### Verification
 
-Every loop has a live record in `docs/07-m1-cluster-validation.md`. The final
-state: staging runs deployment 249, 6 pods, 0 Jobs, 0 approvals, no queued
+Every loop has a live record in `docs/07-m1-cluster-validation.md`. At loop
+706: staging runs deployment 249, 6 pods, 0 Jobs, 0 approvals, no queued
 deployments, doctor green, health/`/llms.txt`/MCP 200, 7 tokens none expiring.
 
-Tests at this point: **309 control-plane + 31 operator (460)**, MCP 7, CLI 5,
+Tests at that point: **309 control-plane + 31 operator (460)**, MCP 7, CLI 5,
 generated client 5; 360 REST operations and 290 MCP tools.
 
-## Compatibility notes
+### Compatibility notes
 
 - Action digests now include the body; approvals created before loop 668 are
   invalid and must be re-requested.
@@ -88,7 +180,7 @@ generated client 5; 360 REST operations and 290 MCP tools.
 - The audit `client` column and usage `environment_id` were added; old rows
   have nulls.
 
-## Not in this pass
+### Not in this pass
 
 - Published multi-arch images and a cold install on a real host.
 - Zot/BuildKit in the install path, keyless cosign, multi-node HA, real DNS-01.

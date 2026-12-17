@@ -6,7 +6,7 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **814 loops**. Loops 610-633 completed multi-cluster end to
+> Snapshot after **816 loops**. Loops 610-633 completed multi-cluster end to
 > end, closed the egress-enforcement proof, finished route telemetry, added
 > ACME issuance, completed the MySQL/Postgres story, and verified a CNPG
 > install. Loops 634-649 implemented the agent-first program (ADR-0010) end to
@@ -218,6 +218,7 @@
 > - **813** PHP Node steps script/lockfile-aware (`npm ci` only with `package-lock.json`, `npm run build` only with `scripts.build`); committed `fixtures/node-no-lock`, live Composer-only/lockfile-less/stock Node deploys verified
 > - **814** PHP missing-`APP_KEY` deploy preflight (shared doctor fix message; `php-laravel` deploy returns 422 before enqueueing when applied env and the environment Secret lack `APP_KEY`; live throwaway envs verified and cleaned up)
 > - **815** PHP `APP_KEY` from `envFrom` secrets and pending changes (organization + attached-resource `<resource>-env` keys, effective pending env in doctor and deploy preflight; live org/resource/pending add-and-remove probes verified)
+> - **816** PHP runtime docs surfaces refresh (docs/30 support matrix, docs/31 roadmap, docs/18 release notes, docs/37 phase table for loops 808-815; docs site check)
 
 > Remaining v1.0: published images, a real host, keyless cosign, and
 > multi-node HA.
@@ -382,6 +383,24 @@
   `make ci` had drifted since the earlier loops (6 files unformatted plus 8
   clippy warnings in control-plane/operator code); this loop fixed them and
   `make ci` now passes end to end.
+- **Loop 816 shipped:** refreshed the PHP runtime documentation surfaces for
+  loops 808-815. `docs/30-support-matrix.md` now describes the PHP 8.6
+  default, Composer-only/lockfile-aware Node gating, Octane/FPM live
+  fixtures, gateway `waking` 5s wake proof, doctor image provenance, and
+  `APP_KEY` `envFrom`/pending preflight, and updates agent interface counts
+  (363 operations, 243 models / 362 methods, 307 CLI commands, 291 MCP tools,
+  14 resources, 11 prompts). `docs/31-roadmap.md` updates the v0.3 PHP bullet
+  through loop 815. `docs/18-release-notes.md` now has a Laravel PHP runtime
+  v0.3 preview section covering phases 0-9 and follow-ups 791-815 alongside
+  the existing agent-first fleet pass. `docs/37-laravel-php-runtime-plan.md`
+  status and phase table include loops 809/810/811 and the loop-815
+  `APP_KEY` extension. Docs-only change: no Rust rebuild or service restart;
+  `make docs-check` passes. Live re-check: 6 default pods, 0 Jobs, apps
+  `[siren]`, API health 200 with token, staging HTTP/HTTPS 200, disk
+  **~2.8 GiB free** on `/`. Next candidate: verify PHP 8.5 still builds and
+  deploys the stock fixture after the 8.6 default promotion; secondary:
+  regenerate `docs/16-interface-reference.md` (it is missing `GET
+  /deployments` and still shows 362 operations).
 - **Loop 815 shipped:** PHP `APP_KEY` doctor/deploy checks now honor
   `envFrom` secrets and pending staged changes. `services/environments.rs` adds
   `env_from_secret_names`/`env_from_secret_keys` (organization, attached
@@ -5088,11 +5107,16 @@ vertical slice.
 > and pending-removal probes passed and cleaned up. Details in `docs/07` and
 > the loop 815 handoff entry above.
 >
-> **Next candidate — refresh PHP runtime docs surfaces.** Update docs/30
+> **Shipped at loop 816 — PHP runtime docs surfaces refresh.** Updated docs/30
 > support matrix, docs/31 roadmap, docs/18 release notes, and docs/37 phase
-> table for loops 808-815; remaining v0.1 blockers (published images, real
-> host, keyless cosign, multi-node HA, DNS-01, Actions billing) are
-> blocked/decision-bound.
+> table for loops 808-815 (PHP 8.6 default, Octane/FPM live fixtures, gateway
+> 5s wake proof, doctor image provenance, Node gating, `APP_KEY`
+> preflight/`envFrom`/pending), plus current interface counts; `make
+> docs-check` passes. Next candidate: verify PHP 8.5 remains green on the
+> stock fixture after the 8.6 default promotion; secondary: regenerate
+> `docs/16-interface-reference.md` (`GET /deployments` missing, 362 vs 363
+> operations). Remaining v0.1 blockers (published images, real host, keyless
+> cosign, multi-node HA, DNS-01, Actions billing) are blocked/decision-bound.
 >
 > Keep disk headroom in mind (~2.8 GiB free on `/` at loop 815; use the SSD
 > target `/Volumes/PortableSSD/stratus-release-target` and

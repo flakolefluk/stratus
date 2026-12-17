@@ -55,8 +55,16 @@ with real credentials, keyless cosign, and a fresh-host acceptance run. See
   `schedule:list` wake capture + sleeping-env scheduled wake loop 791,
   wake-time observability on environment status/dashboard/CLI loop 792,
   next scheduled wake timestamp loop 793, managed Reverb fixture injection +
-  `php artisan reverb:start` + gateway WebSocket routing loop 794, PHP 8.6
-  default + script/lockfile-aware Node build steps loops 808/812/813).
+  `php artisan reverb:start` + gateway WebSocket routing/fan-out loops 794/795,
+  monorepo `root_directory` + negative doctor fixtures + private
+  Composer/npm build secrets loops 796-799, stock Laravel 13 + Octane +
+  preview + Horizon fixture acceptance loops 800-805, managed-cache queue
+  routing loop 806, PHP 8.6 default + live stock/Octane fixtures loops
+  808/809, gateway `waking` fix + 5s scale-to-zero wake loop 810, doctor
+  image-provenance fix for git-built envs loop 811, Composer-only and
+  script/lockfile-aware Node build steps loops 812/813, missing-`APP_KEY`
+  422 deploy preflight loops 814/815 honoring `envFrom` secrets and pending
+  staged env changes).
 - Runtime catalog and per-runtime doctor rules.
 - ~~Fleet load test (many tokens, concurrent requests, approval storms,
   budget exhaustion) and capacity guidance.~~ Done (loop 763:

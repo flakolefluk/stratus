@@ -23,7 +23,9 @@
 > and stock Node/Vite fixtures live. Loop 814 added a deploy-time **422**
 > preflight for missing `APP_KEY` (sharing the doctor's `missing_app_key`
 > guidance and checking applied env + the environment Secret before
-> enqueueing).
+> enqueueing). Loop 815 extended both doctor and deploy preflight to
+> organization/attached-resource `envFrom` secrets and pending staged env
+> edits using the operator's Secret injection order.
 > Phase 3 (runtime entrypoint/container) shipped in loop 784: real
 > `php-entrypoint` renders `/workspace/.env` from runtime env (0600, uid 1000,
 > atomic), prepares storage/bootstrap dirs, runs `php artisan optimize` only
@@ -137,7 +139,13 @@
 > new rollout succeeds. Loop 809 verified the Octane fixture on that 8.6
 > default: deployment 353 on `stratus/php:8.6-octane-bookworm` served PHP 8.6.0
 > (ZTS) with `mbstring`/`redis`, 5 memory-derived workers, `/up` HTTP+HTTPS
-> 200, `/fixture` db_ok/migrations 4, and a 12s scale-to-zero wake.
+> 200, `/fixture` db_ok/migrations 4, and a 12s scale-to-zero wake. Loop 810
+> rebuilt/imported the dev gateway image with the loop-786 `waking` fix and
+> proved `sleepTimeoutSeconds: 5` scale-to-zero wake on both Octane and FPM
+> (12-13s). Loop 811 fixed the doctor `prebuilt_deploy_command` warning to
+> resolve image provenance from the matching deployment digest, so git-built
+> environments no longer warn and the runtime summary shows the effective
+> default deploy command.
 > v0.1 remains Laravel Rust only
 > (`docs/05-dogfood-siren.md`, `docs/30-support-matrix.md`) and its launch
 > checklist is unchanged. Nothing here changes the v0.1 scope or acceptance
@@ -692,10 +700,13 @@ not every legacy version or Octane at once.
 | 15 | ~~Laravel Horizon + external Valkey fixture~~ (shipped loop 803): `laravel/horizon` ^5.52 + `config/horizon.php` + failing/backlog fixture jobs; live worker deployment, job processed, failed-job surface/retry, queue autoscale 1->3->1; resource-secret env resolution and Laravel PHP Redis prefix/queue keys fixed | 1 |
 | 16 | ~~Laravel Horizon + bundled managed Cache acceptance~~ (shipped loop 805): operator-managed Cache `<cache>-env` `REDIS_URL`/`REDIS_*` aliases, live Horizon deploy/job/failed-job retry, queue depth 58 and autoscale 1->3->1 on managed Valkey; failed-job pod lookup strips managed service FQDN | 1 |
 | 17 | ~~PHP 8.6 fixture acceptance + default promotion~~ (shipped loop 808): PHP 8.6 FPM/Octane Dockerfiles (phpredis 6.4.0RC3 source build + mbstring fallback for images without PECL), both 8.6 tags built/pushed to Zot, live `stock-laravel` deploy on PHP 8.6.0 with `/up`/`/fixture`/migrate/scheduler verified, default moved to 8.6 across runtime spec/control plane/domain, stale `ProgressDeadlineExceeded` retry fix | 1 |
-| 18 | ~~Composer-only build plan~~ (shipped loop 812): default PHP Dockerfile gates Node steps on `package.json`, runtime spec/snapshots updated, live minimal `laravel-app` deploy and stock Node/Vite regression on kind | 1 |
-| 19 | ~~Script/lockfile-aware Node steps~~ (shipped loop 813): PHP build plan runs `npm ci` only with `package-lock.json` and `npm run build` only with `scripts.build`; `fixtures/node-no-lock` fixture, snapshots/spec/doctor-independent checks, live Composer-only/lockfile-less/stock Node deploys | 1 |
-| 20 | ~~Missing-`APP_KEY` deploy preflight~~ (shipped loop 814): shared doctor/deploy message + `resolve_php_app_key`; `php-laravel` deploy returns 422 before enqueueing when `APP_KEY` is absent from applied env and the environment Secret; live throwaway env checks for missing/Secret/env sources and cleanup | 1 |
-| 21 | ~~`APP_KEY` from `envFrom` secrets and pending changes~~ (shipped loop 815): organization/resource/environment secret key collection in operator order + effective pending env for doctor and deploy preflight; live org-secret/resource-secret/pending-add/pending-removal probes | 1 |
+| 18 | ~~Octane fixture on PHP 8.6 default~~ (shipped loop 809): stock fixture live on `stratus/php:8.6-octane-bookworm` with PHP 8.6.0 ZTS, `mbstring`/`redis`, 5 memory-derived workers, `/up`/`/fixture`, migrations 4, 12s scale-to-zero wake | 1 |
+| 19 | ~~Gateway wake fix roll-out + short-timeout wake proof~~ (shipped loop 810): dev gateway image rebuilt/imported with the loop-786 `waking` fix; `sleepTimeoutSeconds: 5` wake verified on Octane and FPM stock fixtures | 1 |
+| 20 | ~~Doctor image provenance for git-built envs~~ (shipped loop 811): prebuilt-warning decision from matching deployment digest, runtime summary exposes effective deploy command, live git-built/prebuilt probes | 1 |
+| 21 | ~~Composer-only build plan~~ (shipped loop 812): default PHP Dockerfile gates Node steps on `package.json`, runtime spec/snapshots updated, live minimal `laravel-app` deploy and stock Node/Vite regression on kind | 1 |
+| 22 | ~~Script/lockfile-aware Node steps~~ (shipped loop 813): PHP build plan runs `npm ci` only with `package-lock.json` and `npm run build` only with `scripts.build`; `fixtures/node-no-lock` fixture, snapshots/spec/doctor-independent checks, live Composer-only/lockfile-less/stock Node deploys | 1 |
+| 23 | ~~Missing-`APP_KEY` deploy preflight~~ (shipped loop 814): shared doctor/deploy message + `resolve_php_app_key`; `php-laravel` deploy returns 422 before enqueueing when `APP_KEY` is absent from applied env and the environment Secret; live throwaway env checks for missing/Secret/env sources and cleanup | 1 |
+| 24 | ~~`APP_KEY` from `envFrom` secrets and pending changes~~ (shipped loop 815): organization/resource/environment secret key collection in operator order + effective pending env for doctor and deploy preflight; live org-secret/resource-secret/pending-add/pending-removal probes | 1 |
 
 ## 9. Decisions and risks to settle before/while building
 
