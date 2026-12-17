@@ -708,13 +708,16 @@ not every legacy version or Octane at once.
 | 23 | ~~Missing-`APP_KEY` deploy preflight~~ (shipped loop 814): shared doctor/deploy message + `resolve_php_app_key`; `php-laravel` deploy returns 422 before enqueueing when `APP_KEY` is absent from applied env and the environment Secret; live throwaway env checks for missing/Secret/env sources and cleanup | 1 |
 | 24 | ~~`APP_KEY` from `envFrom` secrets and pending changes~~ (shipped loop 815): organization/resource/environment secret key collection in operator order + effective pending env for doctor and deploy preflight; live org-secret/resource-secret/pending-add/pending-removal probes | 1 |
 | 25 | ~~PHP 8.5 stock fixture regression after 8.6 default promotion~~ (shipped loop 817): live in-cluster build/deploy of `stock-laravel` on `stratus/php:8.5-fpm-bookworm`, PHP 8.5.13, Composer + Node/Vite, migrations 4, `/up` HTTP/HTTPS 200, `/fixture` healthy, scheduler wake captured; cleanup and override restored | 1 |
+| 26 | ~~PHP 8.5 Octane stock fixture regression after 8.6 default promotion~~ (shipped loop 819): live in-cluster build/deploy of `stock-laravel` on `stratus/php:8.5-octane-bookworm`, PHP 8.5.13 ZTS with `mbstring`/`redis`, 5 memory-derived Octane workers, Composer + Node/Vite, migrations 4, `/up` HTTP/HTTPS 200, `/fixture` healthy, scheduler wake captured; 8.5/8.6 × FPM/Octane matrix complete; cleanup and override restored | 1 |
 
 ## 9. Decisions and risks to settle before/while building
 
 - **PHP version matrix (resolved loop 808):** PHP 8.6 is the default and
   passed the stock Laravel 13 fixture live; PHP 8.5 remains supported in the
   same image matrix and was re-verified live on the fixture in loop 817
-  (PHP 8.5.13). Do not default to 8.4 (active support ends 2026-12-31);
+  (FPM, PHP 8.5.13) and loop 819 (Octane, PHP 8.5.13 ZTS), completing the
+  8.5/8.6 × FPM/Octane stock-fixture matrix. Do not default to 8.4
+  (active support ends 2026-12-31);
   optional legacy 8.3/8.4 tags only for apps pinned there, and no 8.2 (EOL
   2026-12-31). Base images are multi-arch. `PHP_VERSION` is the environment
   setting (with composer.json detection fallback).

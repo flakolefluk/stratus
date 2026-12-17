@@ -6,7 +6,7 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **818 loops**. Loops 610-633 completed multi-cluster end to
+> Snapshot after **819 loops**. Loops 610-633 completed multi-cluster end to
 > end, closed the egress-enforcement proof, finished route telemetry, added
 > ACME issuance, completed the MySQL/Postgres story, and verified a CNPG
 > install. Loops 634-649 implemented the agent-first program (ADR-0010) end to
@@ -221,6 +221,7 @@
 > - **816** PHP runtime docs surfaces refresh (docs/30 support matrix, docs/31 roadmap, docs/18 release notes, docs/37 phase table for loops 808-815; docs site check)
 > - **817** PHP 8.5 stock Laravel fixture regression after 8.6 default promotion (deployment 364, PHP 8.5.13, `/up` + `/fixture` live, cleanup)
 > - **818** interface reference regeneration (docs/16 363 operations + GET /deployments, 264 components, 14 static + 14 templated resources; docs/17 total, docs/19 index)
+> - **819** PHP 8.5 Octane stock Laravel fixture regression after 8.6 default promotion (deployment 365, PHP 8.5.13 ZTS, Octane 5 workers, `/up`/`/fixture` live, cleanup; 8.5/8.6 FPM/Octane matrix complete)
 
 > Remaining v1.0: published images, a real host, keyless cosign, and
 > multi-node HA.
@@ -275,9 +276,10 @@
   Terraform provider Go step from the workflow. The Terraform provider release
   workflow has never run.
 - **Live dev environment:** kind `stratus` (v1.32.2), one operator process, one
-  control plane (control plane restarted detached at loop 817 after the
-  temporary PHP 8.5 base-image regression, script restored to the 8.6 FPM
-  override; same `/tmp/start-cp-keyfile.sh` and `/tmp/stratus-key`; loop 815 PHP `APP_KEY` org/resource
+  control plane (control plane restarted detached at loop 819 after the
+  temporary PHP 8.5 Octane base-image probe, script restored to the 8.6 FPM
+  override; same `/tmp/start-cp-keyfile.sh` and `/tmp/stratus-key`; loop 817
+  PHP 8.5 FPM base-image regression; loop 815 PHP `APP_KEY` org/resource
   `envFrom` + pending checks; loop 814 PHP missing-`APP_KEY`
   deploy preflight; loop 813 script/lockfile-aware PHP Node steps; loop 812
   Composer-only PHP npm gate; loop 811 doctor image provenance; loop 810 temporary Octane
@@ -303,10 +305,11 @@
   (`manual-180`, `manual-250`), `stratus/rust` (`1.100-bookworm`), and
   `stratus/php` (`8.5-fpm-bookworm`, `8.5-octane-bookworm`,
   `8.6-fpm-bookworm`, `8.6-octane-bookworm`); cert-manager v1.21.3
-  with the `stratus-ca` issuer; disk **~2.8 GiB free** on `/` at loop 814
+  with the `stratus-ca` issuer; disk **~3.4 GiB free** on `/` at loop 819
   (release target lives on the SSD `/Volumes/PortableSSD/stratus-release-target`;
   control plane/operator rebuilt there and copied to `/tmp`); control plane
-  restarted at loop 814 (PHP missing-`APP_KEY` deploy preflight), 813
+  restarted at loop 819 (8.5 Octane fixture probe, then restored to 8.6 FPM
+  override), loop 814 (PHP missing-`APP_KEY` deploy preflight), 813
   (script/lockfile-aware PHP Node steps), loop 812
   (Composer-only PHP npm gate), loop 811 (doctor image provenance), loop 810 (temporary Octane base-image override for the short-timeout
   wake proof, then restored to the FPM override), loop 808 (PHP 8.6
@@ -387,6 +390,35 @@
   `make ci` had drifted since the earlier loops (6 files unformatted plus 8
   clippy warnings in control-plane/operator code); this loop fixed them and
   `make ci` now passes end to end.
+- **Loop 819 shipped:** live-verified the PHP 8.5 Octane stock fixture after
+  the 8.6 default promotion (no source changes; docs updated). Temporarily
+  pointed the dev control plane's `STRATUS_BUILD_BASE_IMAGE_PHP` at
+  `stratus/php:8.5-octane-bookworm`, served `stock-laravel` from a local git
+  daemon, attached external Postgres `loop819_php85_octane`, and created
+  throwaway app `loop819-php85-octane` / env `loop819-php85-octane-main`
+  (`PHP_VERSION=8.5`, `PHP_RUNTIME=octane`, `FIXTURE_RELEASE=php85-octane-819`,
+  `APP_KEY` secret, 512Mi). Build plan showed
+  `FROM host.docker.internal:5050/stratus/php:8.5-octane-bookworm`; deployment
+  **365** succeeded in 36s (`manual-365`, digest `sha256:72cc40c6...`) with
+  Composer (`laravel/framework v13.48.0`) and Node/Vite (`added 99 packages`,
+  `vite v8.4.4`, `built in 313ms`). Pod ran PHP **8.5.13** ZTS with
+  `mbstring`/`redis`, `.env` mode 600 uid 1000, entrypoint log
+  `octane workers=5 (memory 512MB)` and `Server running`; `/up` HTTP/HTTPS
+  **200**, `/` 200 (35,847 bytes), `/fixture` `laravel=13.48.0 php=8.5.13
+  release=php85-octane-819 config_cached=true db_ok=true migrations=4
+  horizon=true storage_writable=true`; status `ready=true` with captured
+  `schedule_wake_times=["* * * * *"]`; doctor runtime `server=octane`,
+  `octane_workers=5 (memory-derived)`, `php_version=8.5`. Cleanup: app 204,
+  DB dropped, Zot manifest/dir removed (catalog `[siren, stratus/php,
+  stratus/rust]`), node images removed, git daemon stopped, temp files
+  removed, control plane restored to the 8.6 FPM override and restarted
+  detached. Final: 6 default pods, 0 Jobs, apps `[siren]`, API health 200,
+  staging HTTP/HTTPS 200, disk **~3.4 GiB free** on `/` (node overlay **~3.1
+  GiB**). The 8.5/8.6 FPM/Octane stock-fixture matrix is complete. No Rust
+  tests changed (control plane 371, domain 64, client 5). Next candidate:
+  live-verify the PHP doctor repository-fact check for a missing
+  `laravel/reverb` package via the local GitHub stub (unit-tested only in
+  loop 797).
 - **Loop 818 shipped:** docs-only regeneration of
   `docs/16-interface-reference.md` from the live OpenAPI/MCP/CLI surfaces:
   363 REST operations (added missing `GET /deployments`), 291 MCP tools,
@@ -5179,13 +5211,22 @@ vertical slice.
 > 200, `/docs/openapi.yaml` 363 operations, MCP lists match, `make docs-check`
 > passes).
 >
-> Keep disk headroom in mind (~4.2 GiB free on `/` at loop 818; use the SSD
+> **Shipped at loop 819 — PHP 8.5 Octane stock fixture regression.** Live
+> in-cluster build/deploy of `stock-laravel` on
+> `stratus/php:8.5-octane-bookworm` after the 8.6 default promotion:
+> deployment 365 succeeded (manual-365, digest `sha256:72cc40c6...`), PHP
+> 8.5.13 ZTS with `mbstring`/`redis`, 5 memory-derived Octane workers,
+> Composer/Node-Vite build, `/up` HTTP/HTTPS 200, `/fixture` healthy,
+> scheduler wake captured; cleanup and 8.6 FPM override restored. Completes
+> the 8.5/8.6 × FPM/Octane fixture matrix after loops 809/817.
+>
+> Keep disk headroom in mind (~3.4 GiB free on `/` at loop 819; use the SSD
 > target `/Volumes/PortableSSD/stratus-release-target` and
 > `/Volumes/PortableSSD/stratus-ci-target`). Local Zot serves
 > `stratus/php:{8.5-fpm-bookworm,8.5-octane-bookworm,8.6-fpm-bookworm,8.6-octane-bookworm}`.
 > The dev control plane has `STRATUS_BUILD_BASE_IMAGE_PHP` set to the 8.6 FPM
-> tag; temporarily switch it to the Octane tag (and restart detached) to build
-> Octane, then restore it. For staging HTTP checks send `Host:
+> tag (restored after the loop-819 8.5 Octane probe); temporarily switch it to
+> the Octane tag (and restart detached) to build Octane, then restore it. For staging HTTP checks send `Host:
 > staging.siren.local`; a bare request to `127.0.0.1:18084` wakes the
 > `127.0.0.1` production route. If a slice exceeds the iteration, commit a
 > clean compiling stage and record the next step here.

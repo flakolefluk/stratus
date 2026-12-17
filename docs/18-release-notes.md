@@ -55,7 +55,9 @@ v0.1 remains Laravel Rust only; PHP is developed as the v0.3 second runtime.
   preview, Horizon, managed-cache queue depth/purge/autoscale, and PHP 8.6
   FPM/Octane deployments were proven live on kind; the dev gateway image was
   rebuilt with the `waking` fix and 5s scale-to-zero wake was verified on
-  both FPM and Octane (loops 800-810).
+  both FPM and Octane (loops 800-810); PHP 8.5 was re-verified on the stock
+  fixture after the 8.6 default promotion for both FPM (loop 817) and
+  Octane (loop 819), completing the 8.5/8.6 × FPM/Octane matrix.
 - **Doctor and preflight:** PHP doctor rules (Octane/worker validation,
   prebuilt deploy command, lockfiles, PHP constraints, base extensions,
   Octane/Reverb packages, queue/schedule guidance) and effective runtime

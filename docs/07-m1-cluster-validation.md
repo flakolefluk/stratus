@@ -13249,3 +13249,49 @@ Shipped the loop-812 follow-up in `crates/domain/src/build.rs`:
   (`stratus/php:8.5-octane-bookworm`) after the 8.6 default promotion
   (completing the 8.5/8.6 FPM/Octane matrix after loops 809/817); secondary:
   refresh `docs/19-verification-index.md` (missing loops 813-818).
+
+## PHP 8.5 Octane stock fixture regression after the 8.6 default promotion (loop 819)
+
+- Live verification only; no source changes. Temporarily switched the dev
+  control plane's `STRATUS_BUILD_BASE_IMAGE_PHP` override from the 8.6 FPM tag
+  to `host.docker.internal:5050/stratus/php:8.5-octane-bookworm`, then
+  restored the original script and restarted detached afterwards.
+- Served the committed `stock-laravel` fixture from a local git daemon
+  (`git://host.docker.internal:9418/stock-laravel.git`, temp repo commit
+  `be70232`), attached external Postgres `loop819_php85_octane` on
+  `stratus-postgres:5432`, and created throwaway app `loop819-php85-octane`
+  (`php-laravel`) with env `loop819-php85-octane-main`
+  (`loop819-php85-octane.siren.local`, 512Mi, `PHP_VERSION=8.5`,
+  `PHP_RUNTIME=octane`, `FIXTURE_RELEASE=php85-octane-819`, `APP_KEY` secret).
+- Build plan showed
+  `FROM host.docker.internal:5050/stratus/php:8.5-octane-bookworm` and deploy
+  command `php artisan migrate --force`. Deployment **365** succeeded in 36s
+  (`host.docker.internal:5050/loop819-php85-octane:manual-365`, digest
+  `sha256:72cc40c6c9d0954d793819307419a226b5a8d54148ffd102a0fd7618484d2f43`);
+  build logs pulled `stratus/php:8.5-octane-bookworm@sha256:cc47c3de...`,
+  ran Composer (`laravel/framework v13.48.0`) and Node/Vite (`added 99
+  packages`, `vite v8.4.4`, `built in 313ms`).
+- Pod ran PHP **8.5.13** `(cli) ... (ZTS)` with `mbstring` and `redis`,
+  `/workspace/.env` mode `600` uid `1000`; entrypoint log
+  `octane workers=5 (memory 512MB)` and `Server running`; `/up` HTTP/HTTPS
+  **200**, `/` **200** (35,847 bytes), `/fixture` reported
+  `laravel=13.48.0`, `php=8.5.13`, `release=php85-octane-819`,
+  `app_env=production`, `config_cached=true`, `db_ok=true`, `migrations=4`,
+  `horizon=true`, `storage_writable=true`; status returned `ready=true` with
+  `schedule_wake_times=["* * * * *"]` and computed next wake; doctor runtime
+  reported `php_version=8.5`, `server=octane`, `octane_workers=5`
+  (`memory-derived`), `deploy_command=php artisan migrate --force`.
+- This completes the PHP 8.5/8.6 × FPM/Octane stock-fixture matrix after
+  loops 809/817. The Octane base image is ZTS (FrankenPHP), so `php -v`
+  reports ZTS where the FPM image is NTS.
+- **Cleanup:** app delete **204** removed env/DB CRs, pods, secrets; DB
+  `loop819_php85_octane` dropped; Zot `loop819-php85-octane` manifest deleted
+  (`202`) and directory removed (catalog `[siren, stratus/php, stratus/rust]`);
+  node `manual-365` tag and digest image removed; git daemon stopped and temp
+  repo/logs removed; control plane restored/restarted on the 8.6 FPM override.
+  Final: 6 default pods, 0 Jobs, apps `[siren]`, API health **200**, staging
+  HTTP/HTTPS **200**, disk **~3.4 GiB free** on `/` (node overlay **~3.1
+  GiB**).
+- **Next candidate:** live-verify the PHP doctor repository-fact checks for a
+  missing `laravel/reverb` package via the local GitHub stub (left unit-tested
+  only in loop 797), closing the last doctor rule without live evidence.
