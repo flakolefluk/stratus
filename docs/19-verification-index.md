@@ -461,6 +461,7 @@
 | 817 | PHP 8.5 stock fixture regression after the 8.6 default promotion | 13194 |
 | 818 | Interface reference regeneration | 13227 |
 | 819 | PHP 8.5 Octane stock fixture regression after the 8.6 default promotion | 13253 |
+| 820 | PHP doctor repository-fact live proof — missing `laravel/reverb` (local GitHub stub) | 13299 |
 
 The handoff and live state are in `docs/08-current-state.md`; the fleet
 runbook is `docs/14-agent-fleet-operations.md` and the failure-recovery runbook

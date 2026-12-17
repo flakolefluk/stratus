@@ -6,7 +6,7 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **819 loops**. Loops 610-633 completed multi-cluster end to
+> Snapshot after **820 loops**. Loops 610-633 completed multi-cluster end to
 > end, closed the egress-enforcement proof, finished route telemetry, added
 > ACME issuance, completed the MySQL/Postgres story, and verified a CNPG
 > install. Loops 634-649 implemented the agent-first program (ADR-0010) end to
@@ -222,6 +222,7 @@
 > - **817** PHP 8.5 stock Laravel fixture regression after 8.6 default promotion (deployment 364, PHP 8.5.13, `/up` + `/fixture` live, cleanup)
 > - **818** interface reference regeneration (docs/16 363 operations + GET /deployments, 264 components, 14 static + 14 templated resources; docs/17 total, docs/19 index)
 > - **819** PHP 8.5 Octane stock Laravel fixture regression after 8.6 default promotion (deployment 365, PHP 8.5.13 ZTS, Octane 5 workers, `/up`/`/fixture` live, cleanup; 8.5/8.6 FPM/Octane matrix complete)
+> - **820** PHP doctor `laravel/reverb` repository-fact live proof via local GitHub stub (Reverb attached by API, `reverb_package_missing` only on the repo without `laravel/reverb`, API/CLI/MCP match, cleanup)
 
 > Remaining v1.0: published images, a real host, keyless cosign, and
 > multi-node HA.
@@ -276,9 +277,10 @@
   Terraform provider Go step from the workflow. The Terraform provider release
   workflow has never run.
 - **Live dev environment:** kind `stratus` (v1.32.2), one operator process, one
-  control plane (control plane restarted detached at loop 819 after the
-  temporary PHP 8.5 Octane base-image probe, script restored to the 8.6 FPM
-  override; same `/tmp/start-cp-keyfile.sh` and `/tmp/stratus-key`; loop 817
+  control plane (control plane restarted detached at loop 820 after the
+  temporary GitHub-stub probe, script restored to the 8.6 FPM override; same
+  `/tmp/start-cp-keyfile.sh` and `/tmp/stratus-key`; loop 819 PHP 8.5 Octane
+  base-image probe; loop 817
   PHP 8.5 FPM base-image regression; loop 815 PHP `APP_KEY` org/resource
   `envFrom` + pending checks; loop 814 PHP missing-`APP_KEY`
   deploy preflight; loop 813 script/lockfile-aware PHP Node steps; loop 812
@@ -305,10 +307,11 @@
   (`manual-180`, `manual-250`), `stratus/rust` (`1.100-bookworm`), and
   `stratus/php` (`8.5-fpm-bookworm`, `8.5-octane-bookworm`,
   `8.6-fpm-bookworm`, `8.6-octane-bookworm`); cert-manager v1.21.3
-  with the `stratus-ca` issuer; disk **~3.4 GiB free** on `/` at loop 819
+  with the `stratus-ca` issuer; disk **~3.2 GiB free** on `/` at loop 820
   (release target lives on the SSD `/Volumes/PortableSSD/stratus-release-target`;
   control plane/operator rebuilt there and copied to `/tmp`); control plane
-  restarted at loop 819 (8.5 Octane fixture probe, then restored to 8.6 FPM
+  restarted at loop 820 (GitHub-stub doctor probe, then restored to 8.6 FPM
+  launcher), loop 819 (8.5 Octane fixture probe, then restored to 8.6 FPM
   override), loop 814 (PHP missing-`APP_KEY` deploy preflight), 813
   (script/lockfile-aware PHP Node steps), loop 812
   (Composer-only PHP npm gate), loop 811 (doctor image provenance), loop 810 (temporary Octane base-image override for the short-timeout
@@ -390,6 +393,30 @@
   `make ci` had drifted since the earlier loops (6 files unformatted plus 8
   clippy warnings in control-plane/operator code); this loop fixed them and
   `make ci` now passes end to end.
+- **Loop 820 shipped:** live-verified the PHP doctor repository-fact check for a
+  missing `laravel/reverb` package via the local GitHub stub (closing the last
+  loop-797 rule without live evidence; no source changes). Temporarily
+  restarted the dev control plane with `STRATUS_GITHUB_API_URL` pointing at a
+  stub (`octocat`, `acme/reverbless` without `laravel/reverb`, `acme/reverbful`
+  with `laravel/reverb: ^1.0`), connected the organization GitHub token, and
+  created throwaway `php-laravel` apps/envs with prebuilt `nginx:1.27-alpine`,
+  `APP_KEY` secret, `APP_ENV=production`, `APP_DEBUG=false`,
+  `FILESYSTEM_DISK=s3`, and `php artisan migrate --force` deploy command; then
+  attached managed Reverb via `POST /environments/{env}/reverb` with unique
+  hosts. API doctor: `loop820-reverbless-main` warnings 2/blockers 0 with
+  `reverb_package_missing` (plus `secret_in_spec` from injected Reverb vars);
+  `loop820-reverbful-main` warnings 1/blockers 0 with no
+  `reverb_package_missing`; stub log showed the root listing + `composer.json`
+  fetch per doctor call. CLI `stratus doctor` matched both and MCP stdio
+  `environment_doctor` returned `reverb_package_missing` for the reverbless
+  env. Cleanup: apps deleted 204 (no loop820 CRs/Deployments/pods/Secrets),
+  GitHub disconnected (`connected:false`, default `api_url`), stub stopped and
+  temp files removed, control plane restored/restarted detached on the 8.6 FPM
+  launcher. Final: 6 default pods, 0 Jobs, apps `[siren]`, API health 200 (auth
+  401/200), staging HTTP/HTTPS 200, disk **~3.2 GiB free** on `/`. Tests
+  unchanged (control plane 371, domain 64, client 5). Next candidate: live-
+  verify a PHP fixture custom domain with local-CA TLS (`stratus-ca`) and HTTPS
+  routing through the gateway.
 - **Loop 819 shipped:** live-verified the PHP 8.5 Octane stock fixture after
   the 8.6 default promotion (no source changes; docs updated). Temporarily
   pointed the dev control plane's `STRATUS_BUILD_BASE_IMAGE_PHP` at
@@ -4063,10 +4090,13 @@ default runtime version. Loop 810 rebuilt/rolled the dev gateway image with
 the loop-786 `waking` fix and proved `sleepTimeoutSeconds: 5` scale-to-zero
 wake on the Octane and FPM PHP 8.6 fixtures. Loop 814 added the PHP
 missing-`APP_KEY` deploy preflight (422 before enqueueing, matching the PHP
-doctor), and loop 815 extended it to organization/attached-resource
-`envFrom` secrets and pending staged env changes. The next unblocked
-candidate is refreshing the PHP runtime docs surfaces (docs/30, docs/31,
-docs/18, docs/37) for loops 808-815; the publishing/cold-install blockers
+doctor), loop 815 extended it to organization/attached-resource
+`envFrom` secrets and pending staged env changes, loops 817/819 closed the
+8.5/8.6 FPM/Octane stock-fixture matrix, and loop 820 live-verified the PHP
+doctor `laravel/reverb` repository-fact check via the local GitHub stub. The
+next unblocked candidate is live-verifying a PHP fixture custom domain with
+local-CA TLS (`stratus-ca`) and HTTPS routing through the gateway; the
+publishing/cold-install blockers
 (registry decision still open in `docs/33-decision-log.md`, fresh-host
 acceptance, keyless cosign, multi-node HA, Actions billing, DNS-01) remain
 blocked/decision-bound. If nothing new is unblocked, reply
@@ -5220,7 +5250,15 @@ vertical slice.
 > scheduler wake captured; cleanup and 8.6 FPM override restored. Completes
 > the 8.5/8.6 × FPM/Octane fixture matrix after loops 809/817.
 >
-> Keep disk headroom in mind (~3.4 GiB free on `/` at loop 819; use the SSD
+> **Shipped at loop 820 — PHP doctor repository-fact live proof for missing
+> `laravel/reverb`.** Local GitHub stub via `STRATUS_GITHUB_API_URL` served
+> `acme/reverbless` (no `laravel/reverb`) and `acme/reverbful`
+> (`laravel/reverb: ^1.0`); managed Reverb attached by API to throwaway PHP
+> envs reported `reverb_package_missing` only for the reverbless repo (API,
+> CLI, and MCP matched), then everything was cleaned up and the normal control
+> plane restored.
+>
+> Keep disk headroom in mind (~3.2 GiB free on `/` at loop 820; use the SSD
 > target `/Volumes/PortableSSD/stratus-release-target` and
 > `/Volumes/PortableSSD/stratus-ci-target`). Local Zot serves
 > `stratus/php:{8.5-fpm-bookworm,8.5-octane-bookworm,8.6-fpm-bookworm,8.6-octane-bookworm}`.

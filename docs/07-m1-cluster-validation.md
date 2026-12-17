@@ -13295,3 +13295,46 @@ Shipped the loop-812 follow-up in `crates/domain/src/build.rs`:
 - **Next candidate:** live-verify the PHP doctor repository-fact checks for a
   missing `laravel/reverb` package via the local GitHub stub (left unit-tested
   only in loop 797), closing the last doctor rule without live evidence.
+
+## PHP doctor repository-fact live proof — missing laravel/reverb (loop 820)
+
+Live verification only; no source changes. Closes the loop-797 unit-tested
+`laravel/reverb` package rule.
+
+- Temporarily restarted the dev control plane with
+  `STRATUS_GITHUB_API_URL=http://127.0.0.1:9099` backed by a local GitHub API
+  stub (`GET /user` -> `octocat`; repo root listings and raw `composer.json`
+  for `acme/reverbless` without `laravel/reverb` and `acme/reverbful` with
+  `laravel/reverb: ^1.0`).
+- Connected the organization token via `PUT /api/organizations/local/github`
+  (`{"connected":true,"login":"octocat"}`), created throwaway `php-laravel`
+  apps `loop820-reverbless` and `loop820-reverbful`, and created envs
+  `loop820-reverbless-main` / `loop820-reverbful-main` with prebuilt
+  `nginx:1.27-alpine`, `APP_KEY` in the environment Secret, `APP_ENV=production`,
+  `APP_DEBUG=false`, `FILESYSTEM_DISK=s3`, and
+  `deploy_command=php artisan migrate --force`.
+- Attached managed Reverb to both envs with unique hosts via
+  `POST /api/environments/{env}/reverb` (each returned 200 and created its
+  Reverb CR); the stub log recorded
+  `GET /repos/acme/{reverbless,reverbful}/contents/` and
+  `GET /repos/acme/{reverbless,reverbful}/contents/composer.json`.
+- Live results:
+  - `GET /api/environments/loop820-reverbless-main/doctor` -> `status:
+    warnings`, `blockers: 0`, `warnings: 2`, `info: 3`, including
+    `reverb_package_missing`: "Managed Reverb is attached but composer.json
+    does not require laravel/reverb; the app cannot broadcast over Reverb."
+    (plus `secret_in_spec` for the injected Reverb variables).
+  - `GET /api/environments/loop820-reverbful-main/doctor` -> `status:
+    warnings`, `blockers: 0`, `warnings: 1`, `info: 3`; no
+    `reverb_package_missing`.
+  - CLI `stratus doctor loop820-reverbless-main` printed the warning and
+    `loop820-reverbful-main` did not; MCP stdio `environment_doctor` for
+    `loop820-reverbless-main` returned the same `reverb_package_missing` check.
+- **Cleanup:** both apps deleted **204** (no loop820 Environment/Reverb/
+  Deployment/pod/Secret objects left), GitHub disconnected
+  (`connected:false`, `api_url` back to `https://api.github.com`), stub stopped
+  and temp files removed, control plane restored to the normal 8.6 FPM launcher
+  and restarted detached. Final: 6 default pods, 0 Jobs, apps `[siren]`, API
+  health **200** (auth 401/200), staging HTTP/HTTPS **200**, disk **~3.2 GiB
+  free** on `/`.
+- Tests unchanged: control plane **371**, domain **64**, client **5**.

@@ -655,10 +655,11 @@ Stratus use `DATABASE_URL`/`REDIS_URL`. The plan:
    manifests read by control-plane tests and `scripts/test-php-image.py`,
    explicit fix wording on the doctor messages, live API/CLI/MCP verification
    of the env blockers/warnings and repository facts via a local GitHub stub;
-   missing `laravel/reverb` package check remains unit-tested; loop 814 made
-   missing `APP_KEY` reject deploys with a 422 before enqueueing, and loop 815
-   extended both doctor and deploy preflight to organization/attached-resource
-   `envFrom` secrets and pending staged env changes)
+   the missing `laravel/reverb` package check was live-verified via the local
+   GitHub stub in loop 820; loop 814 made missing `APP_KEY` reject deploys with
+   a 422 before enqueueing, and loop 815 extended both doctor and deploy
+   preflight to organization/attached-resource `envFrom` secrets and pending
+   staged env changes)
 9. ~~Lockfile-less Node fixture: `package.json` with a build script and no
    lockfile builds without `npm ci`.~~ (shipped loop 813: committed
    `fixtures/node-no-lock`; live kind deploy verified npm ci skipped and
@@ -709,6 +710,7 @@ not every legacy version or Octane at once.
 | 24 | ~~`APP_KEY` from `envFrom` secrets and pending changes~~ (shipped loop 815): organization/resource/environment secret key collection in operator order + effective pending env for doctor and deploy preflight; live org-secret/resource-secret/pending-add/pending-removal probes | 1 |
 | 25 | ~~PHP 8.5 stock fixture regression after 8.6 default promotion~~ (shipped loop 817): live in-cluster build/deploy of `stock-laravel` on `stratus/php:8.5-fpm-bookworm`, PHP 8.5.13, Composer + Node/Vite, migrations 4, `/up` HTTP/HTTPS 200, `/fixture` healthy, scheduler wake captured; cleanup and override restored | 1 |
 | 26 | ~~PHP 8.5 Octane stock fixture regression after 8.6 default promotion~~ (shipped loop 819): live in-cluster build/deploy of `stock-laravel` on `stratus/php:8.5-octane-bookworm`, PHP 8.5.13 ZTS with `mbstring`/`redis`, 5 memory-derived Octane workers, Composer + Node/Vite, migrations 4, `/up` HTTP/HTTPS 200, `/fixture` healthy, scheduler wake captured; 8.5/8.6 × FPM/Octane matrix complete; cleanup and override restored | 1 |
+| 27 | ~~PHP doctor repository-fact proof for missing `laravel/reverb`~~ (shipped loop 820): local GitHub stub via `STRATUS_GITHUB_API_URL`, Reverb attached via API with unique hosts, API/CLI/MCP doctor reports `reverb_package_missing` only for the repo lacking `laravel/reverb`; cleanup and normal control-plane launcher restored | 1 |
 
 ## 9. Decisions and risks to settle before/while building
 
