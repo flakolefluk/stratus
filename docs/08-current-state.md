@@ -6,7 +6,7 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **808 loops**. Loops 610-633 completed multi-cluster end to
+> Snapshot after **809 loops**. Loops 610-633 completed multi-cluster end to
 > end, closed the egress-enforcement proof, finished route telemetry, added
 > ACME issuance, completed the MySQL/Postgres story, and verified a CNPG
 > install. Loops 634-649 implemented the agent-first program (ADR-0010) end to
@@ -211,6 +211,7 @@
 > - **806** queue depth/purge/autoscale prefer the environment's REDIS_URL (attached resource secret) over `STRATUS_QUEUE_REDIS_URL` and run `redis-cli` in the matching Redis/cache pod, so managed caches work without a port-forward
 > - **807** regenerate the committed Rust client for `BuildPlan.root_directory` and restore `make ci` parity (fmt drift in control plane/operator)
 > - **808** PHP 8.6 stock Laravel fixture live on 8.6.0 + promote 8.6 to default (8.6 FPM/Octane Dockerfiles build phpredis 6.4.0RC3 from source + mbstring fallback; Zot 8.6 tags; deploy 352 succeeded with `/up`/`/fixture`/migrate/scheduler; stale `ProgressDeadlineExceeded` retry fix)
+> - **809** Octane/FrankenPHP fixture live on PHP 8.6 default (stock-laravel deployment 353 on `stratus/php:8.6-octane-bookworm`; PHP 8.6.0 ZTS, `workers=5 (memory 512MB)`, `/up` HTTP+HTTPS 200, `/fixture` db_ok/migrations 4, 12s scale-to-zero wake)
 
 > Remaining v1.0: published images, a real host, keyless cosign, and
 > multi-node HA.
@@ -284,10 +285,12 @@
   (`manual-180`, `manual-250`), `stratus/rust` (`1.100-bookworm`), and
   `stratus/php` (`8.5-fpm-bookworm`, `8.5-octane-bookworm`,
   `8.6-fpm-bookworm`, `8.6-octane-bookworm`); cert-manager v1.21.3
-  with the `stratus-ca` issuer; disk **~4.4 GiB free** on `/` at loop 808
+  with the `stratus-ca` issuer; disk **~3.8 GiB free** on `/` at loop 809
   (release target lives on the SSD `/Volumes/PortableSSD/stratus-release-target`;
   control plane/operator rebuilt there and copied to `/tmp`); control plane
-  restarted at loop 808 (PHP 8.6 default + stale rollout-condition retry fix),
+  restarted at loop 809 (temporary Octane base-image override for the PHP 8.6
+  Octane build check, then restored to the FPM override), loop 808 (PHP 8.6
+  default + stale rollout-condition retry fix),
   loop 806 (queue Redis env precedence + cache-pod exec), loop
   805 (managed-cache failed-job retry pod host; shuffled from
   loop 804/803), loop 799 (private npm build
@@ -334,7 +337,7 @@
 - **Tooling:** `kind` v0.33.0 is installed in `~/.local/bin` (a real second
   cluster is now easy); Helm is available. A second cluster needs its own
   operator process with that cluster's kubeconfig and the shared sealing key.
-- **Tests:** domain **64**, **365** control-plane + 36 operator, **5** generated Rust client,
+- **Tests:** domain **64**, **366** control-plane + 36 operator, **5** generated Rust client,
   gateway 48 (33 lib + 15 bin), Siren 93, secrets 10, 9 Go provider unit tests + 2 acceptance, php-image 1,
   291 MCP tools, CLI 6, fleet rehearsal 2, secret-scan/release-artifacts 6,
   docs-site 5; Rust client 243 models / 362 methods; 362 REST
@@ -363,6 +366,40 @@
   `make ci` had drifted since the earlier loops (6 files unformatted plus 8
   clippy warnings in control-plane/operator code); this loop fixed them and
   `make ci` now passes end to end.
+- **Loop 809 shipped:** Octane/FrankenPHP fixture live on the PHP 8.6 default
+  (follow-up to loop 801/808). Served the committed `stock-laravel` fixture
+  (`9bfde5f`) from a local git daemon, temporarily restarted the dev control
+  plane with `STRATUS_BUILD_BASE_IMAGE_PHP=host.docker.internal:5050/stratus/php:8.6-octane-bookworm`,
+  and created throwaway `php86-octane` / `php86-octane-env` with
+  `PHP_RUNTIME=octane`, default `PHP_VERSION` (8.6), `FIXTURE_RELEASE=octane-86`
+  and external Postgres `php86-octane-db` (`php86_octane_stock`). Deployment
+  **353 succeeded** (47s) from `stratus/php:8.6-octane-bookworm`; pod PHP
+  `8.6.0 (ZTS)` with `mbstring`/`redis`, log `octane workers=5 (memory 512MB)`,
+  `/up` HTTP+HTTPS **200**, `/` 200 (35,791 bytes), `/fixture`
+  `laravel 13.48.0` / `php 8.6.0` / `release octane-86` / `db_ok true` /
+  `migrations 4` / `config_cached true` / `storage_writable true`; doctor
+  0 blockers / 2 warnings (`local_filesystem`, `prebuilt_deploy_command`) /
+  4 info checks (`php_octane_runtime` included). Scale-to-zero with
+  `sleepTimeoutSeconds: 30` and 32s idle woke on first gateway `/up` in **12s**
+  (HTTP+HTTPS 200, `/fixture` still 8.6.0/octane-86). Notes: first container
+  start exited 1 with `No space left on device` writing Octane's state file
+  while the in-cluster build temporarily filled the node (kubelet restart
+  succeeded); `sleepTimeoutSeconds: 5` wake failed 503 after 60s because the
+  running dev `gateway:linux` image predates the loop-786 `waking`-set fix and
+  scales the env back to 0 before the 10s readiness delay/5s minReadySeconds
+  (source fix tested; rebuild the gateway image before relying on short
+  timeouts). Cleanup: app delete **204**, `php86_octane_stock` dropped, Zot
+  `php86-octane` manifest/dir removed, node image removed, git daemon stopped,
+  temp dir removed, control plane restored/restarted with the original script.
+  Final: 6 default pods, 0 Jobs, apps `[siren]`, API health 200, staging
+  HTTP/HTTPS 200, Zot catalog `[siren, stratus/php, stratus/rust]`, disk
+  **~3.8 GiB free** on `/`. Tests: no Rust changes; `scripts/test-php-image.py`
+  passes. Next candidate: rebuild/import the dev gateway image with the
+  loop-786 `waking` fix and re-verify short-timeout (`sleepTimeoutSeconds: 5`)
+  Octane scale-to-zero wake; secondary candidate: reconcile the doctor
+  `prebuilt_deploy_command` warning for git-built environments (currently
+  warns after any deploy because spec.image is set but deployCommand is
+  implicit).
 - **Loop 808 shipped:** PHP 8.6 stock Laravel fixture + default promotion
   (docs/37 §7 item 1 follow-up / §9 decision). PHP 8.6 FPM and Octane
   Dockerfiles handle official `php:8.6` images without PEAR/PECL/`mbstring`
@@ -4828,21 +4865,34 @@ vertical slice.
 > `ProgressDeadlineExceeded` conditions from an earlier failed rollout (unit
 > test). Details in `docs/07` and the loop 808 entry above.
 >
-> **Next candidate — Octane/FrankenPHP fixture live on PHP 8.6 default.**
-> Loop 801 verified Octane live on PHP 8.5 and loop 808 built/pushed
-> `stratus/php:8.6-octane-bookworm` and promoted 8.6 to default, but the
-> Octane fixture has not yet been deployed live on the 8.6 Octane base image.
-> Run `PHP_RUNTIME=octane` with the default PHP version on `stock-laravel`
-> (workers/health/`/fixture`/scale-to-zero wake) and record the result;
-> remaining v0.1 blockers (published images, real host, keyless cosign,
-> multi-node HA, DNS-01, Actions billing) are blocked/decision-bound.
+> **Shipped at loop 809 — Octane/FrankenPHP fixture live on PHP 8.6
+> default.** Deployment 353 of the committed `stock-laravel` fixture on
+> `stratus/php:8.6-octane-bookworm` succeeded with PHP 8.6.0 (ZTS),
+> `mbstring`/`redis`, `workers=5 (memory 512MB)`, `/up` HTTP+HTTPS 200,
+> `/fixture` db_ok/migrations 4, and a 12s scale-to-zero wake
+> (`sleepTimeoutSeconds: 30`); details in `docs/07` and the loop 809 handoff
+> entry above.
 >
-> Keep disk headroom in mind (~4.4 GB free on `/` at loop 808; use the SSD
+> **Next candidate — rebuild the dev gateway image with the loop-786
+> `waking` skip.** The running `gateway:linux` image predates the loop-786
+> fix, so `sleepTimeoutSeconds: 5` wake races still 503 (`scaled to zero`
+> during rollout); rebuild/import/rollout the gateway image per the docs/08
+> gateway rollout recipe, then re-verify short-timeout Octane/FPM wake.
+> Secondary candidate: the doctor `prebuilt_deploy_command` warning fires
+> after a git-built deploy because `spec.image` is populated while
+> `deployCommand` is implicit; reconcile that warning (or document it) without
+> changing deploy semantics. Remaining v0.1 blockers (published images, real
+> host, keyless cosign, multi-node HA, DNS-01, Actions billing) are
+> blocked/decision-bound.
+>
+> Keep disk headroom in mind (~3.8 GB free on `/` at loop 809; use the SSD
 > target `/Volumes/PortableSSD/stratus-release-target` and
 > `/Volumes/PortableSSD/stratus-ci-target`). Local Zot serves
 > `stratus/php:{8.5-fpm-bookworm,8.5-octane-bookworm,8.6-fpm-bookworm,8.6-octane-bookworm}`.
-> If a slice exceeds the iteration, commit a clean compiling stage and record
-> the next step here.
+> The dev control plane has `STRATUS_BUILD_BASE_IMAGE_PHP` set to the 8.6 FPM
+> tag; temporarily switch it to the Octane tag (and restart detached) to build
+> Octane, then restore it. If a slice exceeds the iteration, commit a clean
+> compiling stage and record the next step here.
 
 1. ~~**Git-source builds in an in-cluster build Job**~~ (done, loop 407;
    commit pinning in 410; shared BuildKit cache in 426). Remaining: run the

@@ -12870,3 +12870,54 @@ iteration; this loop finished verification, fixed a retry bug, and promoted
   passes (4 tags, 19 extensions, stock fixture snapshot); full
   `STRATUS_CI_SKIP_DISK_CHECK=1 STRATUS_CI_TARGET=/Volumes/PortableSSD/stratus-ci-target make ci`
   passed end to end.
+
+## Laravel PHP runtime — Octane fixture on PHP 8.6 default (loop 809)
+
+Verified the loop-801 Octane/FrankenPHP fixture on the loop-808 default PHP
+8.6 Octane base image.
+
+- Fixture served from a local git daemon (`stock-laravel` commit `9bfde5f`);
+  throwaway app `php86-octane`, env `php86-octane-env` (host
+  `php86-octane.siren.local`, 512Mi, `PHP_RUNTIME=octane`, default
+  `PHP_VERSION`, `FIXTURE_RELEASE=octane-86`, `APP_KEY` secret), external
+  Postgres `php86-octane-db` (`php86_octane_stock`). The dev control plane was
+  temporarily restarted with
+  `STRATUS_BUILD_BASE_IMAGE_PHP=host.docker.internal:5050/stratus/php:8.6-octane-bookworm`
+  for the in-cluster build, then restored to the FPM override.
+- Deployment **353 succeeded** (47s); build pulled
+  `stratus/php:8.6-octane-bookworm@sha256:ec9ee370...` and pushed
+  `host.docker.internal:5050/php86-octane:manual-353`
+  (`sha256:abb6b17163c7268ea7309327a5d2c1de9dcf113225553679723084e63c7c0a38`).
+  Pod PHP `8.6.0 (cli) (built: Nov 24 2026 04:20:24) (ZTS)` with `mbstring`
+  and `redis`, log `php-entrypoint: octane workers=5 (memory 512MB)` and
+  `INFO Server running…`; `/up` HTTP+HTTPS **200**, `/` 200 (35,791 bytes),
+  `/fixture` `laravel 13.48.0` / `php 8.6.0` / `release octane-86` /
+  `db_ok true` / `migrations 4` / `config_cached true` /
+  `storage_writable true` / `horizon true`. Doctor reported 0 blockers,
+  2 warnings (`local_filesystem`, `prebuilt_deploy_command`) and 4 info
+  checks including `php_octane_runtime`.
+- Scale-to-zero: patched `scaleToZero: true`, `replicas: 0`,
+  `sleepTimeoutSeconds: 30`, waited 32s idle, then the first `/up` through
+  the gateway returned **200 in 12s** (pod 1/1 Running), followed by
+  post-wake HTTP+HTTPS **200** and `/fixture` still `php 8.6.0` /
+  `octane-86`.
+- Observations: the first container start exited 1 with `No space left on
+  device` writing Octane's server state file while the in-cluster build had
+  temporarily consumed node disk; the kubelet restart succeeded (container
+  Restart Count 1). A first wake probe with `sleepTimeoutSeconds: 5` failed
+  503 after 60s (`timed out waiting for the deployment`): the running dev
+  `gateway:linux` image predates the loop-786 `waking`-set fix, so its idle
+  watcher scaled the environment back to 0 before the 10s readiness initial
+  delay / 5s minReadySeconds completed. The source fix is already tested
+  (gateway 48 tests); rebuild/import the dev gateway image before relying on
+  short-timeout wake.
+- Cleanup: app deleted **204** (env/DB CRs, pods, secrets gone),
+  `php86_octane_stock` dropped, Zot `php86-octane` manifest deleted (202) and
+  registry dir removed, node `manual-353` image removed, git daemon stopped,
+  temp dir removed, control plane restarted with the original
+  `/tmp/start-cp-keyfile.sh`. Final state: 6 default pods, 0 Jobs, apps
+  `[siren]`, API health 200, staging HTTP/HTTPS 200, Zot catalog
+  `[siren, stratus/php, stratus/rust]`, disk **~3.8 GiB free** on `/`.
+
+Tests: no Rust changes; `scripts/test-php-image.py` passes (4 tags,
+19 extensions, stock fixture snapshot including Octane files).

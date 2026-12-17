@@ -125,7 +125,10 @@
 > writable storage, and cleanup. The deploy wait now ignores a stale
 > `ProgressDeadlineExceeded` condition from an earlier failed rollout (unit
 > test), so retrying a deployment no longer reports `health_failed` while the
-> new rollout succeeds.
+> new rollout succeeds. Loop 809 verified the Octane fixture on that 8.6
+> default: deployment 353 on `stratus/php:8.6-octane-bookworm` served PHP 8.6.0
+> (ZTS) with `mbstring`/`redis`, 5 memory-derived workers, `/up` HTTP+HTTPS
+> 200, `/fixture` db_ok/migrations 4, and a 12s scale-to-zero wake.
 > v0.1 remains Laravel Rust only
 > (`docs/05-dogfood-siren.md`, `docs/30-support-matrix.md`) and its launch
 > checklist is unchanged. Nothing here changes the v0.1 scope or acceptance
@@ -587,8 +590,12 @@ Stratus use `DATABASE_URL`/`REDIS_URL`. The plan:
    `PHP_RUNTIME=octane`: default `workers=5 (memory 512MB)`,
    `OCTANE_WORKERS=7` -> `workers=7 (override)`, `/up` HTTP+HTTPS 200, `/`
    200, `/fixture` db_ok/migrate, 250/250 `/up` samples 200 across rollout,
-   and scale-to-zero wake in 12.12s; details in `docs/07` and the loop 801
-   handoff entry)
+   and scale-to-zero wake in 12.12s; loop 809 repeated the fixture live on the
+   default PHP 8.6 Octane base image: deployment 353 succeeded, PHP 8.6.0
+   (ZTS) with `mbstring`/`redis`, `workers=5 (memory 512MB)`, `/up`
+   HTTP+HTTPS 200, `/fixture` 8.6.0/db_ok/migrations 4, and a 12s
+   scale-to-zero wake; details in `docs/07` and the loop 801/809 handoff
+   entries)
 3. ~~Laravel + Horizon + managed Redis queue: worker deployment, job processed,
    failed-job surfacing, queue autoscaling.~~ (shipped loop 803: stock fixture
    gains `laravel/horizon` + `config/horizon.php`, `fixture:fail`/backlog
