@@ -1,12 +1,12 @@
 # Current state and session handoff
 
-> Snapshot: **2026-12-18**. Local kind validation environment.
+> Snapshot: **2026-12-18** (loop 838). Local kind validation environment.
 > This file is the source of truth for resuming work after a context
 > compaction or a machine restart.
 
 ## Compaction checkpoint
 
-> Snapshot after **836 loops**. Loops 610-633 completed multi-cluster end to
+> Snapshot after **838 loops**. Loops 610-633 completed multi-cluster end to
 > end, closed the egress-enforcement proof, finished route telemetry, added
 > ACME issuance, completed the MySQL/Postgres story, and verified a CNPG
 > install. Loops 634-649 implemented the agent-first program (ADR-0010) end to
@@ -240,6 +240,7 @@
 - **835** full `make ci` parity with the SSD target (`STRATUS_CI_SKIP_DISK_CHECK=1 STRATUS_CI_TARGET=/Volumes/PortableSSD/stratus-ci-target make ci`): all checks passed including the new release dry-run shell/Python checks, no source drift, live stack unchanged
 - **836** offline release-artifact verifier (`scripts/verify-release.py` + 9-test `scripts/test-verify-release.py`): validates `release-manifest.json` digest pins/refs/SBOM/secret-scan metadata, exact `SHA256SUMS` set, and bundle members (rejects extra/missing/traversal/symlink/renamed); wired into `release-dry-run.sh` and CI, docs updated, live dry run against local Zot passed
 - **837** release workflow verifies the assembled bundle before publish (`release.yml` runs `verify-release.py dist/release --expect-version/--expect-tag/--expect-commit` before upload + `gh release create`; `test-release-publishing.py` asserts the step/order and runs the verifier on the stubbed assembly directory and tarball; full SSD `make ci` passed)
+- **838** verification index refresh (loops 831-837 indexed in `docs/19` with current `docs/07` headings/offsets; retitled loop 831 heading, added the docs-only loop 832 publishing/release procedure record, indexed 835-837; `make docs-check` passed)
 
 > Remaining v1.0: a real host and multi-node HA (keyless cosign shipped loop 827).
 >
@@ -434,6 +435,30 @@
   `make ci` had drifted since the earlier loops (6 files unformatted plus 8
   clippy warnings in control-plane/operator code); this loop fixed them and
   `make ci` now passes end to end.
+- **Loop 838 shipped:** docs-only verification-index refresh. Updated
+  `docs/19-verification-index.md` so loops **831-837** are indexed with current
+  `docs/07-m1-cluster-validation.md` heading offsets: added **831**
+  (Pre-release sha tags and unique dev chart versions, `13871`, heading
+  retitled from the old "loop 830 follow-up" label to `loop 831`), added the
+  missing docs-only **832** record in docs/07 (Publishing and release
+  procedure documentation, `13901`), and added **835** (Full local CI parity,
+  `14027`), **836** (Offline release-artifact verifier, `14056`), **837**
+  (Release publish verification gate, `14103`) while correcting **833**
+  (`13916`) and **834** (`13964`) after the inserted 832 section. Also
+  replaced the loop-837 "fill from docs/08" placeholder with its real next
+  candidate. Verification: script check of all index rows >= loop 780 against
+  the current docs/07 headings reported zero mismatches; `make docs-check`
+  passed (`test-docs-site.py` 5 tests OK; `docs-site.py --check`: 54 pages, 55
+  links, deterministic archive). No source rebuild or service
+  restart. Live stack unchanged: 6 default pods, 0 Jobs, apps `[siren]`, 4
+  env CRs, 4 certs, Zot catalog `[siren, stratus/php, stratus/rust]`, API
+  health **401/200** (`{"status":"ok","database":true,"organizations":1,
+  "version":"0.1.0"}`), staging HTTP/HTTPS **200**, disk **~2.9 GiB free** on
+  `/` (~1.5 TiB free on the SSD). Next candidate: none unblocked — first real
+  `v0.1.0` tag push/legacy GHCR tag cleanup and the remaining v0.1/v1.0 items
+  (real host, multi-node HA, public ACME/DNS, shared Reverb presence) are
+  owner/environment decisions; a fresh loop should exit cleanly with
+  `NO_UNBLOCKED_CANDIDATES` unless a decision unlocks one.
 - **Loop 837 shipped:** wired `scripts/verify-release.py` into the
   `.github/workflows/release.yml` publish job as a "Verify the assembled
   release bundle" step after `assemble-release.sh` and before the artifact
@@ -5412,9 +5437,17 @@ vertical slice.
 > new starts, so a running loop finishes) and stops on a no-commit iteration.
 > See `docs/09-session-performance.md` → **Ralph mode**.
 >
-> **Next candidate (loop 838):** refresh `docs/19-verification-index.md` so
-> loops 831-837 are indexed with accurate `docs/07` line offsets. First real
-> `v0.1.0` tag push/legacy GHCR tag cleanup remains an owner decision.
+> **Next candidate (loop 839):** none unblocked. Remaining work is blocked or
+> awaiting an owner decision: first real `v0.1.0` tag push and legacy GHCR tag
+> cleanup (owner decision), real-host first install, multi-node/HA validation,
+> public ACME/DNS credentials, and shared Reverb presence. A fresh loop should
+> exit with `NO_UNBLOCKED_CANDIDATES` unless the owner unlocks one.
+>
+> **Shipped at loop 838:** verification index refresh — `docs/19` now indexes
+> loops 831-837 with current `docs/07` offsets; added the docs-only loop 832
+> publishing/release procedure record and retitled loop 831; all rows >= 780
+> verified against headings; `make docs-check` passed (5 tests, 54 pages, 55
+> links); no source rebuild/restart; disk ~2.9 GiB free on `/`.
 >
 > **Shipped at loop 837:** release workflow publish gate — `release.yml` runs
 > `scripts/verify-release.py dist/release --expect-version --expect-tag

@@ -472,8 +472,13 @@
 | 828 | Published GHCR install rehearsal | 13737 |
 | 829 | SBOM attestations for published images and charts | 13787 |
 | 830 | Published GHCR SBOM attestation and signed image verification | 13828 |
-| 833 | Tag-triggered release workflow | 13901 |
-| 834 | Local release dry run | 13949 |
+| 831 | Pre-release sha tags and unique dev chart versions | 13871 |
+| 832 | Publishing and release procedure documentation | 13901 |
+| 833 | Tag-triggered release workflow | 13916 |
+| 834 | Local release dry run | 13964 |
+| 835 | Full local CI parity | 14027 |
+| 836 | Offline release-artifact verifier | 14056 |
+| 837 | Release publish verification gate | 14103 |
 
 The handoff and live state are in `docs/08-current-state.md`; the fleet
 runbook is `docs/14-agent-fleet-operations.md` and the failure-recovery runbook

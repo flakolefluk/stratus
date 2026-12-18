@@ -13868,7 +13868,7 @@ the **published** GHCR artifacts (no source changes):
   HTTP/HTTPS **200**, disk **~2.9 GiB free** on `/` and **~2.7 GiB** in the
   kind node. No service rebuild or restart.
 
-## Pre-release sha tags and unique dev chart versions (loop 830 follow-up)
+## Pre-release sha tags and unique dev chart versions (loop 831)
 
 Changed main-branch publishing so no release-looking mutable tag is produced
 before a release exists:
@@ -13897,6 +13897,21 @@ before a release exists:
 - Legacy GHCR tags created before this change (`0.1.0`, `main`, short `sha-*`,
   and `charts/stratus:0.1.0`) remain in the registry until explicitly deleted;
   they are not release artifacts.
+
+## Publishing and release procedure documentation (loop 832)
+
+- **Docs-only loop.** Added `docs/38-releasing-and-publishing.md` covering
+  pre-release GHCR publishing (`main` + immutable `sha-<full SHA>` tags,
+  unique `<chart-version>-dev.g<full SHA>` chart prereleases, changed-image
+  detection, per-image concurrency, keyless signing/SBOM attestations),
+  artifact verification and digest pinning, legacy tag cleanup, the planned
+  tag-triggered release workflow (explicitly not implemented and no releases
+  yet), manual recovery, and the release checklist.
+- Linked the new doc from `README.md` and docs 08/12/18/23/28; updated
+  `docs/18-release-notes.md` publishing tags to the pre-release scheme.
+- Verified: no source or service changes; live stack unchanged. Next
+  candidate: tag-triggered release workflow (`release.yml`, validation,
+  assembly, offline tests).
 
 ## Tag-triggered release workflow (loop 833)
 
@@ -14105,4 +14120,6 @@ python3 scripts/verify-release.py dist/release \
   matching `--expect-*` flags.
 - **Offline tests:** `python3 scripts/test-release-publishing.py` passed
   (`release publishing checks passed`); YAML parse clean.
-- **Next candidate:** fill from docs/08.
+- **Live stack:** unchanged; no service rebuild or restart.
+- **Next candidate:** refresh `docs/19-verification-index.md` so loops
+  831-837 are indexed with accurate `docs/07` line offsets.
