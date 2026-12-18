@@ -9,7 +9,8 @@
 # manifests for the four runtime images and five base images, signs and
 # attests every artifact with a throwaway local cosign key, then runs
 # scripts/assemble-release.sh against the real registry. It validates the
-# resulting release-manifest.json, SHA256SUMS, and release bundle, and cleans
+# resulting release-manifest.json, SHA256SUMS, and release bundle with
+# scripts/verify-release.py, and cleans
 # the throwaway registry repository afterwards. No git tag or GitHub release
 # is created.
 #
@@ -188,95 +189,11 @@ fi
 grep -E '^(wrote |release manifest: )' "$ASSEMBLE_LOG" | sed 's/^/    /' || true
 
 step "validate release manifest, checksums, and bundle"
-python3 - "$TMP/release/release-manifest.json" "$TMP/release" "$VERSION" "$TAG" "$COMMIT" "$REGISTRY" "$ARTIFACTS" "$TMP/base-refs.txt" <<'PY'
-import hashlib
-import json
-import pathlib
-import sys
-import tarfile
-
-manifest_path, out_dir, version, tag, commit, registry, artifacts, base_refs = sys.argv[1:]
-
-
-def fail(message):
-    raise SystemExit("error: " + message)
-
-
-manifest = json.loads(pathlib.Path(manifest_path).read_text())
-if manifest.get("version") != version:
-    fail(f"manifest version {manifest.get('version')!r} != {version!r}")
-release = manifest.get("release") or {}
-if release.get("tag") != tag:
-    fail(f"manifest tag {release.get('tag')!r} != {tag!r}")
-if release.get("commit") != commit:
-    fail(f"manifest commit {release.get('commit')!r} != {commit!r}")
-
-images = {}
-for name in ("control-plane", "operator", "gateway", "wake-proxy"):
-    metadata = json.loads(
-        pathlib.Path(artifacts, f"release-build-{name}", f"build-{name}.json").read_text()
-    )
-    digest = metadata["containerimage.digest"]
-    images[name] = {"reference": f"{registry}/{name}@{digest}", "digest": digest}
-if release.get("images") != images:
-    fail("manifest runtime images do not match the pushed digests")
-
-chart_digest = pathlib.Path(artifacts, "release-chart", "chart-digest.txt").read_text().strip()
-expected_chart = {"reference": f"{registry}/charts/stratus@{chart_digest}", "digest": chart_digest}
-if release.get("chart") != expected_chart:
-    fail("manifest chart does not match the pushed digest")
-
-base = {}
-for line in pathlib.Path(base_refs).read_text().splitlines():
-    if not line.strip():
-        continue
-    name, reference = line.split("=", 1)
-    base[name] = {"reference": reference, "digest": reference.rsplit("@", 1)[1]}
-if len(base) != 5:
-    fail(f"expected 5 base image references, got {len(base)}")
-if release.get("base_images") != base:
-    fail("manifest base images do not match the pushed digests")
-
-output = pathlib.Path(out_dir)
-sums = output / "SHA256SUMS"
-if not sums.is_file():
-    fail("SHA256SUMS is missing")
-for line in sums.read_text().splitlines():
-    digest, name = line.split("  ", 1)
-    path = output / name
-    if not path.is_file():
-        fail(f"SHA256SUMS references missing file {name}")
-    actual = hashlib.sha256(path.read_bytes()).hexdigest()
-    if actual != digest:
-        fail(f"SHA256SUMS mismatch for {name}")
-
-bundle = output / f"stratus-{version}-release.tar.gz"
-if not bundle.is_file():
-    fail(f"release bundle {bundle.name} is missing")
-with tarfile.open(bundle, "r:gz") as archive:
-    names = set(archive.getnames())
-for required in (
-    "release-manifest.json",
-    "SHA256SUMS",
-    "sbom.cdx.json",
-    "secret-scan.json",
-    f"stratus-{version}.tgz",
-    f"stratus-docs-{version}.tar.gz",
-):
-    if required not in names:
-        fail(f"release bundle is missing {required}")
-if (manifest.get("secret_scan") or {}).get("status") != "clean":
-    fail("secret scan status is not clean")
-if int((manifest.get("sbom") or {}).get("components") or 0) <= 0:
-    fail("SBOM has no components")
-
-print("    manifest, SHA256SUMS, and bundle validated")
-print(f"    chart {chart_digest}")
-for name in sorted(images):
-    print(f"    {name} {images[name]['digest']}")
-for name in sorted(base):
-    print(f"    {name} {base[name]['digest']}")
-PY
+python3 "$ROOT/scripts/verify-release.py" \
+  "$TMP/release" \
+  --expect-version "$VERSION" \
+  --expect-tag "$TAG" \
+  --expect-commit "$COMMIT" | sed 's/^/    /'
 
 step "remove throwaway registry repository $PREFIX"
 cleanup_registry

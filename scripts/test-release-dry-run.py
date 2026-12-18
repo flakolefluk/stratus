@@ -271,6 +271,7 @@ def main() -> int:
     check("scripts/chart-publish.sh" in script, "dry run should publish through chart-publish.sh")
     check("STRATUS_CHART_VERSION" in script, "dry run should pass an explicit X.Y.Z chart version")
     check("scripts/assemble-release.sh" in script, "dry run should assemble through assemble-release.sh")
+    check("scripts/verify-release.py" in script, "dry run should validate through verify-release.py")
     check("STRATUS_COSIGN_KEY" in script, "dry run should use a local cosign key")
     check("scripts/stub-oci-image.py" in script, "dry run should push stub OCI images")
     check("STRATUS_CHART_OUTPUT" in script, "dry run should keep chart artifacts out of dist/")

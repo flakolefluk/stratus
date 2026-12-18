@@ -6,7 +6,7 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **834 loops**. Loops 610-633 completed multi-cluster end to
+> Snapshot after **836 loops**. Loops 610-633 completed multi-cluster end to
 > end, closed the egress-enforcement proof, finished route telemetry, added
 > ACME issuance, completed the MySQL/Postgres story, and verified a CNPG
 > install. Loops 634-649 implemented the agent-first program (ADR-0010) end to
@@ -238,6 +238,7 @@
 - **833** tag-triggered release workflow (`.github/workflows/release.yml`, `scripts/verify-release-tag.py`, `scripts/assemble-release.sh`, digest-pinned `release-manifest.json`, keyless tag identity, ref-independent publish concurrency, offline tests + stubbed end-to-end assembly; no `v*` tag pushed yet)
 - **834** local release dry run (`make release-dry-run` / `scripts/release-dry-run.sh`, `scripts/stub-oci-image.py`, `scripts/test-release-dry-run.py`): tag validation, chart publish at explicit `X.Y.Z` into throwaway local Zot repo, stubbed runtime/base manifests, local-key sign/attest, `assemble-release.sh`, manifest/checksum/bundle validation, cleanup; live verified against local Zot, no service restart
 - **835** full `make ci` parity with the SSD target (`STRATUS_CI_SKIP_DISK_CHECK=1 STRATUS_CI_TARGET=/Volumes/PortableSSD/stratus-ci-target make ci`): all checks passed including the new release dry-run shell/Python checks, no source drift, live stack unchanged
+- **836** offline release-artifact verifier (`scripts/verify-release.py` + 9-test `scripts/test-verify-release.py`): validates `release-manifest.json` digest pins/refs/SBOM/secret-scan metadata, exact `SHA256SUMS` set, and bundle members (rejects extra/missing/traversal/symlink/renamed); wired into `release-dry-run.sh` and CI, docs updated, live dry run against local Zot passed
 
 > Remaining v1.0: a real host and multi-node HA (keyless cosign shipped loop 827).
 >
@@ -404,7 +405,7 @@
   operator process with that cluster's kubeconfig and the shared sealing key.
 - **Tests:** domain **64**, **373** control-plane + 36 operator, **5** generated Rust client,
   gateway 50 (33 lib + 17 bin), Siren 93, secrets 10, 9 Go provider unit tests + 2 acceptance, php-image 1,
-  release-publishing 1, 291 MCP tools, CLI 6, fleet rehearsal 2, secret-scan/release-artifacts 7,
+  release-publishing 1, release verifier 9, 291 MCP tools, CLI 6, fleet rehearsal 2, secret-scan/release-artifacts 7,
   docs-site 5; Rust client 243 models / 362 methods; 363 REST
   operations, 256 schemas (264 OpenAPI component definitions), 307 CLI
   commands, 14 static + 14 templated MCP resources, 11 prompts.
@@ -432,6 +433,33 @@
   `make ci` had drifted since the earlier loops (6 files unformatted plus 8
   clippy warnings in control-plane/operator code); this loop fixed them and
   `make ci` now passes end to end.
+- **Loop 836 shipped:** added the offline release-artifact verifier
+  `scripts/verify-release.py` plus its 9-test offline suite
+  `scripts/test-verify-release.py` (wired into `scripts/ci-local.sh` and
+  `.github/workflows/ci.yml`). It accepts a release tarball or extracted
+  release directory and validates `release-manifest.json` (schema/tool,
+  version matching tag, 40-hex commit, digest-pinned runtime images, chart
+  `charts/stratus`, five base-image toolchain refs, artifact sizes/SHA-256,
+  CycloneDX SBOM metadata/components, clean secret-scan metadata),
+  `SHA256SUMS` exact file set/hashes, and bundle members (exact member list,
+  matching bytes, rejects duplicates/symlinks/absolute/path traversal, stray
+  directory files, renamed bundles). `--expect-version`/`--expect-tag`/
+  `--expect-commit` enforce the expected release. `scripts/release-dry-run.sh`
+  now validates through `verify-release.py` instead of an inline block; docs
+  38 and 07 updated. Verified live: `python3 scripts/test-verify-release.py`
+  passed (9 tests incl. compatibility output from
+  `scripts/release-artifacts.py`), `test-release-publishing.py` and
+  `test-release-dry-run.py` passed; live
+  `STRATUS_COSIGN=/tmp/cosign STRATUS_ZOT_STORAGE=/Volumes/PortableSSD/stratus-zot/registry ./scripts/release-dry-run.sh`
+  exited 0 with `verified release v0.1.0: manifest, SHA256SUMS, and bundle
+  validated` (commit `4f31f3c9…`, 6 bundle files, 4 artifacts, SBOM 789
+  components, 740 scanned files, chart `sha256:56ddefcd…`) and restored the
+  Zot catalog to `[siren, stratus/php, stratus/rust]`. Live stack unchanged:
+  6 default pods, 0 Jobs, apps `[siren]`, API health **401/200**, staging
+  HTTP/HTTPS **200**, disk **~2.9 GiB free** on `/`. Next candidate: wire
+  `scripts/verify-release.py` into the `release.yml` publish job before
+  `gh release create`, assert it in `test-release-publishing.py`, then run
+  full SSD `make ci`.
 - **Loop 835 shipped:** ran the full local CI gate with the SSD target:
   `STRATUS_CI_SKIP_DISK_CHECK=1
   STRATUS_CI_TARGET=/Volumes/PortableSSD/stratus-ci-target make ci` exited 0
@@ -5360,12 +5388,24 @@ vertical slice.
 > new starts, so a running loop finishes) and stops on a no-commit iteration.
 > See `docs/09-session-performance.md` → **Ralph mode**.
 >
-> **Next candidate (loop 836):** add an offline release-artifact verifier
-> (`scripts/verify-release.py` + test) that validates a downloaded release
-> bundle (`release-manifest.json` refs/digests, `SHA256SUMS`, bundle file
-> list) so users and CI can check a GitHub Release before installing; wire it
-> into CI/docs. First real `v0.1.0` tag push/legacy GHCR tag cleanup remains
-> an owner decision.
+> **Next candidate (loop 837):** wire `scripts/verify-release.py` into the
+> `release.yml` publish job so the assembled release bundle is validated
+> before `gh release create`, cover the assertion in
+> `scripts/test-release-publishing.py`, and run full SSD `make ci`. First
+> real `v0.1.0` tag push/legacy GHCR tag cleanup remains an owner decision.
+>
+> **Shipped at loop 836:** offline release-artifact verifier
+> (`scripts/verify-release.py` + `scripts/test-verify-release.py`, 9 tests)
+> validating a downloaded `stratus-X.Y.Z-release.tar.gz` bundle or extracted
+> release directory: manifest schema/version/tag/commit, digest-pinned runtime,
+> chart, and base-image refs, artifact sizes/SHA-256, CycloneDX SBOM
+> spec/components, clean secret-scan metadata, exact `SHA256SUMS` file set,
+> and exact bundle members (rejects extra/missing/duplicate/symlink/path
+> traversal and renamed bundles). `release-dry-run.sh` now validates through
+> it; test wired into `ci-local.sh`/`ci.yml`; docs/38 and docs/07 updated.
+> Live `release-dry-run.sh` against local Zot passed for commit `4f31f3c9…`
+> (verified release v0.1.0, 6 bundle files, 789 SBOM components, secret scan
+> clean over 740 files, Zot catalog restored); no service restart.
 >
 > **Shipped at loop 835:** full `make ci` with the SSD target passed end to
 > end (all checks green, no source drift, live stack unchanged, disk ~2.9 GiB

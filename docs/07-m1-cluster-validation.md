@@ -14037,3 +14037,50 @@ SBOM check and secret scan; secrets **10**; control plane clippy/fmt/tests
   (`{"status":"ok","database":true,"organizations":1,"version":"0.1.0"}`),
   staging HTTP/HTTPS **200**, Zot catalog `[siren, stratus/php, stratus/rust]`,
   disk **~2.9 GiB free** on `/` (~1.5 TiB free on the SSD).
+
+## Offline release-artifact verifier (loop 836)
+
+Added `scripts/verify-release.py` to validate a downloaded release bundle or
+extracted release directory offline (no registry or network access):
+
+- Checks `release-manifest.json` schema/tool/version, tag-to-version match,
+  40-hex commit, required runtime images (`control-plane`, `operator`,
+  `gateway`, `wake-proxy`), chart (`charts/stratus`), and base images
+  (`rust` + four PHP toolchain tags) are digest-pinned with matching
+  references; validates artifact sizes/SHA-256, CycloneDX SBOM spec/components,
+  and clean secret-scan metadata.
+- Validates `SHA256SUMS` has exactly the expected file set (manifest, SBOM,
+  scan, chart, docs) with matching hashes, and that the release tarball has
+  exactly those members (plus `SHA256SUMS`) with matching bytes while rejecting
+  extra/missing/duplicate members, symlinks, absolute paths, and path
+  traversal. Stray files in a release directory are rejected.
+- Supports `--expect-version`, `--expect-tag`, and `--expect-commit`.
+- `scripts/release-dry-run.sh` now validates its assembled output through
+  `verify-release.py` instead of an inline Python block, and
+  `scripts/test-verify-release.py` (9 tests) is wired into `scripts/ci-local.sh`
+  and `.github/workflows/ci.yml`.
+- **Offline tests:** `python3 scripts/test-verify-release.py` passed (9 tests:
+  valid directory/bundle/extracted-directory acceptance, expect mismatches,
+  tampered artifact/checksums, bad directory contents, 19 manifest semantic
+  cases, SBOM/scan tamper, bundle traversal/symlink/extra/missing/renamed/corrupt
+  cases, stale directory bundle, and a compatibility run built by
+  `scripts/release-artifacts.py`). `test-release-publishing.py` and
+  `test-release-dry-run.py` also passed.
+- **Live verification:** ran the release dry run against local Zot
+  (`STRATUS_COSIGN=/tmp/cosign
+  STRATUS_ZOT_STORAGE=/Volumes/PortableSSD/stratus-zot/registry
+  ./scripts/release-dry-run.sh`): exit 0, verifier reported
+  `verified release v0.1.0: manifest, SHA256SUMS, and bundle validated` for
+  commit `4f31f3c9…` with 6 bundle files, 4 artifacts, 789 SBOM components,
+  secret scan clean over 740 files, chart `sha256:56ddefcd…`, runtime stubs
+  `29b737fc…`/`151e73b1…`/`83b0a184…`/`080027f9…`, and base stubs
+  `e662aa17…`/`d7dfeb43…`/`5d194b14…`/`cd839ed5…`/`42bc4b4f…`; throwaway
+  repository removed, Zot catalog restored to `[siren, stratus/php,
+  stratus/rust]`.
+- **Live stack:** unchanged; no service rebuild or restart. Final checks:
+  6 default pods, 0 Jobs, apps `[siren]`, API health **401/200**, staging
+  HTTP/HTTPS **200**, disk **~2.9 GiB free** on `/` (~1.5 TiB free on the SSD).
+- **Next candidate:** wire `scripts/verify-release.py` into the `release.yml`
+  publish job so the assembled bundle is verified before `gh release create`,
+  cover that assertion in `scripts/test-release-publishing.py`, and run full
+  SSD `make ci`.

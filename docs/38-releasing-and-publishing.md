@@ -167,6 +167,11 @@ Main pushes never publish `0.1.0` for runtime images or the chart. Version
   `STRATUS_RELEASE_DRY_RUN_PREFIX` (default `release-dry-run`); set
   `STRATUS_COSIGN` if cosign is not on `PATH`, and `STRATUS_ZOT_STORAGE` to
   remove the empty local Zot repository directory too.
+- `scripts/verify-release.py` — offline release-artifact verifier. Accepts a
+  downloaded `stratus-X.Y.Z-release.tar.gz` bundle or an extracted release
+  directory and checks `release-manifest.json`, `SHA256SUMS`, and the bundle
+  file list without network access. The release dry run uses it to validate
+  the assembled bundle.
 - `scripts/cosign-release.sh` — keyless sign/verify and SBOM attest/verify;
   local key mode available with `STRATUS_COSIGN_KEY`.
 
@@ -198,6 +203,43 @@ artifacts are signed by `release.yml` with identity
 when verifying a release, override `STRATUS_COSIGN_IDENTITY_REGEXP` with the
 tag ref. Base images keep their main identity because they are toolchain tags
 published from `main`.
+
+### 3.1 Verifying a downloaded release bundle
+
+Check a GitHub Release download before installing it with the offline verifier
+(no network access or registry credentials needed):
+
+```sh
+gh release download vX.Y.Z --repo flakolefluk/stratus
+python3 scripts/verify-release.py stratus-X.Y.Z-release.tar.gz
+python3 scripts/verify-release.py --expect-version X.Y.Z --expect-tag vX.Y.Z \
+  --expect-commit <40-hex> dist/release
+```
+
+The verifier accepts the release tarball or an extracted release directory and
+checks:
+
+- `release-manifest.json`: schema, version/tag match, 40-hex commit, required
+  release metadata, digest-pinned runtime images (`control-plane`, `operator`,
+  `gateway`, `wake-proxy`), chart (`charts/stratus`), and the five base images
+  (`rust` and `php-{8.5,8.6}-{fpm,octane}-bookworm`);
+- every manifest artifact: file present, exact size, and matching SHA-256,
+  including the `chart` and `docs` artifacts;
+- `sbom.cdx.json` (CycloneDX, spec version and component count match the
+  manifest) and `secret-scan.json` (clean, zero findings, matching scanned file
+  count);
+- `SHA256SUMS`: exact expected file set, no duplicate/extra/missing entries, and
+  every file hash matches;
+- the release bundle: exact member list (manifest, checksums, SBOM, scan,
+  chart, docs), matching member bytes, no duplicate/non-regular/symlink
+  members, and no path traversal or absolute paths; stray files in a release
+  directory are rejected.
+
+`--expect-version`, `--expect-tag`, and `--expect-commit` fail if the manifest
+does not match the expected release. The verifier proves the bundle's internal
+consistency only; use `scripts/cosign-release.sh verify` and `verify-sbom`
+against the manifest's pinned digests to verify GitHub OIDC signatures and
+SBOM attestations.
 
 Pin installs with chart values `image.digest`, `operator.image.digest`,
 `gateway.image.digest`, and `operator.wakeProxyImage.digest` (and
@@ -262,8 +304,10 @@ legacy `0.1.0` tags so the release tag is the only `0.1.0` artifact.
      the bundle and creates the GitHub Release with
      `gh release create "$TAG" dist/release/* --verify-tag --generate-notes`.
      The provider uses its own tag namespace (`terraform-provider/vX.Y.Z`).
-   - **After the run:** resolve the published chart and image digests, run
-     `STRATUS_CHART_VERSION=X.Y.Z STRATUS_IMAGE_TAG=X.Y.Z make ghcr-rehearsal`,
+   - **After the run:** resolve the published chart and image digests, download
+     the release bundle and run
+     `python3 scripts/verify-release.py --expect-tag vX.Y.Z --expect-commit <40-hex> stratus-X.Y.Z-release.tar.gz`,
+     run `STRATUS_CHART_VERSION=X.Y.Z STRATUS_IMAGE_TAG=X.Y.Z make ghcr-rehearsal`,
      and record the verification in `docs/07`.
 4. **After release**
    - Update `docs/12` with the released version/digests if needed.
@@ -333,6 +377,10 @@ scripts/cosign-release.sh verify-sbom ghcr.io/flakolefluk/stratus/control-plane@
 - [x] Local release drill (`make release-dry-run`) against a throwaway local
   Zot repository with local-key cosign signing/attestation, stubbed image
   manifests, and manifest/bundle validation (loop 834).
+- [x] Offline release-artifact verifier (`scripts/verify-release.py` + test)
+  validating manifests, digest pins, SBOM/secret-scan metadata, `SHA256SUMS`,
+  and bundle members for downloaded releases; wired into the release dry run
+  and CI (loop 836).
 - [ ] First release run on a real `vX.Y.Z` tag and GHCR rehearsal of its
   published digests recorded in `docs/07`.
 - [ ] Real-host cold-install acceptance recorded in `docs/07`.
