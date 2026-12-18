@@ -14521,8 +14521,9 @@ Shipped in `apps/control-plane`:
   form-first UI primitives.
 - Redesigned pages: server auth templates (`login`, `forgot-password`,
   `reset-password`, `two-factor`), `Dashboard`, `Applications/Show`,
-  `Approvals/Index`, `Approvals/Show`, `Tokens/Index`, and new `Error`
-  (404/403/429/500). `AuditTimeline` restyled with the shared panels/tables.
+  `Approvals/Index`, `Approvals/Show`, `Tokens/Index`, `Users/Index`, and new
+  `Error` (404/403/429/500). `AuditTimeline` restyled with the shared
+  panels/tables.
 - Legacy pages (Environment/Usage/Audit/Organizations/Routes/Schedules/
   Resources/etc.) render inside the shell with the dark compatibility layer;
   full component migration remains for the approved pass.

@@ -468,8 +468,9 @@
   drawer, legacy compatibility layer). New `AppLayout` (sidebar/topbar/search/
   mobile nav/sign-out), shared `ui.tsx`/`icons.tsx`, redesigned auth templates
   (login/forgot/reset/2FA), `Dashboard`, `Applications/Show`,
-  `Approvals/{Index,Show}`, `Tokens/Index`, restyled `AuditTimeline`, plus
-  `Error` (404/403/429/500). Legacy scaffold pages inherit the dark shell via
+  `Approvals/{Index,Show}`, `Tokens/Index`, `Users/Index` (aligned
+  set-password input/button/delete row controls), restyled `AuditTimeline`,
+  plus `Error` (404/403/429/500). Legacy scaffold pages inherit the dark shell via
   compatibility CSS. Verified: `npm run types:check`, `npm run build`, control
   plane restart on new manifest, headless Chrome screenshots desktop+mobile,
   21-route crawl 0 console errors/no overflow, form field/action parity.
