@@ -8,9 +8,7 @@ COPY Cargo.toml Cargo.lock* ./
 COPY crates/domain /app/crates/domain
 COPY services/gateway /app/services/gateway
 WORKDIR /app/services/gateway
-RUN --mount=type=cache,target=/usr/local/cargo/registry \
-    --mount=type=cache,target=/app/services/gateway/target \
-    cargo build --release \
+RUN cargo build --release \
     && cp target/release/stratus-gateway /stratus-gateway
 
 FROM debian:bookworm-slim

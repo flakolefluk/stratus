@@ -13,6 +13,7 @@ FROM rust:1.100-bookworm AS builder
 WORKDIR /app
 COPY Cargo.toml Cargo.lock* ./
 COPY crates/domain /app/crates/domain
+COPY crates/secrets /app/crates/secrets
 COPY apps/control-plane /app/apps/control-plane
 WORKDIR /app/apps/control-plane
 RUN cargo build --release

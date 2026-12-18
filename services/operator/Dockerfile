@@ -5,6 +5,7 @@ FROM rust:1.100-bookworm AS builder
 WORKDIR /app
 COPY Cargo.toml Cargo.lock* ./
 COPY crates/domain /app/crates/domain
+COPY crates/secrets /app/crates/secrets
 COPY services/operator /app/services/operator
 WORKDIR /app/services/operator
 RUN cargo build --release
