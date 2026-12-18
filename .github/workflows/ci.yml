@@ -48,6 +48,7 @@ jobs:
       - run: bash -n scripts/cosign-release.sh
       - run: bash -n scripts/rehearse-disaster-recovery.sh
       - run: bash -n scripts/rehearse-ghcr-install.sh
+      - run: bash -n scripts/release-dry-run.sh
       - run: python3 -m py_compile scripts/fleet-rehearsal.py scripts/test-fleet-rehearsal.py
       - run: python3 scripts/test-fleet-rehearsal.py
       - run: python3 -m py_compile scripts/capacity-plan.py scripts/test-capacity-plan.py
@@ -63,6 +64,8 @@ jobs:
       - run: python3 scripts/test-release-publishing.py
       - run: python3 -m py_compile scripts/test-ghcr-rehearsal.py
       - run: python3 scripts/test-ghcr-rehearsal.py
+      - run: python3 -m py_compile scripts/stub-oci-image.py scripts/test-release-dry-run.py
+      - run: python3 scripts/test-release-dry-run.py
 
   lightweight:
     name: CLI, MCP, gateway

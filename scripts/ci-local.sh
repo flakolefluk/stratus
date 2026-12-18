@@ -70,6 +70,7 @@ bash -n scripts/preflight.sh
 bash -n scripts/test-backup-control-plane.sh
 bash -n scripts/rehearse-disaster-recovery.sh
 bash -n scripts/rehearse-ghcr-install.sh
+bash -n scripts/release-dry-run.sh
 bash scripts/test-backup-control-plane.sh
 python3 -m py_compile scripts/fleet-rehearsal.py scripts/test-fleet-rehearsal.py
 python3 scripts/test-fleet-rehearsal.py
@@ -86,6 +87,8 @@ python3 -m py_compile scripts/test-release-publishing.py
 python3 scripts/test-release-publishing.py
 python3 -m py_compile scripts/test-ghcr-rehearsal.py
 python3 scripts/test-ghcr-rehearsal.py
+python3 -m py_compile scripts/stub-oci-image.py scripts/test-release-dry-run.py
+python3 scripts/test-release-dry-run.py
 
 step "CLI, MCP, gateway, generated client"
 cargo check --manifest-path apps/cli/Cargo.toml

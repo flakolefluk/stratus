@@ -13945,3 +13945,66 @@ Implemented the tag-triggered release workflow described in `docs/38`:
   staging HTTP/HTTPS **200**, Zot catalog `[siren, stratus/php, stratus/rust]`,
   disk **~2.9 GiB free** on `/` and **~2.7 GiB** in the kind node. No service
   rebuilds or restarts.
+
+## Local release dry run (loop 834)
+
+Added `make release-dry-run` (`scripts/release-dry-run.sh`) with helper
+`scripts/stub-oci-image.py` and offline test `scripts/test-release-dry-run.py`.
+The drill exercises the full tagged-release path against a real local registry
+without pushing a git tag or creating a GitHub Release:
+
+- **Tag validation:** reads the chart version, derives `vX.Y.Z` (or takes
+  `STRATUS_RELEASE_DRY_RUN_TAG`), and runs `scripts/verify-release-tag.py`
+  against `deploy/helm/stratus/Chart.yaml`.
+- **Local signing key:** generates a throwaway cosign key pair in a temp
+  directory; no key material is committed or left behind.
+- **Chart:** runs `scripts/chart-publish.sh` with an explicit
+  `STRATUS_CHART_VERSION=X.Y.Z` into the throwaway repository
+  `$REGISTRY/release-dry-run/charts` (`STRATUS_CHART_OUTPUT` keeps artifacts in
+  the temp directory), signs the pushed chart digest, and attests the
+  generated CycloneDX SBOM.
+- **Stub images:** `scripts/stub-oci-image.py push` uploads minimal OCI
+  manifests for the four runtime images and five base images
+  (`rust:1.100-bookworm`, `php:{8.5,8.6}-{fpm,octane}-bookworm`) into the
+  throwaway repository, writes `build-<name>.json` metadata with the real
+  registry digests, and signs/attests every digest with the local key.
+- **Assembly:** runs `scripts/assemble-release.sh` with
+  `STRATUS_GHCR_REGISTRY` pointing at the throwaway local repository, local-key
+  `STRATUS_COSIGN_KEY` verification, and the captured chart/runtime metadata;
+  then validates `release-manifest.json`, tag/commit/refs, every `SHA256SUMS`
+  entry, the release bundle contents, clean secret scan, and a non-empty SBOM.
+- **Cleanup:** deletes every manifest (including cosign signature and
+  attestation artifacts) under the throwaway prefix through the registry API,
+  removes the temp directory, and optionally removes the physical Zot
+  repository directory when `STRATUS_ZOT_STORAGE` is set.
+- **Wiring:** `chart-publish.sh` gained `STRATUS_CHART_OUTPUT`;
+  `scripts/test-release-dry-run.py` stubs helm/docker/cosign against an
+  in-process fake registry and is wired into `scripts/ci-local.sh` and
+  `.github/workflows/ci.yml` (`bash -n` + `py_compile` + test).
+
+Live verification on the local Zot (`127.0.0.1:5050`, `/tmp/cosign`, local
+store `/Volumes/PortableSSD/stratus-zot/registry`):
+`STRATUS_COSIGN=/tmp/cosign STRATUS_ZOT_STORAGE=/Volumes/PortableSSD/stratus-zot/registry ./scripts/release-dry-run.sh`
+passed (exit 0) for tag `v0.1.0` / commit `8fac21d7915d8afdf0c03b4b6be256bc34c4f459`:
+
+- chart `sha256:2400ddeeaa53c41f52284da42bfb1b84b0274a35b8539f1a172fe9faa09e1453`
+  pushed, read back, signed, attested, and verified;
+- runtime stubs verified: control-plane `sha256:29b737fc…`, operator
+  `sha256:151e73b1…`, gateway `sha256:83b0a184…`, wake-proxy
+  `sha256:080027f9…`;
+- base stubs verified: `php-8.5-fpm` `sha256:d7dfeb43…`, `php-8.5-octane`
+  `sha256:5d194b14…`, `php-8.6-fpm` `sha256:cd839ed5…`, `php-8.6-octane`
+  `sha256:42bc4b4f…`, `rust` `sha256:e662aa17…`;
+- `assemble-release.sh` made 20 local-key verifications (10 signatures + 10
+  SBOM attestations), wrote the manifest (789 SBOM components, 737 files
+  secret-scanned clean), validated `SHA256SUMS` and the bundle, and cleaned
+  the throwaway repository; Zot catalog returned to
+  `[siren, stratus/php, stratus/rust]` with no `release-dry-run` directory.
+- **Offline test:** `python3 scripts/test-release-dry-run.py` passed (fake
+  registry, stubbed helm/docker/cosign; verified 10 sign + 10 attest + 10
+  verify + 10 verify-sbom calls, explicit chart version push, 5 base resolves,
+  manifest validation, cleanup, and mismatched-tag rejection).
+- **Live stack:** unchanged; no service rebuild or restart. Final checks:
+  6 default pods, 0 Jobs, apps `[siren]`, API health **401/200**, staging
+  HTTP/HTTPS **200**, Zot catalog `[siren, stratus/php, stratus/rust]`, disk
+  **~2.9 GiB free** on `/`.

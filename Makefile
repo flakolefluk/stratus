@@ -4,7 +4,7 @@ CARGO ?= $(HOME)/.cargo/bin/cargo
 KUBECTL ?= kubectl
 HELM ?= helm
 
-.PHONY: help test fmt clippy check check-light check-heavy dev cluster helm-lint chart-check yaml install install-local hosts hosts-check backup-control-plane load-fleet capacity-plan upgrade-rehearsal ghcr-rehearsal dr-rehearsal docs-site docs-check clean
+.PHONY: help test fmt clippy check check-light check-heavy dev cluster helm-lint chart-check yaml install install-local hosts hosts-check backup-control-plane load-fleet capacity-plan upgrade-rehearsal ghcr-rehearsal dr-rehearsal release-dry-run docs-site docs-check clean
 
 help:
 	@echo "Stratus — common targets"
@@ -27,6 +27,7 @@ help:
 	@echo "  make upgrade-rehearsal  Rehearse a v0.1 -> v0.2 chart/upgrade on kind"
 	@echo "  make ghcr-rehearsal  Verify and install the published GHCR release on kind"
 	@echo "  make dr-rehearsal  Rehearse disaster recovery on a second kind cluster + Zot"
+	@echo "  make release-dry-run  Rehearse a tagged release against a throwaway local Zot repo"
 	@echo "  make load-fleet  Rehearse a simulated agent fleet against the live API"
 	@echo "  make capacity-plan  Report live cluster workload and Postgres capacity"
 
@@ -124,6 +125,9 @@ ghcr-rehearsal:
 
 dr-rehearsal:
 	./scripts/rehearse-disaster-recovery.sh
+
+release-dry-run:
+	./scripts/release-dry-run.sh
 
 load-fleet:
 	STRATUS_TOKEN="$${STRATUS_TOKEN:-$$(cat /tmp/stratus-token 2>/dev/null)}" \

@@ -5,6 +5,7 @@
 #   STRATUS_CHART_REGISTRY=127.0.0.1:5050/stratus make chart-publish
 #   STRATUS_CHART_PLAIN_HTTP=1 ...        # force plain HTTP (local registries)
 #   STRATUS_CHART_VERSION=0.1.0-dev.g...  # override the packaged chart version
+#   STRATUS_CHART_OUTPUT=/path/to/out     # override the dist/ output directory
 #
 # The chart package ships with a CycloneDX SBOM, a secret-scan report,
 # release-manifest.json, SHA256SUMS, and a release tarball in dist/.
@@ -26,7 +27,12 @@ case "${STRATUS_CHART_PLAIN_HTTP:-auto}" in
     auto) case "$REGISTRY" in 127.0.0.1*|localhost*) plain_http=(--plain-http) ;; esac ;;
 esac
 
-artifacts="$ROOT/dist"
+artifacts="${STRATUS_CHART_OUTPUT:-$ROOT/dist}"
+case "$artifacts" in
+    /*) ;;
+    *) artifacts="$ROOT/$artifacts" ;;
+esac
+[ "$artifacts" != "/" ] || { echo "error: refusing to use / as the chart output directory" >&2; exit 1; }
 rm -rf "$artifacts"
 mkdir -p "$artifacts"
 

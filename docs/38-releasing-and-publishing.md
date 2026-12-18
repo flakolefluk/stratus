@@ -152,7 +152,21 @@ Main pushes never publish `0.1.0` for runtime images or the chart. Version
   `Chart.yaml` version.
 - `make chart-publish` (`scripts/chart-publish.sh`) — packages the chart with
   release artifacts and pushes to GHCR (`STRATUS_CHART_VERSION` overrides the
-  version; `helm registry login ghcr.io` with `packages:write` is required).
+  version, `STRATUS_CHART_OUTPUT` overrides the `dist/` output directory;
+  `helm registry login ghcr.io` with `packages:write` is required).
+- `make release-dry-run` (`scripts/release-dry-run.sh`) — rehearses the whole
+  tagged-release path against a throwaway local Zot repository without pushing
+  a git tag: validates the tag with `scripts/verify-release-tag.py`, publishes
+  the chart at an explicit `X.Y.Z` version with `scripts/chart-publish.sh`,
+  pushes minimal stub manifests for the four runtime and five base images,
+  signs and attests every artifact with a throwaway local cosign key, runs
+  `scripts/assemble-release.sh` against the real registry, validates
+  `release-manifest.json`, `SHA256SUMS`, and the release bundle, and removes
+  the throwaway repository. Configure the registry with
+  `STRATUS_RELEASE_DRY_RUN_REGISTRY` (default `127.0.0.1:5050`) and
+  `STRATUS_RELEASE_DRY_RUN_PREFIX` (default `release-dry-run`); set
+  `STRATUS_COSIGN` if cosign is not on `PATH`, and `STRATUS_ZOT_STORAGE` to
+  remove the empty local Zot repository directory too.
 - `scripts/cosign-release.sh` — keyless sign/verify and SBOM attest/verify;
   local key mode available with `STRATUS_COSIGN_KEY`.
 
@@ -316,6 +330,9 @@ scripts/cosign-release.sh verify-sbom ghcr.io/flakolefluk/stratus/control-plane@
   images/chart and a digest-pinned release manifest (`scripts/verify-release-tag.py`,
   `scripts/assemble-release.sh`, `scripts/release-artifacts.py`; offline-tested,
   no v* tag pushed yet).
+- [x] Local release drill (`make release-dry-run`) against a throwaway local
+  Zot repository with local-key cosign signing/attestation, stubbed image
+  manifests, and manifest/bundle validation (loop 834).
 - [ ] First release run on a real `vX.Y.Z` tag and GHCR rehearsal of its
   published digests recorded in `docs/07`.
 - [ ] Real-host cold-install acceptance recorded in `docs/07`.

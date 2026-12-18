@@ -6,7 +6,7 @@
 > fleet runbook; `docs/16` is the generated interface reference; `docs/37` is
 > the Laravel PHP runtime plan.
 
-## Publishing and supply chain (loops 826-829; pre-release tags and release workflow 830-833)
+## Publishing and supply chain (loops 826-829; pre-release tags and release workflow 830-834)
 
 See [`docs/38-releasing-and-publishing.md`](38-releasing-and-publishing.md) for
 the complete publishing and release runbook.
@@ -44,6 +44,12 @@ the complete publishing and release runbook.
   and SBOM attestations under the tag workflow identity, verifies the pinned
   base images, and assembles a digest-pinned release manifest, checksums,
   bundle, and GitHub Release (loop 833; offline-tested, no release cut yet).
+- **Local release dry run:** `make release-dry-run` validates a tag, publishes
+  the chart and stub runtime/base manifests to a throwaway local Zot
+  repository, signs/attests them with a throwaway local cosign key, runs
+  `assemble-release.sh`, validates the manifest/checksums/bundle, and cleans
+  up — exercising the full release path without a git tag or GitHub release
+  (loop 834).
 
 ## Laravel PHP runtime (v0.3 preview, loops 780-815)
 

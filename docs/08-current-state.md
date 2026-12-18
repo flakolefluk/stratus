@@ -6,7 +6,7 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **833 loops**. Loops 610-633 completed multi-cluster end to
+> Snapshot after **834 loops**. Loops 610-633 completed multi-cluster end to
 > end, closed the egress-enforcement proof, finished route telemetry, added
 > ACME issuance, completed the MySQL/Postgres story, and verified a CNPG
 > install. Loops 634-649 implemented the agent-first program (ADR-0010) end to
@@ -236,6 +236,7 @@
 - **831** pre-release publishing uses immutable full-SHA tags on `main` and unique `<chart>-dev.g<sha>` chart prereleases (version tags reserved for releases; legacy tags remain)
 - **832** publishing and release procedure documented in `docs/38-releasing-and-publishing.md`
 - **833** tag-triggered release workflow (`.github/workflows/release.yml`, `scripts/verify-release-tag.py`, `scripts/assemble-release.sh`, digest-pinned `release-manifest.json`, keyless tag identity, ref-independent publish concurrency, offline tests + stubbed end-to-end assembly; no `v*` tag pushed yet)
+- **834** local release dry run (`make release-dry-run` / `scripts/release-dry-run.sh`, `scripts/stub-oci-image.py`, `scripts/test-release-dry-run.py`): tag validation, chart publish at explicit `X.Y.Z` into throwaway local Zot repo, stubbed runtime/base manifests, local-key sign/attest, `assemble-release.sh`, manifest/checksum/bundle validation, cleanup; live verified against local Zot, no service restart
 
 > Remaining v1.0: a real host and multi-node HA (keyless cosign shipped loop 827).
 >
@@ -430,6 +431,36 @@
   `make ci` had drifted since the earlier loops (6 files unformatted plus 8
   clippy warnings in control-plane/operator code); this loop fixed them and
   `make ci` now passes end to end.
+- **Loop 834 shipped:** added the local release drill `make release-dry-run`
+  (`scripts/release-dry-run.sh`, helper `scripts/stub-oci-image.py`, offline
+  test `scripts/test-release-dry-run.py`). The drill validates the tag via
+  `verify-release-tag.py`, generates a throwaway local cosign key, runs
+  `chart-publish.sh` with explicit `STRATUS_CHART_VERSION=X.Y.Z` and a new
+  `STRATUS_CHART_OUTPUT` temp directory into the throwaway
+  `127.0.0.1:5050/release-dry-run` Zot repository, pushes minimal stub OCI
+  manifests for the four runtime and five base images (writing real registry
+  digests to `build-<name>.json`), signs/attests all ten refs with the local
+  key, runs `assemble-release.sh` with `STRATUS_GHCR_REGISTRY` pointed at the
+  throwaway repo, validates `release-manifest.json`/`SHA256SUMS`/bundle, and
+  deletes every manifest plus optional physical Zot directory
+  (`STRATUS_ZOT_STORAGE`). `scripts/chart-publish.sh` now supports
+  `STRATUS_CHART_OUTPUT`. Offline `python3 scripts/test-release-dry-run.py`
+  passed against an in-process fake registry with stubbed helm/docker/cosign
+  (10 sign + 10 attest + 10 verify + 10 verify-sbom calls; mismatched tag
+  rejected). Live on local Zot (`STRATUS_COSIGN=/tmp/cosign
+  STRATUS_ZOT_STORAGE=/Volumes/PortableSSD/stratus-zot/registry
+  ./scripts/release-dry-run.sh`): tag `v0.1.0`, commit `8fac21d7…`, chart
+  `sha256:2400ddee…`, runtime stubs `29b737fc…`/`151e73b1…`/`83b0a184…`/
+  `080027f9…`, base stubs `d7dfeb43…`/`5d194b14…`/`cd839ed5…`/`42bc4b4f…`/
+  `e662aa17…`; assemble made 20 verifications, SBOM 789 components, secret
+  scan clean (737 files), manifest/checksums/bundle validated;
+  catalog restored to `[siren, stratus/php, stratus/rust]` and no
+  `release-dry-run` directory. No service rebuild/restart. Final live state:
+  6 default pods, 0 Jobs, apps `[siren]`, API health **401/200**, staging
+  HTTP/HTTPS **200**, disk **~2.9 GiB free** on `/`. Next candidate: run full
+  `make ci` with the SSD target after loop 834 (validates the new shell/Python
+  checks and full parity); first real `v0.1.0` tag push + legacy GHCR tag
+  cleanup remains an owner decision.
 - **Loop 833 shipped:** implemented the tag-triggered release workflow from
   `docs/38`. Added `.github/workflows/release.yml` on `v*` tags with
   `validate` (`scripts/verify-release-tag.py` enforces `vX.Y.Z` matching
@@ -5307,13 +5338,21 @@ vertical slice.
 > new starts, so a running loop finishes) and stops on a no-commit iteration.
 > See `docs/09-session-performance.md` → **Ralph mode**.
 >
-> **Next candidate (loop 833):** local release drill against Zot
-> (`make release-dry-run` / script + offline test): `verify-release-tag.py`,
-> `chart-publish.sh` at an `X.Y.Z` override into a throwaway local Zot repo,
-> and `assemble-release.sh` with local-key cosign + stubbed image metadata to
-> validate the manifest/bundle against a real registry without a GitHub tag.
-> First real `v0.1.0` tag push/legacy GHCR tag cleanup remains an owner
-> decision.
+> **Next candidate (loop 835):** run full `make ci` with the SSD target
+> (`STRATUS_CI_SKIP_DISK_CHECK=1
+> STRATUS_CI_TARGET=/Volumes/PortableSSD/stratus-ci-target make ci`) to
+> confirm the new release dry-run shell/Python checks and all previous checks
+> pass together. First real `v0.1.0` tag push/legacy GHCR tag cleanup remains
+> an owner decision.
+>
+> **Shipped at loop 834:** local release drill `make release-dry-run`
+> (`scripts/release-dry-run.sh`, `scripts/stub-oci-image.py`,
+> `scripts/test-release-dry-run.py`): validates the tag, publishes the chart
+> at an explicit `X.Y.Z` version into a throwaway local Zot repo, pushes stub
+> runtime/base manifests, signs/attests everything with a throwaway local
+> cosign key, runs `assemble-release.sh` (20 verifications), validates
+> manifest/SHA256SUMS/bundle, and cleans up. Live verified against local Zot,
+> no service restart; details in docs/07 and the loop 834 entry above.
 >
 > **Shipped at loop 779:** Siren Laravel Rust 0.4 live rollout. Zot's SSD
 > registry was rebuilt into a fresh directory (fixing the exFAT/fskit stale
