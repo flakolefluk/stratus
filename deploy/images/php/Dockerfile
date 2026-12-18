@@ -2,7 +2,7 @@
 # Stratus Laravel PHP base image: Nginx + PHP-FPM + Composer + Node.
 #
 # Build args:
-#   PHP_VERSION   8.6 (default) or 8.5  -> ghcr.io/stratus/php:<version>-fpm-bookworm
+#   PHP_VERSION   8.6 (default) or 8.5  -> ghcr.io/flakolefluk/stratus/php:<version>-fpm-bookworm
 #   NODE_VERSION  22 (default) or 24
 #
 # See deploy/images/php/README.md and docs/37-laravel-php-runtime-plan.md.

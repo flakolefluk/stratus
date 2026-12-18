@@ -11,7 +11,7 @@
 | 0004 | Kubernetes first (CRDs + operator as the data plane) | Accepted |
 | 0005 | Control plane in Laravel Rust | Accepted |
 | 0006 | Managed Reverb topology (one pod, pinned presence, fan-out) | Accepted |
-| 0008 | Image and chart distribution (local harness first, registry later) | Accepted, partially blocked |
+| 0008 | Image and chart distribution (local harness first, registry later) | Accepted — publishes to `ghcr.io/flakolefluk/stratus/*` |
 | 0009 | Terraform provider in Go (plugin protocol) | Accepted |
 | 0010 | Agent-first interface and security model | Accepted, shipped through loop 729 |
 | 0011 | Laravel PHP is the v0.3 second runtime; development enabled ahead of real-host install | Accepted |
@@ -28,8 +28,12 @@
 
 ## Open decisions
 
-- Registry for published multi-arch images (ghcr vs self-hosted Zot).
-- Keyless cosign identity (OIDC issuer).
+- ~~Registry for published multi-arch images (ghcr vs self-hosted Zot).~~
+  Decided: repository is public; official images and base images publish to
+  GHCR under `ghcr.io/flakolefluk/stratus/*` via the `Images` workflow (loop
+  826, ADR-0008). Operators can still override to a mirror.
+- Keyless cosign identity (OIDC issuer) — GitHub Actions OIDC is now available;
+  enabling keyless signing in the Images workflow is next.
 - HA topology and Postgres HA operator choice.
 - DNS-01 provider and credential model.
 - Billing/invoice scope for v1.0 (usage attribution exists today).

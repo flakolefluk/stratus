@@ -6,8 +6,12 @@
 ## 1. Images and supply chain
 
 - [x] Local-image second-release install smoke test (`make install-local`).
-- [ ] **blocked — decision** Publish multi-arch images to a registry (ghcr or
-  self-hosted Zot). Needed for a cold node.
+- [x] Publish multi-arch images to GHCR: the public repository
+  (`github.com/flakolefluk/stratus`) runs the `Images` workflow on `main`,
+  pushing `control-plane`/`operator`/`gateway`/`wake-proxy` (chart version,
+  `main`, `sha-<short>`) and base images `rust:1.100-bookworm` +
+  `php:{8.5,8.6}-{fpm,octane}-bookworm` to `ghcr.io/flakolefluk/stratus/*`
+  with SBOM/secret-scan artifacts (loop 826, ADR-0008).
 - [ ] **blocked — decision** Put Zot/BuildKit in the install path (today the
   local harness loads binaries directly).
 - [ ] **blocked — OIDC** Keyless cosign signing and verification in the chart.

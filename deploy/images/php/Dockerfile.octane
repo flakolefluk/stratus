@@ -3,7 +3,7 @@
 # The shared php-entrypoint runs `php artisan octane:start` when PHP_RUNTIME=octane.
 #
 # Build args:
-#   PHP_VERSION   8.6 (default) or 8.5  -> ghcr.io/stratus/php:<version>-octane-bookworm
+#   PHP_VERSION   8.6 (default) or 8.5  -> ghcr.io/flakolefluk/stratus/php:<version>-octane-bookworm
 #   NODE_VERSION  22 (default) or 24
 #
 # See deploy/images/php/README.md and docs/37-laravel-php-runtime-plan.md.

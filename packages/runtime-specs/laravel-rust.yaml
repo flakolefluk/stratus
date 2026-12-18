@@ -16,7 +16,7 @@ versions:
   default: stable
   minimum: "1.99"
 
-base_image: "ghcr.io/stratus/rust:1.100-bookworm"
+base_image: "ghcr.io/flakolefluk/stratus/rust:1.100-bookworm"
 workdir: /workspace
 port: 8080
 user: "1000:1000"

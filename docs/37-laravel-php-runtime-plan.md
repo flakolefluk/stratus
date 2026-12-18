@@ -199,7 +199,7 @@ in several places:
 | Runtime spec | `packages/runtime-specs/laravel-rust.yaml` documents the contract but is not loaded as an executable spec | Add `packages/runtime-specs/php-laravel.yaml` and make runtime selection/doctor/build consult the same fields (or keep YAML as generated reference and enforce tests) |
 | Doctor | `services/doctor.rs` contains Laravel Rust/APP_KEY/queue rules; `docs/30` says "Rust doctor rules today" | Per-runtime rule sets for PHP (extensions, composer.lock, SQLite, disk, cache/session drivers, queues, Octane/Reverb, etc.) |
 | Resource env injection | Operator injects `DATABASE_URL` / `REDIS_URL` secrets (`services/operator/src/resources.rs`); `services/env_file.rs` only imports/exports `.env` for the dashboard | PHP expects `DB_*` and `REDIS_HOST/PORT/PASSWORD`, plus a runtime `.env` rendered from injected env (never baked secrets) |
-| Base images | `deploy/images/` has `rust/` and `local/` only; `BuildSpec` points at `ghcr.io/stratus/rust:1.100-bookworm` | Add multi-arch `deploy/images/php` matrix (PHP 8.5 + 8.6 primary) with Nginx, PHP-FPM, Composer, Node, and extensions |
+| Base images | `deploy/images/` has `rust/` and `local/` only; `BuildSpec` points at `ghcr.io/flakolefluk/stratus/rust:1.100-bookworm` | Add multi-arch `deploy/images/php` matrix (PHP 8.5 + 8.6 primary) with Nginx, PHP-FPM, Composer, Node, and extensions |
 | Scheduler/commands | `http/handlers/commands.rs` reads an optional `schedulerCommand` but the build/runtime spec is Rust-shaped; queue command is runtime-spec text | PHP `schedule:run` / `schedule:work` + `schedule:list` introspection; `queue:work` / Horizon; runtime-aware default commands |
 | Application/UI/API | `runtime` is a free string defaulting to `laravel-rust`; export/import, OpenAPI, CLI/MCP docs assume Rust runtime | Add `php-laravel` (or `php`) to runtime values, validation, docs, and generated clients; keep unknown values rejected or clearly unsupported |
 | Dev harness | Local install loads Rust/control/gateway binaries and local base image paths | Load/build the PHP base image into the dev Zot registry/kind, or document the dev-only override (`STRATUS_BUILD_BASE_IMAGE` equivalent) |
@@ -229,7 +229,7 @@ versions:
     source: composer.json config.platform.php / require.php / app setting
   node: ["22", "24"]
 
-base_image: "ghcr.io/stratus/php:{php_version}-fpm-bookworm"
+base_image: "ghcr.io/flakolefluk/stratus/php:{php_version}-fpm-bookworm"
 workdir: /workspace
 port: 8080
 user: "1000:1000"
@@ -402,7 +402,7 @@ SIGTERM` because the upstream PHP-FPM image inherits `SIGQUIT`.
 **Octane (shipped loop 788):** the environment variable `PHP_RUNTIME` toggles
 the server mode (`fpm` default, `octane`); unsupported values are rejected with
 422 on build-plan/deploy and fail fast in the entrypoint. Octane selects the
-FrankenPHP/Caddy base variant (`ghcr.io/stratus/php:{php_version}-octane-bookworm`,
+FrankenPHP/Caddy base variant (`ghcr.io/flakolefluk/stratus/php:{php_version}-octane-bookworm`,
 built from `deploy/images/php/Dockerfile.octane`) and runs `php artisan
 octane:start --server="${OCTANE_SERVER:-frankenphp}" --host=0.0.0.0
 --port="${SERVER_PORT:-8080}" --workers=<n>` in place of Nginx + PHP-FPM. The
@@ -747,9 +747,12 @@ not every legacy version or Octane at once.
 - **Private Composer/npm auth:** BuildKit secrets only; Composer (`composer_auth`,
   loop 798) and npm (`npm_token` against the repository's effective registry,
   loop 799) are both proven live with no token in logs or images.
-- **Base-image distribution:** published multi-arch PHP images need the same
-  registry/Actions decisions as the Rust base images; the dev harness can use
-  local Zot images first, but a real host install will need published images.
+- **Base-image distribution:** resolved in loop 826 — the repository is public
+  and official images publish to GHCR under
+  `ghcr.io/flakolefluk/stratus/*` (`rust:1.100-bookworm`,
+  `php:{8.5,8.6}-{fpm,octane}-bookworm`, and the four runtime images) via the
+  `Images` workflow; the dev harness can still use local Zot overrides via
+  `STRATUS_BUILD_BASE_IMAGE` / `STRATUS_BUILD_BASE_IMAGE_PHP`.
 - **Existing blockers vs PHP:** v0.1 real-host acceptance, registry
   publishing, Actions billing, DNS-01, keyless cosign and multi-node HA
   remain tracked in `docs/23` and `docs/08`, but PHP development is enabled

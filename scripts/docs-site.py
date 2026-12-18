@@ -33,7 +33,7 @@ import tempfile
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 VERSION = "1.0"
-REPO_URL = "https://github.com/stratus-cloud/stratus"
+REPO_URL = "https://github.com/flakolefluk/stratus"
 ROOT_PAGES = ("README.md", "CONTRIBUTING.md", "SECURITY.md", "CODE_OF_CONDUCT.md")
 CHANGELOG = "CHANGELOG.md"
 

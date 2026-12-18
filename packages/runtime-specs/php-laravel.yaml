@@ -20,8 +20,8 @@ versions:
     source: composer.json config.platform.php / require.php / app setting
   node: ["22", "24"]
 
-base_image: "ghcr.io/stratus/php:{php_version}-fpm-bookworm"
-octane_base_image: "ghcr.io/stratus/php:{php_version}-octane-bookworm"
+base_image: "ghcr.io/flakolefluk/stratus/php:{php_version}-fpm-bookworm"
+octane_base_image: "ghcr.io/flakolefluk/stratus/php:{php_version}-octane-bookworm"
 workdir: /workspace
 port: 8080
 user: "1000:1000"

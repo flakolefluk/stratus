@@ -315,7 +315,7 @@ Flow:
 2. Generate:
 
 ```dockerfile
-FROM ghcr.io/stratus/rust:1.100-bookworm
+FROM ghcr.io/flakolefluk/stratus/rust:1.100-bookworm
 WORKDIR /workspace
 COPY . /workspace
 RUN --mount=type=cache,target=/usr/local/cargo/registry \

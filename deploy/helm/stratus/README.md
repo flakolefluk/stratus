@@ -98,7 +98,7 @@ helm upgrade --install stratus deploy/helm/stratus \
   --set ingress.host=console.apps.example.com \
   --set secrets.dashboardPassword='choose-a-long-password' \
   --set isolation.imagePolicy.enabled=true \
-  --set 'isolation.imagePolicy.allowedPrefixes={ghcr.io/stratus/,registry.example.com/team/}'
+  --set 'isolation.imagePolicy.allowedPrefixes={ghcr.io/flakolefluk/stratus/,registry.example.com/team/}'
 ```
 
 Add `--set isolation.imagePolicy.requireDigest=true` to reject tag-only
@@ -119,7 +119,7 @@ make chart-publish
 STRATUS_CHART_REGISTRY=127.0.0.1:5050/stratus make chart-publish
 ```
 
-The default registry is `ghcr.io/stratus/charts`. `--plain-http` is applied
+The default registry is `ghcr.io/flakolefluk/stratus/charts`. `--plain-http` is applied
 automatically for `127.0.0.1`/`localhost` and can be forced with
 `STRATUS_CHART_PLAIN_HTTP=1`. The target packages, pushes, and verifies the
 published tag; it does not log in to a registry, so credentials remain an
@@ -265,7 +265,7 @@ Object storage is always external (S3/R2) in v0.1.
 | `isolation.egress.blockMetadata` | `false` | NetworkPolicies that allow DNS and all egress except `169.254.0.0/16` (cloud metadata) for tenant pods and build/command Jobs; needs a CNI that enforces policy (Calico, Cilium) |
 | `isolation.imagePolicy.enabled` | `false` | Render a `ValidatingAdmissionPolicy` for Stratus tenant pods; requires `requireDigest` or `allowedPrefixes` |
 | `isolation.imagePolicy.requireDigest` | `false` | Require every tenant image to be pinned by digest (`@sha256:<64 hex>`) |
-| `isolation.imagePolicy.allowedPrefixes` | `[]` | Allowed image-name prefixes, e.g. `ghcr.io/stratus/`; empty allows any registry (subject to digest pinning) |
+| `isolation.imagePolicy.allowedPrefixes` | `[]` | Allowed image-name prefixes, e.g. `ghcr.io/flakolefluk/stratus/`; empty allows any registry (subject to digest pinning) |
 | `metrics.token` | `""` | Require this bearer token on `/metrics`; empty leaves the in-cluster endpoint open |
 | `metrics.serviceMonitor.enabled` | `false` | Render a Prometheus Operator ServiceMonitor (needs the CRDs) |
 | `metrics.prometheusRule.enabled` | `false` | Render alerts for control-plane down, 5xx ratio, stale audit checkpoints, and stale deploys |

@@ -7,9 +7,8 @@
 #
 # The chart package ships with a CycloneDX SBOM, a secret-scan report,
 # release-manifest.json, SHA256SUMS, and a release tarball in dist/.
-# The default registry is the public path the README advertises. Nothing here
-# publishes to a public registry by itself; credentials/decisions stay with the
-# operator.
+# The default registry is the project's public GHCR path; pushing requires an
+# authenticated Helm session (`helm registry login ghcr.io`) with packages:write.
 
 set -eu
 
@@ -17,7 +16,7 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 
 CHART="deploy/helm/stratus"
-REGISTRY="${STRATUS_CHART_REGISTRY:-ghcr.io/stratus/charts}"
+REGISTRY="${STRATUS_CHART_REGISTRY:-ghcr.io/flakolefluk/stratus/charts}"
 VERSION="$(ruby -ryaml -e 'puts YAML.load_file(ARGV[0])["version"]' "$CHART/Chart.yaml")"
 
 plain_http=()

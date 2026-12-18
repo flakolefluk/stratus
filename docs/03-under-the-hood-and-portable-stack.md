@@ -146,7 +146,7 @@ The **control plane is the source of truth**; CRDs are a projection. The operato
 ```
 # single VPS
 curl -sfL https://get.k3s.io | sh -
-helm install stratus oci://ghcr.io/stratus/charts/stratus \
+helm install stratus oci://ghcr.io/flakolefluk/stratus/charts/stratus \
   --namespace stratus-system --create-namespace \
   --set domain=apps.example.com \
   --set postgres.mode=bundled \

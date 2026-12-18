@@ -221,7 +221,7 @@ limits: 15 min wall clock, CPU/mem/disk, no host mounts, no runtime socket
 1. Resolve a runtime spec (`packages/runtime-specs/*.yaml`): base image, version, workdir, port, user, default commands.
 2. Generate a Dockerfile:
    ```dockerfile
-   FROM ghcr.io/stratus/php:8.4-fpm-bookworm
+   FROM ghcr.io/flakolefluk/stratus/php:8.4-fpm-bookworm
    WORKDIR /workspace
    COPY . /workspace
    RUN --mount=type=cache,target=/root/.composer \

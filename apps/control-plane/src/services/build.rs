@@ -598,7 +598,10 @@ mod tests {
         assert_eq!(plan.binary, "php-entrypoint");
         assert_eq!(plan.binary_path, "/usr/local/bin/php-entrypoint");
         assert_eq!(plan.deploy_command, "php artisan migrate --force");
-        assert!(plan.dockerfile.contains("FROM ghcr.io/stratus/php:8.6-fpm-bookworm"));
+        assert!(
+            plan.dockerfile
+                .contains("FROM ghcr.io/flakolefluk/stratus/php:8.6-fpm-bookworm")
+        );
         assert!(plan.dockerfile.contains("composer install --no-dev"));
         assert!(!plan.dockerfile.contains("cargo build"));
     }
@@ -616,7 +619,10 @@ mod tests {
         );
 
         assert_eq!(plan.binary, "siren");
-        assert!(plan.dockerfile.contains("ghcr.io/stratus/rust:1.100-bookworm"));
+        assert!(
+            plan.dockerfile
+                .contains("ghcr.io/flakolefluk/stratus/rust:1.100-bookworm")
+        );
     }
 
     #[test]
@@ -843,7 +849,10 @@ mod tests {
         )
         .expect("plan");
 
-        assert!(plan.dockerfile.contains("FROM ghcr.io/stratus/php:8.6-fpm-bookworm"));
+        assert!(
+            plan.dockerfile
+                .contains("FROM ghcr.io/flakolefluk/stratus/php:8.6-fpm-bookworm")
+        );
         assert_eq!(plan.deploy_command, "php artisan migrate --force");
         assert_eq!(normalize_php_version(" 8.5.13 "), Some("8.5".to_string()));
         assert_eq!(resolve_php_version("php-laravel", None).unwrap(), "8.6");
@@ -907,7 +916,10 @@ mod tests {
         )
         .expect("octane plan");
 
-        assert!(plan.dockerfile.contains("FROM ghcr.io/stratus/php:8.6-octane-bookworm"));
+        assert!(
+            plan.dockerfile
+                .contains("FROM ghcr.io/flakolefluk/stratus/php:8.6-octane-bookworm")
+        );
         assert!(plan.dockerfile.contains("ENV PHP_RUNTIME=octane"));
         assert_eq!(
             resolve_php_runtime("php-laravel", Some(&env)).unwrap(),
@@ -1007,7 +1019,10 @@ mod tests {
     fn plan_contains_the_laravel_rust_dockerfile() {
         let plan = plan_for("siren", "abc123", "siren", "stratus-registry:5000");
 
-        assert!(plan.dockerfile.contains("FROM ghcr.io/stratus/rust:1.100-bookworm"));
+        assert!(
+            plan.dockerfile
+                .contains("FROM ghcr.io/flakolefluk/stratus/rust:1.100-bookworm")
+        );
         assert!(plan.dockerfile.contains("cargo build --release"));
         assert!(
             plan.dockerfile

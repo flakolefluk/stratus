@@ -7,10 +7,10 @@ Images are multi-arch (`linux/amd64`, `linux/arm64`) and run as `1000:1000` in
 
 | Tag | PHP | Node | Server |
 |---|---|---|---|
-| `ghcr.io/stratus/php:8.5-fpm-bookworm` | 8.5 | 22 | Nginx + PHP-FPM |
-| `ghcr.io/stratus/php:8.6-fpm-bookworm` | 8.6 | 22 | Nginx + PHP-FPM |
-| `ghcr.io/stratus/php:8.5-octane-bookworm` | 8.5 | 22 | FrankenPHP/Caddy (Octane) |
-| `ghcr.io/stratus/php:8.6-octane-bookworm` | 8.6 | 22 | FrankenPHP/Caddy (Octane) |
+| `ghcr.io/flakolefluk/stratus/php:8.5-fpm-bookworm` | 8.5 | 22 | Nginx + PHP-FPM |
+| `ghcr.io/flakolefluk/stratus/php:8.6-fpm-bookworm` | 8.6 | 22 | Nginx + PHP-FPM |
+| `ghcr.io/flakolefluk/stratus/php:8.5-octane-bookworm` | 8.5 | 22 | FrankenPHP/Caddy (Octane) |
+| `ghcr.io/flakolefluk/stratus/php:8.6-octane-bookworm` | 8.6 | 22 | FrankenPHP/Caddy (Octane) |
 
 `NODE_VERSION=24` is supported through the build arg for custom builds. The
 Octane variant is `Dockerfile.octane` (based on the official FrankenPHP image);

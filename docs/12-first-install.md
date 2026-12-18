@@ -75,16 +75,24 @@ the optional prerequisites; `STRATUS_PREFLIGHT_STRICT=1` makes them fatal.
 ## 6. One-command install (optional)
 
 After k3s, `deploy/install/k3s.sh` installs CNPG, cert-manager, runs preflight,
-and installs the chart:
+and installs the chart. The installer defaults to the published GHCR images
+(`ghcr.io/flakolefluk/stratus/{control-plane,operator,gateway,wake-proxy}`,
+tag `0.1.0`); set the repository overrides to install from a mirror:
 
 ```sh
 STRATUS_DOMAIN=apps.example.com \
 STRATUS_DASHBOARD_PASSWORD='choose-a-long-password' \
+STRATUS_IMAGE_TAG=0.1.0 \
+  ./deploy/install/k3s.sh
+```
+
+Override repositories for a mirror or a local registry:
+
+```sh
 STRATUS_IMAGE_REPOSITORY=registry.example.com/stratus/control-plane \
 STRATUS_OPERATOR_IMAGE_REPOSITORY=registry.example.com/stratus/operator \
 STRATUS_GATEWAY_IMAGE_REPOSITORY=registry.example.com/stratus/gateway \
 STRATUS_WAKE_PROXY_IMAGE_REPOSITORY=registry.example.com/stratus/wake-proxy \
-STRATUS_IMAGE_TAG=0.1.0 \
   ./deploy/install/k3s.sh
 ```
 
@@ -97,8 +105,16 @@ required; an empty value would disable the console login.
 
 ## 7. Install the chart
 
-Images are not published yet. Build them on the host (or push them to a
-registry you control) and point the chart at them:
+Official images are published by the `Images` workflow to
+`ghcr.io/flakolefluk/stratus/{control-plane,operator,gateway,wake-proxy}`
+(tags: chart version `0.1.0`, `main`, and `sha-<short>`) along with the base
+images `ghcr.io/flakolefluk/stratus/rust:1.100-bookworm` and
+`ghcr.io/flakolefluk/stratus/php:{8.5,8.6}-{fpm,octane}-bookworm`. The chart
+defaults to these repositories and tag; override them for a mirror, a private
+registry, or a local build.
+
+For a local build or mirror, build and push the four images and point the
+chart at them:
 
 ```sh
 docker build -f apps/control-plane/Dockerfile -t registry.example.com/stratus/control-plane:0.1.0 .
@@ -109,14 +125,13 @@ docker push registry.example.com/stratus/control-plane:0.1.0
 # ...push the other three
 ```
 
-Record the pushed manifest digests (one per image) and pin them in the chart.
-This is the recommended form: `*.digest` takes precedence over `*.tag`,
+Record the published manifest digests (one per image) and pin them in the
+chart. This is the recommended form: `*.digest` takes precedence over `*.tag`,
 renders `repository@sha256:...`, and makes upgrades reproducible:
 
 ```sh
-docker inspect --format='{{range .RepoDigests}}{{println .}}{{end}}' \
-  registry.example.com/stratus/control-plane:0.1.0
-# ...repeat for operator, gateway, wake-proxy
+docker buildx imagetools inspect ghcr.io/flakolefluk/stratus/control-plane:0.1.0
+# ...repeat for operator, gateway, wake-proxy (or inspect registry.example.com/...)
 ```
 
 Then install (or use `make chart-publish` / `helm install oci://...` once the
@@ -127,17 +142,20 @@ helm upgrade --install stratus deploy/helm/stratus \
   --namespace stratus-system --create-namespace \
   --set domain=apps.example.com \
   --set ingress.host=console.apps.example.com \
-  --set image.repository=registry.example.com/stratus/control-plane \
+  --set image.repository=ghcr.io/flakolefluk/stratus/control-plane \
   --set image.digest=sha256:<control-plane-hex> \
-  --set operator.image.repository=registry.example.com/stratus/operator \
+  --set operator.image.repository=ghcr.io/flakolefluk/stratus/operator \
   --set operator.image.digest=sha256:<operator-hex> \
-  --set gateway.image.repository=registry.example.com/stratus/gateway \
+  --set gateway.image.repository=ghcr.io/flakolefluk/stratus/gateway \
   --set gateway.image.digest=sha256:<gateway-hex> \
-  --set operator.wakeProxyImage.repository=registry.example.com/stratus/wake-proxy \
+  --set operator.wakeProxyImage.repository=ghcr.io/flakolefluk/stratus/wake-proxy \
   --set operator.wakeProxyImage.digest=sha256:<wake-proxy-hex> \
   --set secrets.dashboardPassword='choose-a-long-password' \
   --set gateway.tls.certManagerIssuer=letsencrypt-prod
 ```
+
+Or install the published chart: `helm upgrade --install stratus oci://ghcr.io/flakolefluk/stratus/charts/stratus --version 0.1.0 ...`
+(`make chart-publish` pushes it after credentials are configured).
 
 Leave a digest empty to fall back to its `tag`. Keep `controlPlane.replicas=1`
 until the first install finishes: the migration runs in an init container, so
@@ -278,7 +296,9 @@ can be dropped onto any static host.
 
 ## Known gaps
 
-- Images and the chart are not published to a public registry yet.
+- Runtime images publish to GHCR from `main`; the Helm chart is pushed with
+  `make chart-publish` (not yet automated in a CI publish workflow), and
+  keyless signing is still a follow-up.
 - Public ACME/DNS automation is not wired; point records manually or use
   cert-manager with a DNS solver you configure.
 - Bundled MySQL, SQS, and multi-node HA are not available in v0.1.

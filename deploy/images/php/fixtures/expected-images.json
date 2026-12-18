@@ -33,28 +33,28 @@
       "node_version": "22",
       "server": "fpm",
       "base_image": "docker.io/library/php:8.5-fpm-bookworm",
-      "published": "ghcr.io/stratus/php:8.5-fpm-bookworm"
+      "published": "ghcr.io/flakolefluk/stratus/php:8.5-fpm-bookworm"
     },
     {
       "php_version": "8.6",
       "node_version": "22",
       "server": "fpm",
       "base_image": "docker.io/library/php:8.6-fpm-bookworm",
-      "published": "ghcr.io/stratus/php:8.6-fpm-bookworm"
+      "published": "ghcr.io/flakolefluk/stratus/php:8.6-fpm-bookworm"
     },
     {
       "php_version": "8.5",
       "node_version": "22",
       "server": "octane",
       "base_image": "docker.io/dunglas/frankenphp:1-php8.5-bookworm",
-      "published": "ghcr.io/stratus/php:8.5-octane-bookworm"
+      "published": "ghcr.io/flakolefluk/stratus/php:8.5-octane-bookworm"
     },
     {
       "php_version": "8.6",
       "node_version": "22",
       "server": "octane",
       "base_image": "docker.io/dunglas/frankenphp:1-php8.6-bookworm",
-      "published": "ghcr.io/stratus/php:8.6-octane-bookworm"
+      "published": "ghcr.io/flakolefluk/stratus/php:8.6-octane-bookworm"
     }
   ]
 }

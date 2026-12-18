@@ -22,7 +22,7 @@ if ! command -v "$COSIGN" >/dev/null 2>&1; then
 fi
 
 CHART="deploy/helm/stratus"
-REGISTRY="${STRATUS_CHART_REGISTRY:-ghcr.io/stratus/charts}"
+REGISTRY="${STRATUS_CHART_REGISTRY:-ghcr.io/flakolefluk/stratus/charts}"
 VERSION="$(ruby -ryaml -e 'puts YAML.load_file(ARGV[0])["version"]' "$CHART/Chart.yaml")"
 KEY="${STRATUS_COSIGN_KEY:-$ROOT/dist/keys/cosign.key}"
 PUBLIC="${STRATUS_COSIGN_PUB:-${KEY%.key}.pub}"
