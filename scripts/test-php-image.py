@@ -207,7 +207,7 @@ def main() -> int:
             f'f"{{version}}-{server}-bookworm"' in workflow,
             f"workflow matrix missing tag template {{version}}-{server}-bookworm",
         )
-    check(f'node_version: "{fixture["default_node_version"]}"' in workflow, "workflow matrix missing default Node")
+    check(f'"node_version": "{fixture["default_node_version"]}"' in workflow, "workflow matrix missing default Node")
 
     # Workflow wiring: paths, buildx, SBOM, secret scan.
     check('"deploy/images/**"' in workflow, "images workflow should trigger on deploy/images changes")
