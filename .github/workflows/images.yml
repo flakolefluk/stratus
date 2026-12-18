@@ -128,6 +128,9 @@ jobs:
     name: ${{ matrix.name }} (amd64 + arm64)
     needs: changes
     if: needs.changes.outputs.has_first_party == 'true'
+    concurrency:
+      group: image-${{ matrix.name }}-${{ github.ref }}
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     timeout-minutes: 180
     strategy:
@@ -185,6 +188,9 @@ jobs:
     name: rust-base 1.100 (amd64 + arm64)
     needs: changes
     if: needs.changes.outputs.rust_base == 'true'
+    concurrency:
+      group: image-rust-base-${{ github.ref }}
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -232,6 +238,9 @@ jobs:
     name: php-base ${{ matrix.tag }} (amd64 + arm64)
     needs: changes
     if: needs.changes.outputs.has_php_base == 'true'
+    concurrency:
+      group: image-php-${{ matrix.tag }}-${{ github.ref }}
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     timeout-minutes: 120
     strategy:
@@ -284,6 +293,9 @@ jobs:
     name: Chart OCI publish (keyless signed)
     needs: changes
     if: needs.changes.outputs.chart == 'true'
+    concurrency:
+      group: chart-${{ github.ref }}
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
