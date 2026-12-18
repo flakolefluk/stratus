@@ -99,9 +99,10 @@ gateway 47, domain 37, MCP 7, CLI 5, client 5.
 - `make chart-publish` — packages the chart with the versioned docs site,
   SBOM, secret scan, release manifest, `SHA256SUMS`, and a release bundle,
   pushes and reads it back, and records `dist/chart-digest.txt`.
-- `make chart-sign` / `scripts/cosign-release.sh` — signs and verifies a
-  published chart or image with a local key or keyless (CI signs every pushed
-  image and chart keyless and verifies each signature; offline tests are in
+- `make chart-sign` / `scripts/cosign-release.sh` — signs, attests, and
+  verifies a published chart or image with a local key or keyless (CI signs
+  every pushed image and chart keyless, attests its CycloneDX SBOM, and
+  verifies each signature/attestation; offline tests are in
   `scripts/test-release-publishing.py`).
 - `make ghcr-rehearsal` — resolves and cosign-verifies the published GHCR
   chart/image digests, installs the signed OCI chart pinned by digest on kind,

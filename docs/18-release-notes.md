@@ -6,7 +6,7 @@
 > fleet runbook; `docs/16` is the generated interface reference; `docs/37` is
 > the Laravel PHP runtime plan.
 
-## Publishing and supply chain (loops 826-827)
+## Publishing and supply chain (loops 826-829)
 
 - **Public GHCR publishing:** `.github/workflows/images.yml` builds multi-arch
   `ghcr.io/flakolefluk/stratus/{control-plane,operator,gateway,wake-proxy}`
@@ -24,6 +24,12 @@
   verified against the exact workflow identity; `scripts/cosign-release.sh`
   verifies published artifacts for operators, while `make chart-sign` still
   supports local keys and `STRATUS_COSIGN_KEYLESS=1` (loop 827).
+- **CycloneDX SBOM attestations:** every published image and the OCI chart
+  also receive a keyless cosign SBOM attestation from the per-job
+  `dist/sbom.cdx.json`, verified in CI and inspectable with
+  `scripts/cosign-release.sh verify-sbom <ref>` (keyless or local key); local
+  Zot proved attestation/verification and wrong-key/missing-attestation
+  rejection (loop 829).
 
 ## Laravel PHP runtime (v0.3 preview, loops 780-815)
 

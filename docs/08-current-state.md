@@ -231,6 +231,7 @@
 > - **826** repository made public (Apache-2.0) + GHCR image publishing (registry decision: `ghcr.io/flakolefluk/stratus/*`; Images workflow logs in and pushes multi-arch control-plane/operator/gateway/wake-proxy + Rust/PHP base images; CI/Images green)
 > - **827** keyless cosign signing/verification in Images + chart OCI publishing to GHCR (images and chart signed by digest with GitHub OIDC, verified with exact workflow identity; chart job uploads release artifacts; local Zot publish + real cosign sign/verify + script tests)
 - **828** published GHCR install rehearsal (`make ghcr-rehearsal` script + offline test, signed OCI chart keyless verified and installed pinned by digest on kind, all four image digests pinned, health/gateway/operator/wake-proxy smoke checks, cleanup; signed chart/wake-proxy/rust/php-8.5-fpm verified keyless)
+- **829** CycloneDX SBOM attestations (`scripts/cosign-release.sh attest-sbom`/`verify-sbom`, Images workflow attests+verifies SBOM for every published image and the OCI chart keyless, local Zot live attest/verify/negative checks, docs)
 
 > Remaining v1.0: a real host and multi-node HA (keyless cosign shipped loop 827).
 >
@@ -418,6 +419,32 @@
   `make ci` had drifted since the earlier loops (6 files unformatted plus 8
   clippy warnings in control-plane/operator code); this loop fixed them and
   `make ci` now passes end to end.
+- **Loop 829 shipped:** CycloneDX SBOM attestations for published images and
+  the OCI chart. `scripts/cosign-release.sh` gained
+  `attest-sbom <ref> <sbom.cdx.json>` and `verify-sbom <ref>` (keyless via
+  GitHub OIDC or offline local key with `STRATUS_COSIGN_KEY`); `verify-sbom`
+  decodes the in-toto statement and rejects anything that is not a CycloneDX
+  SBOM. All four `Images` publishing jobs (multi-arch first-party images, Rust
+  base, PHP base, chart) attest and verify their `dist/sbom.cdx.json`.
+  `scripts/test-release-publishing.py` covers workflow counts, keyless/key
+  argument shapes, usage errors, and non-CycloneDX rejection; offline tests
+  passed. Live on local Zot: throwaway `probe-attest` image and
+  `probe-chart/stratus:0.1.0` each attested and verified with a throwaway
+  local cosign key using the repo SBOM (789 components: 698 Cargo.lock + 91 Go
+  modules; decoded predicate CycloneDX 1.5), wrong key and missing attestation
+  failed (`rc=1`), and published GHCR chart keyless verification still passed
+  (`sha256:3877117f…`). Cleanup removed the four probe manifests (`202`), SSD
+  directories, and temp key/SBOM files; catalog `[siren, stratus/php,
+  stratus/rust]`. No service rebuild/restart. Final live state: 6 default pods,
+  0 Jobs, apps `[siren]`, 4 certs, staging deployment 250, `/up` 200, API
+  health 401/200, staging HTTP/HTTPS 200, disk **~2.9 GiB free** on `/`.
+  Next candidate: once `Images` run **50289338178** finishes the remaining
+  gateway/control-plane builds and signs their `0.1.0` digests, rerun
+  `make ghcr-rehearsal` with default image verification
+  (`STRATUS_REHEARSAL_VERIFY_IMAGES=1 STRATUS_COSIGN=/tmp/cosign`); after the
+  next push runs the chart job with loop-829 attestation, verify the published
+  GHCR chart SBOM attestation keyless with `scripts/cosign-release.sh
+  verify-sbom`.
 - **Loop 828 shipped:** published GHCR install rehearsal on kind. Added
   `scripts/rehearse-ghcr-install.sh` (`make ghcr-rehearsal`) and offline
   `scripts/test-ghcr-rehearsal.py` (wired into `ci-local.sh` and `ci.yml`).

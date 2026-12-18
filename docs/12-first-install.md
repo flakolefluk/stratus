@@ -168,7 +168,8 @@ helm upgrade --install stratus oci://ghcr.io/flakolefluk/stratus/charts/stratus 
 
 Verify keyless signatures before installing. The `Images` workflow signs every
 image and chart digest and verifies them with this identity; operators use the
-same command (or `scripts/cosign-release.sh verify <repo>@sha256:...`):
+same command (or `scripts/cosign-release.sh verify <repo>@sha256:...`; the same script's
+`verify-sbom` checks the attached CycloneDX SBOM attestation):
 
 ```sh
 cosign verify ghcr.io/flakolefluk/stratus/control-plane@sha256:<digest> \

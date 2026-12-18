@@ -13783,3 +13783,44 @@ rehearsal script:
 - **Live stack:** 6 default pods, 0 Jobs, apps `[siren]`, staging deployment
   250, `/api/health` **401/200**, staging HTTP/HTTPS **200**, disk **~2.9 GiB
   free** on `/` and **~2.7 GiB** in the kind node.
+
+## SBOM attestations for published images and charts (loop 829)
+
+Extended keyless supply-chain signing with CycloneDX SBOM attestations:
+
+- **Script:** `scripts/cosign-release.sh` now accepts
+  `attest-sbom <registry/name@sha256:digest> <sbom.cdx.json>` and
+  `verify-sbom <registry/name@sha256:digest>` alongside `sign`/`verify`.
+  Keyless attestations use GitHub Actions OIDC → Fulcio/Rekor and the same
+  pinning identity regexp/issuer; `STRATUS_COSIGN_KEY` keeps local-key
+  attestation offline with `--tlog-upload=false`. Verification requires a
+  cosign attestation of type `cyclonedx` and decodes the in-toto statement to
+  reject outputs whose predicate is not a CycloneDX SBOM.
+- **Workflow:** every `Images` publishing job (multi-arch first-party images,
+  Rust base, PHP base images, and the OCI chart) now runs `attest-sbom` with
+  its per-job `dist/sbom.cdx.json` immediately after `sign`/`verify` and
+  verifies it with `verify-sbom`.
+- **Tests:** `scripts/test-release-publishing.py` asserts the four attest and
+  verify steps, covers keyless and local-key argument shapes for both new
+  actions, validates the usage error for a missing predicate, and feeds a
+  non-CycloneDX attestation through a stub to prove `verify-sbom` fails.
+  `bash -n scripts/cosign-release.sh`, `py_compile`, and all three offline
+  script tests (`test-release-publishing.py`, `test-ghcr-rehearsal.py`,
+  `test-php-image.py`) passed.
+- **Live verification on local Zot (`127.0.0.1:5050`):** pushed throwaway
+  `probe-attest` OCI image and `probe-chart/stratus:0.1.0` Helm chart, generated
+  the repository SBOM with `scripts/sbom.py --check --output` (789 components:
+  698 from 10 `Cargo.lock` files, 91 Go modules), and with a throwaway local
+  cosign key pair ran `attest-sbom` + `verify-sbom` on both references. Both
+  verified; decoding the verified predicate reported
+  `predicateType: https://cyclonedx.org/bom`, `bomFormat: CycloneDX`,
+  `specVersion: 1.5`, `components: 789`. Negative checks: a different public
+  key failed verification (`rc=1`, `no matching attestations`), and an image
+  without an attestation (`stratus/rust@sha256:35acc30a…`) failed
+  (`rc=1`, `no matching attestations`). Keyless verification of the published
+  GHCR chart `sha256:3877117f9eea4bab9758267bffda8f3f4a94d2d8a0eb3d3d5237f1bade562a76`
+  still passed with `/tmp/cosign` after the script change.
+- **Cleanup:** deleted the four Zot probe manifests (`202`), removed the
+  `probe-attest` / `probe-chart` SSD directories and temp key/SBOM files;
+  catalog restored to `[siren, stratus/php, stratus/rust]`. No kind stack
+  services were restarted or rebuilt.

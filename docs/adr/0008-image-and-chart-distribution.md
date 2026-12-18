@@ -48,6 +48,10 @@ Two questions need a stable answer before the first real install:
   and issuer `https://token.actions.githubusercontent.com`. Operators verify
   with the same flags or `scripts/cosign-release.sh verify`; key-based local
   signing remains supported (`STRATUS_COSIGN_KEY`).
+- **Every pushed image and chart also carries a CycloneDX SBOM attestation**
+  attached by cosign (`attest-sbom` / `verify-sbom` in
+  `scripts/cosign-release.sh`) from the job's `dist/sbom.cdx.json`, verified
+  keyless in CI and inspectable with the same local-key flow (loop 829).
 - **No registry credentials live in the chart.** Private pulls use Kubernetes
   image pull secrets, set through the environment registry API or the default
   ServiceAccount before install.

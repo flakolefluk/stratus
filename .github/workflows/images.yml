@@ -183,6 +183,8 @@ jobs:
           digest="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["containerimage.digest"])' "dist/build-${{ matrix.name }}.json")"
           bash scripts/cosign-release.sh sign "$image@$digest"
           bash scripts/cosign-release.sh verify "$image@$digest"
+          bash scripts/cosign-release.sh attest-sbom "$image@$digest" dist/sbom.cdx.json
+          bash scripts/cosign-release.sh verify-sbom "$image@$digest"
 
   rust-base:
     name: rust-base 1.100 (amd64 + arm64)
@@ -233,6 +235,8 @@ jobs:
           digest="$(python3 -c 'import json; print(json.load(open("dist/build-rust-base.json"))["containerimage.digest"])')"
           bash scripts/cosign-release.sh sign "ghcr.io/flakolefluk/stratus/rust@$digest"
           bash scripts/cosign-release.sh verify "ghcr.io/flakolefluk/stratus/rust@$digest"
+          bash scripts/cosign-release.sh attest-sbom "ghcr.io/flakolefluk/stratus/rust@$digest" dist/sbom.cdx.json
+          bash scripts/cosign-release.sh verify-sbom "ghcr.io/flakolefluk/stratus/rust@$digest"
 
   php-base:
     name: php-base ${{ matrix.tag }} (amd64 + arm64)
@@ -288,6 +292,8 @@ jobs:
           digest="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["containerimage.digest"])' "dist/build-php-${{ matrix.tag }}.json")"
           bash scripts/cosign-release.sh sign "ghcr.io/flakolefluk/stratus/php@$digest"
           bash scripts/cosign-release.sh verify "ghcr.io/flakolefluk/stratus/php@$digest"
+          bash scripts/cosign-release.sh attest-sbom "ghcr.io/flakolefluk/stratus/php@$digest" dist/sbom.cdx.json
+          bash scripts/cosign-release.sh verify-sbom "ghcr.io/flakolefluk/stratus/php@$digest"
 
   chart:
     name: Chart OCI publish (keyless signed)
@@ -325,6 +331,8 @@ jobs:
           reference="ghcr.io/flakolefluk/stratus/charts/stratus@$digest"
           bash scripts/cosign-release.sh sign "$reference"
           bash scripts/cosign-release.sh verify "$reference"
+          bash scripts/cosign-release.sh attest-sbom "$reference" dist/sbom.cdx.json
+          bash scripts/cosign-release.sh verify-sbom "$reference"
       - uses: actions/upload-artifact@v7
         with:
           name: release-chart

@@ -55,7 +55,7 @@ between you and that sentence.
 | 2 | Source control | **Partial** | GitHub (token/OAuth, pickers, detection, CLI/MCP), GitLab, and Bitbucket connection with CLI/MCP (loops 421-436). All three providers support token and OAuth connection; no provider gaps remain. |
 | 3 | App/env registry | **Done** | Staged config covers rollout settings and domain edits (with a badge on the app page) |
 | 4 | Deploy orchestrator | **Done** | Commit-pinned hooks and API deploys (loop 411); releases snapshot config (encrypted, masked in API/UI), rollback restores it, and releases diff config |
-| 5 | Build service | **Partial** | Git sources build in a Job from the generated Dockerfile (407), record the resolved commit (410), share a BuildKit cache PVC (426), and run on an existing sandbox RuntimeClass via `isolation.buildRuntimeClass` — validated under real gVisor BuildKit in loop 597. Build Jobs run without a service-account token and with CPU/memory/disk caps (598), egress policies (600/618), and opt-in admission-time image verification for tenant pods (758). Per-process limits are checked by `make preflight` and the k3s runbook installs with `pod-max-pids=512` (loop 760). Remaining: cosign signing/attestations. |
+| 5 | Build service | **Partial** | Git sources build in a Job from the generated Dockerfile (407), record the resolved commit (410), share a BuildKit cache PVC (426), and run on an existing sandbox RuntimeClass via `isolation.buildRuntimeClass` — validated under real gVisor BuildKit in loop 597. Build Jobs run without a service-account token and with CPU/memory/disk caps (598), egress policies (600/618), and opt-in admission-time image verification for tenant pods (758). Per-process limits are checked by `make preflight` and the k3s runbook installs with `pod-max-pids=512` (loop 760). Cosign signing and CycloneDX SBOM attestations for published images/charts ship (loops 827/829). |
 | 6 | Runtime operator | **Done** | Multi-replica environments get an operator-managed PDB (loop 575); the `App`/`Build` CRD path is unused by the deploy flow. Multi-cluster remains separate. |
 | 7 | Gateway | **Partial** | Per-environment blocked path prefixes (458), body limits (460), CIDR allowlists, rate limits, cache purges by host/tag/URL; WAF suites/edge integrations remain integrate-don't-build |
 | 8 | Scheduler | **Done** | `schedule:list` runs from the dashboard/API (loop 401); scheduler CronJobs verified to run while the app sleeps; PHP deploys capture `schedule:list` UTC wake times and the operator wakes sleeping scale-to-zero environments when a task is due (loop 791); captured `schedule_wake_times`/`schedule_wake_count` and computed `schedule_next_wake_at` show on environment status API/OpenAPI/client, dashboard, and CLI `env-status` (loops 792/793) |
@@ -107,7 +107,7 @@ Remaining: none for key delivery — mounted key files (loop 480) and Vault Tran
 Done: autoscaling (HPA), scale-to-zero, managed queues + failed jobs, metrics
 dashboard, RBAC + tokens + audit, OpenAPI + MCP, email notifications.
 
-Remote builders are per-application (448) and CycloneDX SBOMs ship (504) with a secret scan attached to release packaging (770); remaining: **cosign signing/attestations** (cache quota/GC shipped in 433).
+Remote builders are per-application (448) and CycloneDX SBOMs ship (504) with a secret scan attached to release packaging (770); cosign signing and SBOM attestations ship (loops 827/829) (cache quota/GC shipped in 433).
 
 ### v1.0 — Multi-target
 Remaining: **multi-cluster targets** (registry 609, deploy routing 610, managed
@@ -117,7 +117,7 @@ cross-cluster route telemetry 620, ACME via a chart-managed cert-manager
 issuer 621 (DNS-01 renders; real-provider credentials unverified), bundled
 MySQL provisioning 622, stats/activity/users 623, tuning 624, backups 625, metrics 626, Postgres metrics 627, MySQL version selection 628, local install smoke test 629, bundled CNPG install 633), **HA Postgres/PITR on multiple nodes**,
 **remaining external adapters** (~~SQS~~ done in 607; ~~ECR~~ done in 599 — RDS/Neon/Aurora and ElastiCache attach via external database/cache), **bundled MySQL
-operator**, ~~**SAML**~~ (OIDC 428, SAML 485), **Terraform provider** (application/environment resources shipped in 601), **security hardening** (gVisor/Kata validated in the dev node including BuildKit, loops 595-597; digest-pinned image policy in 608; egress policies proven enforced on Calico in 618; real-cloud metadata denial and cosign signing/attestations pending).
+operator**, ~~**SAML**~~ (OIDC 428, SAML 485), **Terraform provider** (application/environment resources shipped in 601), **security hardening** (gVisor/Kata validated in the dev node including BuildKit, loops 595-597; digest-pinned image policy in 608; egress policies proven enforced on Calico in 618; cosign signing and SBOM attestations shipped in 827/829; real-cloud metadata denial pending).
 
 ---
 

@@ -34,9 +34,12 @@
   826, ADR-0008). Operators can still override to a mirror.
 - ~~Keyless cosign identity (OIDC issuer).~~ Decided and implemented
   (loop 827): the Images workflow signs every pushed image and the OCI chart
-  keyless with GitHub Actions OIDC (Fulcio/Rekor) and verifies with the exact
-  workflow identity; `scripts/cosign-release.sh` reproduces sign/verify for
-  operators and local key signing remains supported.
+  keyless with GitHub Actions OIDC (Fulcio/Rekor), verifies with the exact
+  workflow identity, and attaches/verifies keyless CycloneDX SBOM attestations
+  for every published image and the OCI chart (loop 829);
+  `scripts/cosign-release.sh` reproduces sign/verify and
+  `attest-sbom`/`verify-sbom` for operators and local key signing remains
+  supported.
 - HA topology and Postgres HA operator choice.
 - DNS-01 provider and credential model.
 - Billing/invoice scope for v1.0 (usage attribution exists today).

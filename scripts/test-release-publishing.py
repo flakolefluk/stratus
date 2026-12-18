@@ -6,6 +6,8 @@ every published image/chart, and exercises the cosign/chart-sign scripts with
 stub binaries so argument shapes and identity verification are deterministic.
 """
 
+import base64
+import json
 import os
 import pathlib
 import stat
@@ -32,12 +34,23 @@ def executable(path: pathlib.Path) -> bool:
 
 
 def write_stub(path: pathlib.Path, name: str, log: pathlib.Path) -> None:
+    statement = {
+        "_type": "https://in-toto.io/Statement/v0.1",
+        "predicateType": "https://cyclonedx.org/bom",
+        "subject": [],
+        "predicate": {"bomFormat": "CycloneDX", "specVersion": "1.5"},
+    }
+    payload = base64.b64encode(json.dumps(statement).encode()).decode()
     script = f"""#!/usr/bin/env bash
 printf '%s\\n' "$0 $*" >> {str(log)!r}
+if [ "$1" = "verify-attestation" ]; then
+  printf '{{"payloadType":"application/vnd.in-toto+json","payload":"{payload}"}}\\n'
+  exit 0
+fi
 if [ "$1" = "sign" ]; then
   exit 0
 fi
-if [ "$1" = "verify" ]; then
+if [ "$1" = "verify" ] || [ "$1" = "attest" ]; then
   exit 0
 fi
 exit 0
@@ -68,8 +81,11 @@ def main() -> int:
     check("id-token: write" in workflow, "Images workflow needs id-token: write for keyless signing")
     check("packages: write" in workflow, "Images workflow needs packages: write")
     check(workflow.count("sigstore/cosign-installer@v4.1.4") == 4, "cosign should be installed in the 4 publishing jobs")
-    check(workflow.count("scripts/cosign-release.sh sign") == 4, "every publishing job should sign keyless")
-    check(workflow.count("scripts/cosign-release.sh verify") == 4, "every publishing job should verify the signature")
+    check(workflow.count('scripts/cosign-release.sh sign "') == 4, "every publishing job should sign keyless")
+    check(workflow.count('scripts/cosign-release.sh verify "') == 4, "every publishing job should verify the signature")
+    check(workflow.count('scripts/cosign-release.sh attest-sbom "') == 4, "every publishing job should attest its CycloneDX SBOM")
+    check(workflow.count('scripts/cosign-release.sh verify-sbom "') == 4, "every publishing job should verify the SBOM attestation")
+    check(workflow.count("dist/sbom.cdx.json") >= 4, "every publishing job should attest the generated SBOM file")
     check(workflow.count("containerimage.digest") == 3, "image jobs should sign the pushed manifest digest")
     check("dist/build-${{ matrix.name }}.json" in workflow, "first-party builds should record buildx metadata")
     check("dist/build-rust-base.json" in workflow, "rust base build should record buildx metadata")
@@ -108,6 +124,8 @@ def main() -> int:
         check(result.returncode == 2, "cosign-release without arguments should fail with usage")
         result = run_script(COSIGN_RELEASE, ["bogus", f"ghcr.io/flakolefluk/stratus/control-plane@{DIGEST}"], base_env)
         check(result.returncode == 2, "unknown cosign-release action should fail")
+        result = run_script(COSIGN_RELEASE, ["attest-sbom", f"ghcr.io/flakolefluk/stratus/control-plane@{DIGEST}"], base_env)
+        check(result.returncode == 2, "attest-sbom without a predicate file should fail")
 
         log.write_text("")
         reference = f"ghcr.io/flakolefluk/stratus/control-plane@{DIGEST}"
@@ -124,6 +142,28 @@ def main() -> int:
             "--certificate-oidc-issuer https://token.actions.githubusercontent.com"
         )
         check(calls[1] == expected_verify, f"unexpected verify args: {calls[1]}")
+
+        predicate_path = str(tmp_path / "sbom.cdx.json")
+        log.write_text("")
+        result = run_script(COSIGN_RELEASE, ["attest-sbom", reference, predicate_path], base_env)
+        check(result.returncode == 0, f"keyless attest failed: {result.stderr}")
+        calls = log.read_text().splitlines()
+        check(
+            calls == [f"{stub} attest --yes --type cyclonedx --predicate {predicate_path} {reference}"],
+            f"unexpected keyless attest args: {calls}",
+        )
+
+        log.write_text("")
+        result = run_script(COSIGN_RELEASE, ["verify-sbom", reference], base_env)
+        check(result.returncode == 0, f"keyless verify-sbom failed: {result.stderr}")
+        calls = log.read_text().splitlines()
+        expected_verify_sbom = (
+            f"{stub} verify-attestation --type cyclonedx "
+            r"--certificate-identity-regexp ^https://github\.com/flakolefluk/stratus/\.github/workflows/images\.yml@refs/heads/main$ "
+            "--certificate-oidc-issuer https://token.actions.githubusercontent.com "
+            f"{reference}"
+        )
+        check(calls == [expected_verify_sbom], f"unexpected keyless verify-sbom args: {calls}")
 
         log.write_text("")
         env = {
@@ -161,6 +201,34 @@ def main() -> int:
         calls = log.read_text().splitlines()
         check(f"{stub} sign --key {key} --yes --tlog-upload=false --allow-insecure-registry {local_reference}" == calls[0], f"unexpected key sign args: {calls[0]}")
         check(calls[1] == f"{stub} verify --key {public} --insecure-ignore-tlog=true --allow-insecure-registry {local_reference}", f"unexpected key verify args: {calls[1]}")
+
+        log.write_text("")
+        result = run_script(COSIGN_RELEASE, ["attest-sbom", local_reference, predicate_path], env)
+        check(result.returncode == 0, f"key attest failed: {result.stderr}")
+        calls = log.read_text().splitlines()
+        check(
+            calls == [f"{stub} attest --key {key} --yes --tlog-upload=false --allow-insecure-registry --type cyclonedx --predicate {predicate_path} {local_reference}"],
+            f"unexpected key attest args: {calls}",
+        )
+
+        log.write_text("")
+        result = run_script(COSIGN_RELEASE, ["verify-sbom", local_reference], env)
+        check(result.returncode == 0, f"key verify-sbom failed: {result.stderr}")
+        calls = log.read_text().splitlines()
+        check(
+            calls == [f"{stub} verify-attestation --key {public} --insecure-ignore-tlog=true --allow-insecure-registry --type cyclonedx {local_reference}"],
+            f"unexpected key verify-sbom args: {calls}",
+        )
+
+        bad_stub = tmp_path / "cosign-bad"
+        bad_stub.write_text(
+            "#!/usr/bin/env bash\n"
+            "printf '%s\\n' '{\"payloadType\":\"application/vnd.in-toto+json\",\"payload\":\"e30=\"}'\n"
+            "exit 0\n"
+        )
+        bad_stub.chmod(0o755)
+        result = run_script(COSIGN_RELEASE, ["verify-sbom", local_reference], {**base_env, "STRATUS_COSIGN": str(bad_stub)})
+        check(result.returncode != 0, "verify-sbom should reject an attestation without a CycloneDX SBOM")
 
         # chart-sign.sh keyless delegates to cosign-release.sh.
         log.write_text("")
