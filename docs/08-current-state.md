@@ -434,7 +434,12 @@
   `chart-publish.sh` pushed/read back chart `0.1.0` to local Zot
   (`sha256:d045ca33…`) and real cosign signed/verified it through both scripts;
   Zot test manifests/signature removed (catalog baseline `[siren,
-  stratus/php, stratus/rust]`), temp keys removed. Live stack: `/up` 200, API
+  stratus/php, stratus/rust]`), temp keys removed. Live Actions: first push's
+  chart job published but signature upload needed GHCR Docker auth; fixed with
+  `docker/login-action@v3` (commit `9fa66d7`). `workflow_dispatch` run
+  **50289338178** published/signed the chart and rust base; local cosign
+  verified both chart `0.1.0` and `rust:1.100-bookworm` keyless; CI
+  **50289264798** passed. Live stack: `/up` 200, API
   401/200, staging HTTP/HTTPS 200, 6 default pods, 0 Jobs, apps `[siren]`,
   staging deployment 250, disk **~3.2 GiB free** on `/`; port-forwards
   restarted detached. Next candidate: install rehearsal from the published
@@ -5852,16 +5857,22 @@ diagnosing the stream stalls if they persist with CPU headroom.
 - `deploy/helm/stratus/crds/stratus.yaml`
 - `docs/07-m1-cluster-validation.md` — detailed validation record
 - `docs/06-m0-scaffold.md` — scaffold and remaining work
-## Pending follow-up tasks
+## Follow-up upgrades
 
-- **Upgrade GitHub Actions to Node 24-compatible releases (not part of the
-  loop-827 signing/chart work).** GitHub annotations report
-  `actions/checkout@v4` targeting deprecated Node.js 20 (forced onto Node 24),
-  and the same warning applies to `actions/upload-artifact@v4`,
-  `azure/setup-helm@v4`, `actions/setup-go@v5`, and the docker/cosign actions.
-  Upgrade every `uses:` action in `.github/workflows/{ci,images,provider-release}.yml`
-  to the latest Node 24-compatible major (verify each action's current major),
-  update workflow snapshot assertions in `scripts/test-php-image.py` and
-  `scripts/test-release-publishing.py` if they name action versions, run
-  `actionlint` + local `make ci`, and confirm the annotations disappear on the
-  next CI/Images run.
+- **GitHub Actions Node 24 upgrade (after loop 827).** GitHub annotations
+  flagged Node.js 20 deprecation on `actions/checkout@v4`,
+  `actions/upload-artifact@v4`, `azure/setup-helm@v4`, `actions/setup-go@v5`,
+  the docker actions, and the cosign action. Upgraded every workflow action to
+  a Node 24-compatible release: `actions/checkout@v7`,
+  `actions/upload-artifact@v7`, `actions/setup-go@v7`,
+  `azure/setup-helm@v5`, `docker/setup-qemu-action@v4`,
+  `docker/setup-buildx-action@v4`, `docker/login-action@v4`, and
+  `sigstore/cosign-installer@v4.1.4` (latest release; no v4 major tag).
+  `dtolnay/rust-toolchain@1.100` is a composite action with no Node runtime.
+  Updated the workflow snapshot assertions in
+  `scripts/test-release-publishing.py`; verified each action's `action.yml`
+  uses `node24`, `actionlint` passes, and `scripts/test-release-publishing.py`
+  + `scripts/test-php-image.py` pass. Remaining deprecated-version audit:
+  active images use Rust 1.100, PHP 8.5/8.6 (8.3/8.4 not published), Node 22/24,
+  Debian bookworm, and supported Kubernetes ranges; PHP 8.4/8.3 legacy tags are
+  intentionally not built.

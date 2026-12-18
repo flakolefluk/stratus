@@ -13692,7 +13692,41 @@ public repository:
   `scripts/cosign-release.sh` and `scripts/chart-sign.sh`. Local Zot chart and
   signature manifests were deleted (catalog back to
   `[siren, stratus/php, stratus/rust]`), temp keys removed.
+- **Live GitHub Actions:** the first push's chart job published the chart but
+  keyless signature upload failed because cosign lacked GHCR Docker auth; the
+  chart job now runs `docker/login-action@v3` before Helm login (commit
+  `9fa66d7`). `workflow_dispatch` run **50289338178** published and keyless
+  signed the chart (`Chart OCI publish (keyless signed)` success) and Rust base
+  image (`rust-base` success); local cosign v2.4.3 verified both
+  `ghcr.io/flakolefluk/stratus/charts/stratus:0.1.0` and
+  `ghcr.io/flakolefluk/stratus/rust:1.100-bookworm` keyless through
+  `scripts/cosign-release.sh verify` with the workflow identity regexp and
+  GitHub OIDC issuer. `CI` run **50289264798** on `9fa66d7` passed.
 - **Live stack checks:** `/up` **200**, API with token **200** (no token
   **401**), staging HTTP/HTTPS **200**, 6 default pods, 0 Jobs, apps `[siren]`,
   staging deployment `host.docker.internal:5050/siren:manual-250`, disk
   **~3.2 GiB free** on `/`; port-forwards restarted detached.
+
+## GitHub Actions Node 24 upgrade (loop 827 follow-up)
+
+Removed the GitHub Actions Node.js 20 deprecation annotations by upgrading
+every workflow action to a release whose `action.yml` declares `node24`:
+
+- `actions/checkout@v4` -> `@v7` (13 uses)
+- `actions/upload-artifact@v4` -> `@v7` (6 uses)
+- `actions/setup-go@v5` -> `@v7` (2 uses)
+- `azure/setup-helm@v4` -> `@v5` (2 uses)
+- `docker/setup-qemu-action@v3` -> `@v4` (3 uses)
+- `docker/setup-buildx-action@v3` -> `@v4` (3 uses)
+- `docker/login-action@v3` -> `@v4` (4 uses)
+- `sigstore/cosign-installer@v3` -> `@v4.1.4` (4 uses; latest release, no `v4`
+  major tag; composite action)
+- `dtolnay/rust-toolchain@1.100` unchanged (composite action, no Node runtime).
+
+Updated `scripts/test-release-publishing.py` workflow snapshot assertions to
+the new action versions. Verified latest release tags via GitHub API and
+`runs.using` in each action's `action.yml`; `actionlint` passes; local
+`scripts/test-release-publishing.py` and `scripts/test-php-image.py` pass.
+Audit of active build/runtime versions: Rust 1.100, PHP 8.5/8.6 (8.4/8.3
+legacy tags not published), Node 22/24, Debian bookworm; no other deprecated
+runtime versions found in the active workflow/base-image paths.

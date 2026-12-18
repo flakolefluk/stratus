@@ -10,7 +10,7 @@ jobs:
     name: Domain (fmt, clippy, test)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@1.100
         with:
           components: rustfmt, clippy
@@ -22,9 +22,9 @@ jobs:
     name: YAML syntax
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: ruby -e 'require "yaml"; files = Dir.glob("{deploy/compose,deploy/dev/kind,deploy/helm/stratus/crds,packages}/**/*.{yaml,yml}") + ["deploy/helm/stratus/values.yaml"]; files.each { |f| YAML.load_file(f); puts "ok " + f }'
-      - uses: azure/setup-helm@v4
+      - uses: azure/setup-helm@v5
       - run: helm template stratus deploy/helm/stratus --namespace stratus-system --set secrets.dashboardPassword=ci-test >/dev/null
       - run: bash scripts/chart-check.sh
       - run: helm package deploy/helm/stratus -d dist
@@ -33,7 +33,7 @@ jobs:
     name: Shell syntax
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: sh -n deploy/install/k3s.sh
       - run: sh -n deploy/images/php/php-entrypoint
       - run: bash -n scripts/build-php-image.sh
@@ -60,7 +60,7 @@ jobs:
     name: CLI, MCP, gateway
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@1.100
       - run: cargo check --manifest-path apps/cli/Cargo.toml
       - run: cargo fmt --manifest-path apps/cli/Cargo.toml -- --check
@@ -80,8 +80,8 @@ jobs:
       run:
         working-directory: packages/terraform-provider
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
         with:
           go-version: "1.25.8"
           cache-dependency-path: packages/terraform-provider/go.sum
@@ -94,14 +94,14 @@ jobs:
     name: SBOM and secret scan
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: python3 scripts/sbom.py --check
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: sbom-cyclonedx
           path: dist/sbom.cdx.json
       - run: python3 scripts/secret-scan.py --output dist/secret-scan.json
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: secret-scan-report
           path: dist/secret-scan.json
@@ -110,7 +110,7 @@ jobs:
     name: Control plane + operator
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@1.100
         with:
           components: clippy
