@@ -34,6 +34,13 @@
   offline-tested, first real tag release still to run).
 - [x] All GitHub Actions pinned to full commit SHAs with version comments
   (`scripts/check-action-pins.py` enforced in `make ci` and CI; loop 839).
+- [x] Dependency and image vulnerability scanning gate: Trivy scans
+  repository dependencies in CI and every pushed runtime/base image digest in
+  Images and Release; `scripts/vuln-gate.py` enforces
+  `scripts/vulnerability-policy.json` (CRITICAL blocks even unfixed, HIGH
+  blocks with a fix, exceptions require justification and <=90-day expiry,
+  malformed reports fail closed; offline tests + workflow assertions; loop
+  840).
 - [x] Local release dry run (`make release-dry-run`): works the complete
   release manifest/bundle path against a throwaway local Zot repository with
   local-key cosign and stubbed image manifests, then cleans up (loop 834;

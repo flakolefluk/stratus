@@ -480,6 +480,7 @@
 | 836 | Offline release-artifact verifier | 14056 |
 | 837 | Release publish verification gate | 14103 |
 | 839 | Pinned GitHub Actions commit SHAs | 14127 |
+| 840 | Dependency and image vulnerability scanning gate | 14169 |
 
 The handoff and live state are in `docs/08-current-state.md`; the fleet
 runbook is `docs/14-agent-fleet-operations.md` and the failure-recovery runbook

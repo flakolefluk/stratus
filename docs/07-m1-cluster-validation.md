@@ -14165,3 +14165,56 @@ checker, `actionlint` if installed, and CI/`make ci`) in docs 38/23/20.
 - **Next candidate:** dependency/image vulnerability scanning gate (CVE/SCA
   check with an explicit severity policy wired into CI/Images/Release and
   documented in docs 20/23/38).
+
+## Dependency and image vulnerability scanning gate (loop 840)
+
+Added an explicit vulnerability policy and offline gate for Trivy JSON
+reports, and wired Trivy scanning into CI, Images, and Release:
+
+- `scripts/vulnerability-policy.json` — `stratus-default` policy: fail on
+  `CRITICAL` and `HIGH` when a fixed version exists, always fail on unfixed
+  `CRITICAL`, report `MEDIUM`/`LOW`/`UNKNOWN` and unfixed `HIGH`, require each
+  exception to name `id`, `package`, `justification`, and an `expires` date no
+  more than 90 days out.
+- `scripts/vuln-gate.py` — dependency-free gate: `--check-policy` validates
+  the policy, `--report` parses Trivy JSON (failing closed on malformed
+  reports, invalid severities, or non-vulnerability `Secrets`/
+  `Misconfigurations` findings), applies active exceptions, writes a JSON
+  summary (`--output`), prints pass/fail counts plus blocking findings, and
+  exits non-zero on blockers.
+- Workflows: `.github/workflows/ci.yml` adds a `vulnerability` job scanning
+  repository dependencies with `aquasecurity/trivy-action@ed142fd0… # v0.36.0`
+  (`scan-type: fs`) and gating the report; `images.yml` scans the pushed image
+  digest for every runtime/base-image job; `release.yml` scans each published
+  runtime image digest before the publish job can run. All Trivy steps use
+  `scanners: vuln`, `format: json`, `exit-code: "0"`, `ignore-unfixed: false`
+  so the policy gate decides.
+- `scripts/test-vuln-gate.py` — offline tests covering the default policy,
+  clean/low-severity passes, fixable HIGH and unfixed CRITICAL blockers,
+  unfixed HIGH allowance, valid/version-mismatched/package-mismatched
+  exceptions, expired/overlong/unjustified/duplicate/inconsistent policies,
+  malformed/non-vuln reports, output summaries, and workflow/action-pin
+  assertions. Wired into `scripts/ci-local.sh` and the CI `shell` job;
+  `scripts/test-release-publishing.py` adds the Trivy action pin snapshot
+  counts. Docs 20/23/38 updated.
+- **Offline verification:** `python3 scripts/vuln-gate.py --check-policy` ->
+  `vulnerability policy ok: stratus-default (fail CRITICAL,HIGH; unfixed
+  CRITICAL; exceptions 0; max_exception_days 90)`;
+  `python3 scripts/test-vuln-gate.py` -> `vulnerability gate checks passed`;
+  `python3 scripts/check-action-pins.py` -> `action pins ok: 64 references
+  (11 actions) in 5 files`; `python3 scripts/test-release-publishing.py` ->
+  `release publishing checks passed`; `bash -n scripts/ci-local.sh`; Ruby
+  YAML parse of all four workflows ok.
+- **Full CI parity:** `STRATUS_CI_SKIP_DISK_CHECK=1
+  STRATUS_CI_TARGET=/Volumes/PortableSSD/stratus-ci-target make ci` exited 0
+  through `==> All CI checks passed` (domain 64, gateway 50, control plane
+  373, operator 36, release publishing, vulnerability policy/gate, action
+  pins, docs site 54 pages/55 links deterministic, secret scan clean 743
+  files, SBOM 789 components).
+- **Live stack:** unchanged; no service rebuild or restart. Final checks:
+  6 default pods, 0 Jobs, 0 CronJobs, apps `[siren]`, API health **401/200**
+  (`{"status":"ok","database":true,"organizations":1,"version":"0.1.0"}`),
+  staging HTTP/HTTPS **200**, Zot catalog `[siren, stratus/php, stratus/rust]`,
+  disk **~2.9 GiB free** on `/`.
+- **Next candidate:** legacy GHCR tag cleanup tooling (reviewed dry-run-first
+  script + workflow_dispatch job; actual deletion remains an owner decision).

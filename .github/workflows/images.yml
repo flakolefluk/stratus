@@ -172,6 +172,7 @@ jobs:
             --push \
             .
       - name: Sign and verify ${{ matrix.name }} (keyless)
+        id: sign
         env:
           STRATUS_COSIGN_IDENTITY_REGEXP: ^https://github\.com/${{ github.repository }}/\.github/workflows/images\.yml@${{ github.ref }}$
         run: |
@@ -181,6 +182,22 @@ jobs:
           bash scripts/cosign-release.sh verify "$image@$digest"
           bash scripts/cosign-release.sh attest-sbom "$image@$digest" dist/sbom.cdx.json
           bash scripts/cosign-release.sh verify-sbom "$image@$digest"
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+      - name: Scan ${{ matrix.name }} for vulnerabilities
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        env:
+          TRIVY_USERNAME: ${{ github.actor }}
+          TRIVY_PASSWORD: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          scan-type: image
+          image-ref: ghcr.io/flakolefluk/stratus/${{ matrix.name }}@${{ steps.sign.outputs.digest }}
+          scanners: vuln
+          format: json
+          output: dist/trivy-${{ matrix.name }}.json
+          exit-code: "0"
+          ignore-unfixed: false
+      - name: Enforce vulnerability policy for ${{ matrix.name }}
+        run: python3 scripts/vuln-gate.py --report dist/trivy-${{ matrix.name }}.json --output dist/vuln-gate-${{ matrix.name }}.json
 
   rust-base:
     name: rust-base 1.100 (amd64 + arm64)
@@ -225,6 +242,7 @@ jobs:
             --push \
             deploy/images/rust
       - name: Sign and verify Rust 1.100 base image (keyless)
+        id: sign
         env:
           STRATUS_COSIGN_IDENTITY_REGEXP: ^https://github\.com/${{ github.repository }}/\.github/workflows/images\.yml@${{ github.ref }}$
         run: |
@@ -233,6 +251,22 @@ jobs:
           bash scripts/cosign-release.sh verify "ghcr.io/flakolefluk/stratus/rust@$digest"
           bash scripts/cosign-release.sh attest-sbom "ghcr.io/flakolefluk/stratus/rust@$digest" dist/sbom.cdx.json
           bash scripts/cosign-release.sh verify-sbom "ghcr.io/flakolefluk/stratus/rust@$digest"
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+      - name: Scan Rust 1.100 base image for vulnerabilities
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        env:
+          TRIVY_USERNAME: ${{ github.actor }}
+          TRIVY_PASSWORD: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          scan-type: image
+          image-ref: ghcr.io/flakolefluk/stratus/rust@${{ steps.sign.outputs.digest }}
+          scanners: vuln
+          format: json
+          output: dist/trivy-rust-base.json
+          exit-code: "0"
+          ignore-unfixed: false
+      - name: Enforce vulnerability policy for rust-base
+        run: python3 scripts/vuln-gate.py --report dist/trivy-rust-base.json --output dist/vuln-gate-rust-base.json
 
   php-base:
     name: php-base ${{ matrix.tag }} (amd64 + arm64)
@@ -282,6 +316,7 @@ jobs:
             --push \
             deploy/images/php
       - name: Sign and verify PHP ${{ matrix.tag }} base image (keyless)
+        id: sign
         env:
           STRATUS_COSIGN_IDENTITY_REGEXP: ^https://github\.com/${{ github.repository }}/\.github/workflows/images\.yml@${{ github.ref }}$
         run: |
@@ -290,6 +325,22 @@ jobs:
           bash scripts/cosign-release.sh verify "ghcr.io/flakolefluk/stratus/php@$digest"
           bash scripts/cosign-release.sh attest-sbom "ghcr.io/flakolefluk/stratus/php@$digest" dist/sbom.cdx.json
           bash scripts/cosign-release.sh verify-sbom "ghcr.io/flakolefluk/stratus/php@$digest"
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+      - name: Scan PHP ${{ matrix.tag }} base image for vulnerabilities
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        env:
+          TRIVY_USERNAME: ${{ github.actor }}
+          TRIVY_PASSWORD: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          scan-type: image
+          image-ref: ghcr.io/flakolefluk/stratus/php@${{ steps.sign.outputs.digest }}
+          scanners: vuln
+          format: json
+          output: dist/trivy-php-${{ matrix.tag }}.json
+          exit-code: "0"
+          ignore-unfixed: false
+      - name: Enforce vulnerability policy for PHP ${{ matrix.tag }}
+        run: python3 scripts/vuln-gate.py --report dist/trivy-php-${{ matrix.tag }}.json --output dist/vuln-gate-php-${{ matrix.tag }}.json
 
   chart:
     name: Chart OCI publish (keyless signed)

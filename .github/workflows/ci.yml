@@ -70,6 +70,32 @@ jobs:
       - run: python3 scripts/test-release-dry-run.py
       - run: python3 -m py_compile scripts/check-action-pins.py
       - run: python3 scripts/check-action-pins.py
+      - run: python3 -m py_compile scripts/vuln-gate.py scripts/test-vuln-gate.py
+      - run: python3 scripts/vuln-gate.py --check-policy
+      - run: python3 scripts/test-vuln-gate.py
+
+  vulnerability:
+    name: Vulnerability policy gate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Validate policy and run offline gate tests
+        run: |
+          python3 scripts/vuln-gate.py --check-policy
+          python3 scripts/test-vuln-gate.py
+      - name: Scan repository dependencies with Trivy
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          scan-type: fs
+          scan-ref: .
+          scanners: vuln
+          format: json
+          output: dist/trivy-fs.json
+          exit-code: "0"
+          ignore-unfixed: false
+          skip-dirs: target,node_modules,dist,.git
+      - name: Enforce vulnerability policy
+        run: python3 scripts/vuln-gate.py --report dist/trivy-fs.json --output dist/vuln-gate-fs.json
 
   lightweight:
     name: CLI, MCP, gateway

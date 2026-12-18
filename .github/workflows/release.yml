@@ -83,6 +83,7 @@ jobs:
             --push \
             .
       - name: Sign and verify ${{ matrix.name }} (keyless)
+        id: sign
         env:
           STRATUS_COSIGN_IDENTITY_REGEXP: ^https://github\.com/${{ github.repository }}/\.github/workflows/release\.yml@${{ github.ref }}$
         run: |
@@ -92,6 +93,22 @@ jobs:
           bash scripts/cosign-release.sh verify "$image@$digest"
           bash scripts/cosign-release.sh attest-sbom "$image@$digest" dist/sbom.cdx.json
           bash scripts/cosign-release.sh verify-sbom "$image@$digest"
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+      - name: Scan ${{ matrix.name }} for vulnerabilities
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        env:
+          TRIVY_USERNAME: ${{ github.actor }}
+          TRIVY_PASSWORD: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          scan-type: image
+          image-ref: ghcr.io/flakolefluk/stratus/${{ matrix.name }}@${{ steps.sign.outputs.digest }}
+          scanners: vuln
+          format: json
+          output: dist/trivy-${{ matrix.name }}.json
+          exit-code: "0"
+          ignore-unfixed: false
+      - name: Enforce vulnerability policy for ${{ matrix.name }}
+        run: python3 scripts/vuln-gate.py --report dist/trivy-${{ matrix.name }}.json --output dist/vuln-gate-${{ matrix.name }}.json
       - name: Upload build metadata
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:

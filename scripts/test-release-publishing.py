@@ -40,6 +40,7 @@ SETUP_QEMU = "docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 
 SETUP_BUILDX = "docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4"
 COSIGN_INSTALLER = "sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4"
 DOCKER_LOGIN = "docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4"
+TRIVY_ACTION = "aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0"
 
 
 def check(condition: bool, message: str) -> None:
@@ -201,17 +202,20 @@ def main() -> int:
     check(workflow.count(SETUP_QEMU) == 3, "Images should use the pinned QEMU action")
     check(workflow.count(SETUP_BUILDX) == 3, "Images should use the pinned Buildx action")
     check(workflow.count(SETUP_HELM) == 1, "Images should use the pinned Helm action")
+    check(workflow.count(TRIVY_ACTION) == 3, "Images should scan images with the pinned Trivy action")
     check(release.count(CHECKOUT) == 4, "Release should use the pinned checkout action")
     check(release.count(UPLOAD_ARTIFACT) == 4, "Release should use the pinned upload-artifact action")
     check(release.count(SETUP_BUILDX) == 2, "Release should use the pinned Buildx action")
     check(release.count(SETUP_HELM) == 1, "Release should use the pinned Helm action")
+    check(release.count(TRIVY_ACTION) == 1, "Release should scan images with the pinned Trivy action")
     check(provider_workflow.count(CHECKOUT) == 1, "Provider release should use the pinned checkout action")
     check(provider_workflow.count(SETUP_GO) == 1, "Provider release should use the pinned setup-go action")
-    check(ci_workflow.count(CHECKOUT) == 7, "CI should use the pinned checkout action")
+    check(ci_workflow.count(CHECKOUT) == 8, "CI should use the pinned checkout action")
     check(ci_workflow.count(RUST_TOOLCHAIN) == 3, "CI should use the pinned Rust toolchain action")
     check(ci_workflow.count(UPLOAD_ARTIFACT) == 2, "CI should use the pinned upload-artifact action")
     check(ci_workflow.count(SETUP_HELM) == 1, "CI should use the pinned Helm action")
     check(ci_workflow.count(SETUP_GO) == 1, "CI should use the pinned setup-go action")
+    check(ci_workflow.count(TRIVY_ACTION) == 1, "CI should scan dependencies with the pinned Trivy action")
     check(
         "python3 scripts/check-action-pins.py" in ci_local,
         "ci-local should check that GitHub Actions are pinned to commit SHAs",

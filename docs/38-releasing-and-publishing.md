@@ -34,20 +34,23 @@ release artifacts. New dev pushes never publish a chart-version tag.
 
 - **`.github/workflows/ci.yml`** runs on every
   push to `main` and on pull requests. It runs local CI checks (domain, YAML,
-  shell, CLI/MCP/gateway, Terraform provider, SBOM/secret scan, control plane +
-  operator). It does not publish. Workflow-level concurrency on
+  shell, CLI/MCP/gateway, Terraform provider, SBOM/secret scan, vulnerability
+  policy gate with a Trivy filesystem scan, control plane + operator). It does
+  not publish. Workflow-level concurrency on
   `ci-${{ github.ref }}` with `cancel-in-progress: true` cancels superseded CI
   runs for the same ref.
 - **`.github/workflows/images.yml`** runs on
   pushes to `main` touching build inputs, and on `workflow_dispatch`. It builds
-  and publishes runtime images, base images, and the Helm chart.
+  and publishes runtime images, base images, and the Helm chart, and scans
+  every pushed image digest with Trivy before the job can succeed.
 - **`.github/workflows/provider-release.yml`**
   runs on tags `terraform-provider/v*` and creates a draft GitHub Release with
   Terraform provider archives, SBOM, secret scan, manifest, and checksums. No
   such tag has been pushed yet.
 - **`.github/workflows/release.yml`** runs on `v*` tags. It validates the tag
   against `deploy/helm/stratus/Chart.yaml`, builds and publishes all four
-  runtime images with immutable `X.Y.Z` and `sha-<full SHA>` tags, publishes
+  runtime images with immutable `X.Y.Z` and `sha-<full SHA>` tags, scans every
+  published image digest with Trivy before the image job succeeds, publishes
   the chart at `X.Y.Z`, signs and attests every artifact keyless with the
   tag workflow identity, verifies the main-published base images, assembles a
   release manifest with pinned image/chart/base-image digests, and publishes
@@ -111,6 +114,8 @@ following supply-chain artifacts:
 - keyless cosign signature over the image digest (GitHub Actions OIDC →
   Sigstore Fulcio/Rekor), verified in CI
 - keyless CycloneDX SBOM attestation from `dist/sbom.cdx.json`, verified in CI
+- Trivy vulnerability scan of the pushed image digest, enforced by
+  `scripts/vuln-gate.py` against `scripts/vulnerability-policy.json`
 - SBOM and secret-scan report uploaded as workflow artifacts
 
 **Base images:**
@@ -203,6 +208,7 @@ expected pins and exercises the checker's failure cases. Current pins:
 | `docker/login-action` | `v4` | `8aa5831fb8d48d8f76594c7ddde61ae58019f550` |
 | `sigstore/cosign-installer` | `v4.1.4` | `881c63bd87e38389154debd8331404ce7ca8a3ab` |
 | `dtolnay/rust-toolchain` | `1.100` (branch) | `be52e43a62bf64eb2a436df752ae83cd2f34e88b` |
+| `aquasecurity/trivy-action` | `v0.36.0` | `ed142fd0673e97e23eac54620cfb913e5ce36c25` |
 
 Update procedure:
 
@@ -219,6 +225,44 @@ Update procedure:
    .github/workflows/*.yml` if `actionlint` is installed; then let CI or
    `make ci` validate the full gate. Never reintroduce floating major tags.
    Automation that updates pins must keep the version comment.
+
+### 2.7 Vulnerability scanning gate (CVE/SCA)
+
+Trivy runs with `format: json`, `scanners: vuln`, `exit-code: "0"`, and
+`ignore-unfixed: false` so every finding reaches the policy gate rather than
+letting the scanner's own defaults decide:
+
+- **CI:** the `vulnerability` job scans repository dependencies with Trivy
+  filesystem mode (`scan-type: fs`, skipping `target`, `node_modules`, `dist`,
+  and `.git`) and enforces the policy.
+- **Images:** each runtime image (matrix job) and the Rust/PHP base-image jobs
+  scan the pushed image **by digest** (`@${{ steps.sign.outputs.digest }}`)
+  and enforce the policy before the job succeeds.
+- **Release:** the four runtime-image jobs scan each published digest the
+  same way; the `publish` job depends on `images`, so a blocking vulnerability
+  stops the GitHub Release before anything is uploaded. The Helm chart is
+  configuration, not a container image; it is covered by the repository scan,
+  SBOM, and secret scan.
+
+The policy lives in `scripts/vulnerability-policy.json` and is enforced by
+`scripts/vuln-gate.py` (`--check-policy` validates it, `--report` enforces a
+Trivy JSON report and writes a `dist/vuln-gate-*.json` summary):
+
+| Rule | Default |
+|---|---|
+| Blocking severities with a fixed version available | `CRITICAL`, `HIGH` |
+| Blocking severities even without a fixed version | `CRITICAL` |
+| Reported but non-blocking | `MEDIUM`, `LOW`, `UNKNOWN`, and unfixed `HIGH` |
+| Exceptions | require `id`, `package`, `justification`, and an `expires` date within 90 days (`max_exception_days`); expired, overlong, duplicate, or unjustified entries fail closed |
+| Malformed policy/report, or non-vulnerability Trivy findings | fail closed |
+
+`python3 scripts/vuln-gate.py --check-policy`,
+`python3 scripts/test-vuln-gate.py`, `scripts/ci-local.sh`, the CI `shell`
+job, and `scripts/test-release-publishing.py` validate the policy, the gate's
+pass/fail/exception/error behavior, and the workflow wiring offline. To
+temporarily accept a finding, add an exception to the policy JSON with a
+short justification and expiry **no more than 90 days out**, then remove it
+once a fixed package/image is rebuilt.
 
 ## 3. Consuming and verifying published artifacts
 
@@ -331,7 +375,9 @@ legacy `0.1.0` tags so the release tag is the only `0.1.0` artifact.
      images from the tagged commit with immutable `X.Y.Z` and
      `sha-<full SHA>` tags (never `main`), signs and verifies each image and
      attests/verifies its CycloneDX SBOM keyless with the
-     `release.yml@refs/tags/vX.Y.Z` identity. Per-image concurrency group
+     `release.yml@refs/tags/vX.Y.Z` identity, then scans the published digest
+     with Trivy and fails the job if `scripts/vuln-gate.py` reports blocking
+     findings. Per-image concurrency group
      `image-<name>-publish` matches the `Images` workflow so a release
      serializes with any in-flight `main` build of the same image.
    - **Chart:** `scripts/chart-publish.sh` with `STRATUS_CHART_VERSION=X.Y.Z`
@@ -434,6 +480,12 @@ scripts/cosign-release.sh verify-sbom ghcr.io/flakolefluk/stratus/control-plane@
   836/837).
 - [x] All GitHub Actions pinned to full commit SHAs with version comments
   (`scripts/check-action-pins.py` in `make ci`/CI; loop 839).
+- [x] Dependency and image vulnerability scanning gate: Trivy scans repository
+  dependencies in CI and every pushed runtime/base image digest in Images and
+  Release, enforced by `scripts/vuln-gate.py` and
+  `scripts/vulnerability-policy.json` (CRITICAL always blocks; HIGH blocks
+  with a fix; exceptions need a package, justification, and <=90-day expiry;
+  offline tests + workflow assertions; loop 840).
 - [ ] First release run on a real `vX.Y.Z` tag and GHCR rehearsal of its
   published digests recorded in `docs/07`.
 - [ ] Real-host cold-install acceptance recorded in `docs/07`.

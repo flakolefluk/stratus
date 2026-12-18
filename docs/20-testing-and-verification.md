@@ -96,6 +96,14 @@ gateway 47, domain 37, MCP 7, CLI 5, client 5.
   Action reference is pinned to a full commit SHA with a version comment
   (wired into `make ci` and CI; cases tested in
   `scripts/test-release-publishing.py`).
+- `scripts/vuln-gate.py` — offline vulnerability policy gate for Trivy JSON
+  reports (`scripts/vulnerability-policy.json`): CRITICAL always blocks, HIGH
+  blocks when a fix exists, MEDIUM/LOW/UNKNOWN are reported, exceptions need a
+  package, justification, and <=90-day expiry, and malformed input fails
+  closed. Runs in `make ci`/CI (`--check-policy` + tests) and after every
+  Trivy scan of repository dependencies (CI) and pushed image digests
+  (Images/Release); workflow wiring is asserted in
+  `scripts/test-vuln-gate.py` and `scripts/test-release-publishing.py`.
 - `make secret-scan` — offline scan for committed credentials (writes a
   redacted `dist/secret-scan.json` and fails on findings).
 - `make docs-check` — offline docs-site tests plus a reproducible build that

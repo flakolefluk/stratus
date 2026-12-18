@@ -1,6 +1,6 @@
 # Current state and session handoff
 
-> Snapshot: **2026-12-18** (loop 839). Local kind validation environment.
+> Snapshot: **2026-12-18** (loop 840). Local kind validation environment.
 > This file is the source of truth for resuming work after a context
 > compaction or a machine restart.
 
@@ -242,6 +242,7 @@
 - **837** release workflow verifies the assembled bundle before publish (`release.yml` runs `verify-release.py dist/release --expect-version/--expect-tag/--expect-commit` before upload + `gh release create`; `test-release-publishing.py` asserts the step/order and runs the verifier on the stubbed assembly directory and tarball; full SSD `make ci` passed)
 - **838** verification index refresh (loops 831-837 indexed in `docs/19` with current `docs/07` headings/offsets; retitled loop 831 heading, added the docs-only loop 832 publishing/release procedure record, indexed 835-837; `make docs-check` passed)
 - **839** GitHub Actions pinned to full commit SHAs (58 remote `uses:` refs across 10 actions in 4 workflows with version comments; `scripts/check-action-pins.py` in `make ci`/CI; workflow pin snapshot + failure fixtures in `test-release-publishing.py`; docs 38/23/20; offline yaml/shell/py/docs checks passed, no service restart)
+- **840** dependency/image vulnerability scanning gate (`scripts/vulnerability-policy.json`, `scripts/vuln-gate.py`, offline `scripts/test-vuln-gate.py`; Trivy scans repo dependencies in CI and every pushed runtime/base image digest in Images/Release, policy gate fails on CRITICAL or fixable HIGH with <=90-day justified exceptions and fail-closed malformed input; docs 20/23/38; action pins now 64 refs/11 actions; no service restart)
 
 > Remaining v1.0: a real host and multi-node HA (keyless cosign shipped loop 827).
 >
@@ -436,6 +437,30 @@
   `make ci` had drifted since the earlier loops (6 files unformatted plus 8
   clippy warnings in control-plane/operator code); this loop fixed them and
   `make ci` now passes end to end.
+- **Loop 840 shipped:** dependency/image vulnerability scanning gate.
+  Added `scripts/vulnerability-policy.json` (`stratus-default`: block
+  CRITICAL always, block HIGH when a fix exists, report MEDIUM/LOW/UNKNOWN
+  and unfixed HIGH, exceptions require package/justification/expiry within 90
+  days) and dependency-free `scripts/vuln-gate.py` (`--check-policy` validates
+  the policy, `--report` parses Trivy JSON, fails closed on malformed reports
+  or non-vulnerability findings, applies active exceptions, writes a JSON
+  summary, exits non-zero on blockers). Wired Trivy (`aquasecurity/trivy-action`
+  pinned `ed142fd0… # v0.36.0`, `scanners: vuln`, `format: json`,
+  `exit-code: "0"`, `ignore-unfixed: false`) into CI repository dependency
+  scanning (`ci.yml` `vulnerability` job) and into every pushed runtime/base
+  image digest in `images.yml`/`release.yml`, each followed by
+  `scripts/vuln-gate.py --report … --output …`. Added
+  `scripts/test-vuln-gate.py` (offline policy/gate/exception/malformed-report/
+  workflow assertions), wired into `ci-local.sh` and CI `shell`;
+  `test-release-publishing.py` adds Trivy action pin snapshot counts. Docs
+  20/23/38 updated. Verification: policy check ok, `vulnerability gate checks
+  passed`, `action pins ok: 64 references (11 actions) in 5 files`,
+  `release publishing checks passed`, shell/YAML syntax ok, full SSD `make ci`
+  passed (`All CI checks passed`). Live stack
+  unchanged (6 default pods, 0 Jobs, 0 CronJobs, apps `[siren]`, API health
+  401/200, staging HTTP/HTTPS 200, Zot catalog `[siren, stratus/php,
+  stratus/rust]`, disk **~2.9 GiB free** on `/`); no service rebuild/restart.
+  Next candidate: legacy GHCR tag cleanup tooling.
 - **Loop 839 shipped:** pinned every remote GitHub Action reference in
   `.github/workflows/` (`ci`, `images`, `provider-release`, `release`) to its
   full 40-char commit SHA with a trailing version comment (58 references,
@@ -5458,26 +5483,20 @@ vertical slice.
 > new starts, so a running loop finishes) and stops on a no-commit iteration.
 > See `docs/09-session-performance.md` → **Ralph mode**.
 >
-> **Next candidates (loop 840+):** the release workflow, local release dry
-> run, offline release verifier, full CI parity, and GitHub Actions SHA
-> pinning from loops 831-839 are shipped locally. These code-only follow-ups
-> are still unblocked:
+> **Next candidates (loop 841+):** the release workflow, local release dry
+> run, offline release verifier, full CI parity, GitHub Actions SHA pinning,
+> and the vulnerability scanning gate from loops 831-840 are shipped locally.
+> These code-only follow-ups are still unblocked:
 >
-> 1. **Dependency and image vulnerability scanning gate.** Add a CVE/SCA
->    scan (for example Trivy/Grype against built images or the CycloneDX SBOM
->    plus `cargo audit`/`npm audit` where practical) with an explicit
->    severity/failure policy, wire it into CI/Images/Release (e.g. Trivy
->    action), document thresholds in `docs/20`/`docs/23`/`docs/38`, and test
->    the workflow assertions. SBOM and secret-scan exist; no CVE check yet.
-> 2. **Legacy GHCR tag cleanup tooling.** Add a reviewed script or
+> 1. **Legacy GHCR tag cleanup tooling.** Add a reviewed script or
 >    workflow_dispatch job to delete pre-policy GHCR tags/versions (`0.1.0`,
 >    short `sha-*`, chart `0.1.0`) while protecting release tags and base
 >    images; execution still needs owner go-ahead and `delete:packages`.
-> 3. **Publishing workflow ergonomics/speed (optional).** Add
+> 2. **Publishing workflow ergonomics/speed (optional).** Add
 >    `workflow_dispatch` inputs to select images / opt into force-all instead
 >    of always rebuilding all, and/or native arm64 runners/build caching to
 >    shorten full multi-arch publishes.
-> 4. **Base-image digest pinning in runtime specs (optional).** Release
+> 3. **Base-image digest pinning in runtime specs (optional).** Release
 >    manifests already record base-image digests; pin Rust/PHP base images by
 >    digest in runtime specs when ready.
 >
@@ -5486,6 +5505,17 @@ vertical slice.
 > multi-node/HA validation, public ACME/DNS credentials, Zot/BuildKit
 > install-path decision, and shared Reverb presence. If no candidate above is
 > wanted, a fresh loop should exit with `NO_UNBLOCKED_CANDIDATES`.
+>
+> **Shipped at loop 840:** dependency and image vulnerability scanning gate —
+> `scripts/vulnerability-policy.json` (CRITICAL always; HIGH with a fix;
+> exceptions need package/justification/<=90-day expiry),
+> `scripts/vuln-gate.py` (fail-closed Trivy JSON policy gate with summary
+> output), `scripts/test-vuln-gate.py` (offline policy/gate/report/workflow
+> tests), Trivy filesystem scan in CI and pushed-digest scans in Images/Release
+> (`aquasecurity/trivy-action@ed142fd0… # v0.36.0`), docs 20/23/38 updated;
+> verification: policy ok, gate checks passed, action pins 64 refs (11 actions)
+> in 5 files, release publishing checks passed, shell/YAML parsed; no service
+> rebuild/restart, live stack unchanged, disk ~2.9 GiB free on `/`.
 >
 > **Shipped at loop 839:** GitHub Actions SHA pinning — all 58 remote `uses:`
 > references across `ci.yml`, `images.yml`, `provider-release.yml`, and
