@@ -14,6 +14,7 @@ import stat
 import subprocess
 import sys
 import tempfile
+import textwrap
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 WORKFLOW = ROOT / ".github" / "workflows" / "images.yml"
@@ -89,6 +90,41 @@ def run_script(script: pathlib.Path, args: list[str], env: dict[str, str]) -> su
     )
 
 
+def extract_changes_script(workflow_text: str) -> str:
+    start_marker = "python3 - <<'PY' >> \"$GITHUB_OUTPUT\"\n"
+    start = workflow_text.index(start_marker) + len(start_marker)
+    end_marker = "\n          PY\n"
+    end = workflow_text.index(end_marker, start)
+    return textwrap.dedent(workflow_text[start:end])
+
+
+def run_changes(script: str, cwd: pathlib.Path, env_extra: dict[str, str]) -> subprocess.CompletedProcess:
+    env = {
+        **os.environ,
+        "EVENT_NAME": "workflow_dispatch",
+        "BEFORE_SHA": "",
+        "HEAD_SHA": "",
+        "INPUT_IMAGES": "",
+        "INPUT_FORCE_ALL": "",
+    }
+    env.update(env_extra)
+    return subprocess.run(
+        [sys.executable, "-c", script],
+        cwd=cwd,
+        env=env,
+        text=True,
+        capture_output=True,
+    )
+
+
+def changes_outputs(result: subprocess.CompletedProcess) -> dict[str, object]:
+    values: dict[str, object] = {}
+    for line in result.stdout.strip().splitlines():
+        key, _, value = line.partition("=")
+        values[key] = json.loads(value)
+    return values
+
+
 def main() -> int:
     workflow = WORKFLOW.read_text()
     release = RELEASE_WORKFLOW.read_text()
@@ -142,6 +178,157 @@ def main() -> int:
     check("Digest: " in chart_publish, "chart-publish should parse helm push's digest line")
     check("scripts/test-release-publishing.py" in ci_local, "ci-local should run the release publishing test")
     check("test-release-publishing.py" in ci_workflow, "CI should run the release publishing test")
+
+    # Images workflow_dispatch selection: explicit selectors, all, force_all,
+    # changed-commit detection, and invalid selector rejection.
+    changes_script = extract_changes_script(workflow)
+    check("INPUT_IMAGES: ${{ inputs.images }}" in workflow, "Images changes job should receive the images dispatch input")
+    check("INPUT_FORCE_ALL: ${{ inputs.force_all }}" in workflow, "Images changes job should receive the force_all dispatch input")
+    check("type: boolean" in workflow and "default: false" in workflow, "force_all should be an opt-in boolean input")
+    check("php:8.5-fpm" in workflow and "php:8.6-octane" in workflow, "dispatch selector help/validation should document PHP tags")
+
+    with tempfile.TemporaryDirectory() as tmp:
+        repo = pathlib.Path(tmp)
+
+        def git(*args: str) -> None:
+            subprocess.run(["git", *args], cwd=repo, check=True, text=True, capture_output=True)
+
+        git("init", "-q")
+        (repo / "README.md").write_text("root\n")
+        git("add", ".")
+        git("-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "-qm", "root")
+        root_sha = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=repo, text=True).strip()
+
+        # Explicit selection (spacing/commas, chart, single php tag).
+        result = run_changes(
+            changes_script, repo, {"EVENT_NAME": "workflow_dispatch", "INPUT_IMAGES": "gateway, php:8.6-octane, chart"}
+        )
+        check(result.returncode == 0, f"explicit selector should succeed: {result.stderr}")
+        out = changes_outputs(result)
+        check([e["name"] for e in out["first_party"]["include"]] == ["gateway"], f"unexpected first-party selection: {out}")
+        check(out["has_first_party"] is True, "has_first_party should be true")
+        check(out["rust_base"] is False, "rust_base should be false when not selected")
+        check(out["has_php_base"] is True, "single php tag should set has_php_base")
+        check([e["tag"] for e in out["php_base"]["include"]] == ["8.6-octane-bookworm"], f"unexpected php selection: {out}")
+        check(out["chart"] is True, "chart should be selected explicitly")
+
+        # "all" selects every target and PHP base tag exactly once.
+        result = run_changes(changes_script, repo, {"EVENT_NAME": "workflow_dispatch", "INPUT_IMAGES": "all"})
+        check(result.returncode == 0, f"all selector should succeed: {result.stderr}")
+        out = changes_outputs(result)
+        check(
+            [e["name"] for e in out["first_party"]["include"]]
+            == ["control-plane", "operator", "gateway", "wake-proxy"],
+            "all should include every runtime image",
+        )
+        check(out["rust_base"] is True, "all should include rust base")
+        check(
+            [e["tag"] for e in out["php_base"]["include"]]
+            == ["8.5-fpm-bookworm", "8.6-fpm-bookworm", "8.5-octane-bookworm", "8.6-octane-bookworm"],
+            "all should include every PHP base image",
+        )
+        check(out["chart"] is True, "all should include the chart")
+
+        # php-base alone selects all four PHP tags; rust-base selects rust only.
+        result = run_changes(changes_script, repo, {"EVENT_NAME": "workflow_dispatch", "INPUT_IMAGES": "php-base,rust-base"})
+        check(result.returncode == 0, f"php-base selector should succeed: {result.stderr}")
+        out = changes_outputs(result)
+        check(out["first_party"]["include"] == [], "php-base should not build runtime images")
+        check(len(out["php_base"]["include"]) == 4, "php-base should build all four PHP tags")
+        check(out["rust_base"] is True and out["chart"] is False, "php-base/rust-base flags mismatch")
+
+        # force_all opts into the old dispatch behavior.
+        result = run_changes(changes_script, repo, {"EVENT_NAME": "workflow_dispatch", "INPUT_FORCE_ALL": "true"})
+        check(result.returncode == 0, f"force_all should succeed: {result.stderr}")
+        out = changes_outputs(result)
+        check(
+            len(out["first_party"]["include"]) == 4
+            and out["rust_base"]
+            and len(out["php_base"]["include"]) == 4
+            and out["chart"],
+            "force_all should select everything",
+        )
+
+        # Unknown selectors fail closed with the valid list.
+        result = run_changes(
+            changes_script, repo, {"EVENT_NAME": "workflow_dispatch", "INPUT_IMAGES": "gateway,php:9.9-fpm"}
+        )
+        check(result.returncode != 0, "unknown selector should fail")
+        check(
+            "Unknown image selector" in result.stderr and "php:9.9-fpm" in result.stderr,
+            f"unknown selector error should name the token: {result.stderr}",
+        )
+
+        # Default dispatch diffs HEAD^..HEAD (ignoring markdown), like a push.
+        (repo / "apps" / "control-plane").mkdir(parents=True)
+        (repo / "apps" / "control-plane" / "main.rs").write_text("fn main() {}\n")
+        (repo / "deploy" / "helm" / "stratus").mkdir(parents=True)
+        (repo / "deploy" / "helm" / "stratus" / "values.yaml").write_text("replicas: 1\n")
+        (repo / "NOTES.md").write_text("docs only\n")
+        git("add", ".")
+        git("-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "-qm", "control plane and chart")
+        head_sha = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=repo, text=True).strip()
+        result = run_changes(changes_script, repo, {"EVENT_NAME": "workflow_dispatch", "HEAD_SHA": head_sha})
+        check(result.returncode == 0, f"default dispatch change detection failed: {result.stderr}")
+        out = changes_outputs(result)
+        check(
+            [e["name"] for e in out["first_party"]["include"]] == ["control-plane"],
+            "default dispatch should only select control-plane",
+        )
+        check(
+            out["rust_base"] is False and out["php_base"]["include"] == [] and out["chart"] is True,
+            "default dispatch should select only changed targets",
+        )
+
+        # Push path still uses the before..head diff.
+        result = run_changes(changes_script, repo, {"EVENT_NAME": "push", "BEFORE_SHA": root_sha, "HEAD_SHA": head_sha})
+        check(result.returncode == 0, f"push change detection failed: {result.stderr}")
+        out = changes_outputs(result)
+        check(
+            [e["name"] for e in out["first_party"]["include"]] == ["control-plane"] and out["chart"] is True,
+            "push detection should match the dispatch diff",
+        )
+
+        # Octane Dockerfile changes only the two Octane PHP tags.
+        (repo / "deploy" / "images" / "php").mkdir(parents=True)
+        (repo / "deploy" / "images" / "php" / "Dockerfile.octane").write_text("FROM scratch\n")
+        git("add", ".")
+        git("-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "-qm", "octane")
+        octane_sha = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=repo, text=True).strip()
+        result = run_changes(changes_script, repo, {"EVENT_NAME": "workflow_dispatch", "HEAD_SHA": octane_sha})
+        check(result.returncode == 0, f"octane change detection failed: {result.stderr}")
+        out = changes_outputs(result)
+        check(
+            [e["tag"] for e in out["php_base"]["include"]] == ["8.5-octane-bookworm", "8.6-octane-bookworm"],
+            f"octane change should select only octane tags: {out}",
+        )
+        check(
+            out["first_party"]["include"] == [] and out["chart"] is False,
+            "octane change should not select runtime images or chart",
+        )
+
+        # Dispatch on a root commit (no HEAD^) falls back to all targets.
+        root_repo = repo / "root-only"
+        root_repo.mkdir()
+        subprocess.run(["git", "init", "-q"], cwd=root_repo, check=True)
+        (root_repo / "README.md").write_text("root\n")
+        subprocess.run(["git", "add", "."], cwd=root_repo, check=True)
+        subprocess.run(
+            ["git", "-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "-qm", "root"],
+            cwd=root_repo,
+            check=True,
+        )
+        root_only_sha = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=root_repo, text=True).strip()
+        result = run_changes(changes_script, root_repo, {"EVENT_NAME": "workflow_dispatch", "HEAD_SHA": root_only_sha})
+        check(result.returncode == 0, f"root commit dispatch failed: {result.stderr}")
+        out = changes_outputs(result)
+        check(
+            len(out["first_party"]["include"]) == 4
+            and out["rust_base"]
+            and len(out["php_base"]["include"]) == 4
+            and out["chart"],
+            "root commit dispatch should fall back to all targets",
+        )
 
     check(RELEASE_WORKFLOW.is_file(), "release.yml should exist")
     check('      - "v*"' in release, "release workflow should trigger on v* tags")

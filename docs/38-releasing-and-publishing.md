@@ -40,7 +40,8 @@ release artifacts. New dev pushes never publish a chart-version tag.
   `ci-${{ github.ref }}` with `cancel-in-progress: true` cancels superseded CI
   runs for the same ref.
 - **`.github/workflows/images.yml`** runs on
-  pushes to `main` touching build inputs, and on `workflow_dispatch`. It builds
+  pushes to `main` touching build inputs, and on `workflow_dispatch` (with
+  optional `images` and `force_all` inputs). It builds
   and publishes runtime images, base images, and the Helm chart, and scans
   every pushed image digest with Trivy before the job can succeed.
 - **`.github/workflows/provider-release.yml`**
@@ -75,10 +76,23 @@ Markdown files) and selects only affected jobs:
 | `php-base` | `deploy/images/php/Dockerfile`/nginx/php-fpm/php.ini/entrypoint (FPM tags) or `Dockerfile.octane`/php.ini/entrypoint (Octane tags) |
 | `chart` | `deploy/helm/**` and chart/release/signing/SBOM/docs/release-script inputs |
 
-Markdown-only changes do not trigger `images.yml`. `workflow_dispatch` forces
-**all** images and the chart (useful for recovery or verification; slow because
-it rebuilds every multi-arch image under QEMU, so prefer normal pushes).
-`workflow_dispatch` also bypasses path filters.
+Markdown-only changes do not trigger `images.yml`. `workflow_dispatch` also
+bypasses path filters and offers two inputs:
+
+- `images` — comma/space-separated target selection: `all`, `control-plane`,
+  `operator`, `gateway`, `wake-proxy`, `rust-base`, `php-base`,
+  `php:8.5-fpm`, `php:8.5-octane`, `php:8.6-fpm`, `php:8.6-octane`, or
+  `chart`. Unknown selectors fail the `changes` job before anything builds.
+  When set, this bypasses diff detection and builds exactly the selection.
+- `force_all` — boolean (default `false`); when `images` is empty and
+  `force_all=true`, rebuild every image and the chart (the old dispatch
+  behavior, slow under QEMU multi-arch builds).
+
+When both inputs are empty, a manual dispatch diffs `HEAD^..HEAD` (ignoring
+Markdown) just like a push, so re-dispatching a commit only rebuilds its
+changed targets; a root commit with no parent falls back to all targets.
+Examples: `gh workflow run images.yml -f images=gateway,chart` or
+`gh workflow run images.yml -f force_all=true`.
 
 ### 2.3 Publishing order and concurrency
 
@@ -479,8 +493,10 @@ scripts/cosign-release.sh verify-sbom ghcr.io/flakolefluk/stratus/control-plane@
   with a token that has `write:packages` (and `delete:packages` only for
   maintenance).
 - Re-run workflow manually: `gh workflow run images.yml --ref main`, then
-  `gh run list --workflow Images` and `gh run view <id>`. Manual dispatch
-  forces all builds and is expected to take a long time (QEMU multiarch).
+  `gh run list --workflow Images` and `gh run view <id>`. A default dispatch
+  rebuilds only the images changed by the HEAD commit; select targets with
+  `-f images=gateway,chart` (or `all`) or opt into the full rebuild with
+  `-f force_all=true`. Full builds are slow under QEMU multiarch.
 - Never cancel an in-flight publishing job; wait for it or cancel only the
   queued successor. CI runs are safe to cancel because they publish nothing.
 - If a run fails after pushing some tags, fix the failure and let the next run
@@ -521,6 +537,11 @@ scripts/cosign-release.sh verify-sbom ghcr.io/flakolefluk/stratus/control-plane@
   all-legacy versions) plus confirmation-guarded `ghcr-cleanup.yml`
   workflow_dispatch job, offline-tested in `scripts/test-ghcr-cleanup.py`
   (loop 841).
+- [x] Images workflow dispatch ergonomics: `workflow_dispatch` accepts
+  `images=<targets>` (`all` or individual runtime/base/PHP-tag/chart targets)
+  and `force_all=true`; an empty dispatch diffs the HEAD commit instead of
+  rebuilding everything, invalid selectors fail closed, and the selection
+  logic is covered in `scripts/test-release-publishing.py` (loop 842).
 - [ ] First release run on a real `vX.Y.Z` tag and GHCR rehearsal of its
   published digests recorded in `docs/07`.
 - [ ] Real-host cold-install acceptance recorded in `docs/07`.

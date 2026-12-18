@@ -14264,3 +14264,48 @@ manual workflow:
 - **Next candidate:** publishing workflow ergonomics/speed (optional
   `workflow_dispatch` image selection/force-all inputs and/or arm64/build
   caching); actual legacy GHCR `0.1.0` deletion still needs owner go-ahead.
+
+## Publishing workflow dispatch inputs (loop 842)
+
+Made manual `Images` workflow dispatch targeted instead of forcing every
+multi-arch image to rebuild:
+
+- `.github/workflows/images.yml` `workflow_dispatch` now declares two inputs:
+  `images` (comma/space-separated targets: `all`, `control-plane`, `operator`,
+  `gateway`, `wake-proxy`, `rust-base`, `php-base`, `php:8.5-fpm`,
+  `php:8.5-octane`, `php:8.6-fpm`, `php:8.6-octane`, `chart`) and
+  `force_all` (boolean, default `false`). The `changes` job receives both via
+  `INPUT_IMAGES`/`INPUT_FORCE_ALL` env.
+- Explicit `images` selection bypasses git diffing and builds exactly the
+  selected targets; unknown selectors exit non-zero in the `changes` job before
+  any build starts. `force_all=true` with empty `images` selects everything
+  (the previous dispatch behavior).
+- With both inputs empty, `workflow_dispatch` diffs `HEAD^..HEAD` (ignoring
+  Markdown) like a push, so a default dispatch only rebuilds the commit's
+  changed targets; a root commit with no parent falls back to all targets. Push
+  event diffing is unchanged.
+- `scripts/test-release-publishing.py` extracts and executes the workflow's
+  inline selection script against temporary git repositories: explicit
+  selection (`gateway, php:8.6-octane, chart`), `all`, `php-base,rust-base`,
+  `force_all`, invalid selector failure with valid-list error, default dispatch
+  HEAD-commit detection, push diff parity, Octane-only PHP tag selection, and
+  root-commit fallback. Docs 38 (workflow/inputs, changed-image detection,
+  manual recovery, checklist), 20 (committed gates), 23 (launch checklist), and
+  18 (release notes) updated.
+- **Offline verification:** `python3 scripts/test-release-publishing.py` ->
+  `release publishing checks passed`; `python3 scripts/test-vuln-gate.py` ->
+  `vulnerability gate checks passed`; `python3 scripts/check-action-pins.py` ->
+  `action pins ok: 65 references (11 actions) in 6 files`;
+  `python3 scripts/test-ghcr-cleanup.py` -> `legacy GHCR cleanup checks
+  passed`; `python3 scripts/test-secret-scan.py` -> 7 tests OK; Ruby YAML
+  parse of all 5 workflows ok; `bash -n scripts/ci-local.sh` ok.
+- **Live stack:** unchanged; no service rebuild or restart and no workflow
+  dispatched (publishing still owner-bound). Final checks: 6 default pods
+  (18 pods total across namespaces), 0 Jobs, 0 CronJobs, apps `[siren]`, API
+  health **401/200** (`{"status":"ok","database":true,"organizations":1,
+  "version":"0.1.0"}`), staging HTTP/HTTPS **200** on `staging.siren.local`,
+  Zot catalog `[siren, stratus/php, stratus/rust]`, 4 certs, disk **~2.9 GiB
+  free** on `/` (~1.5 TiB free on the SSD).
+- **Next candidate:** base-image digest pinning in runtime specs (optional,
+  using release-manifest base-image digests when ready); the first `v0.1.0`
+  tag push/legacy GHCR cleanup remain owner decisions.

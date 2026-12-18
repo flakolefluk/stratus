@@ -16,6 +16,8 @@
   attestations; the chart publishes unique `<chart>-dev.g<sha>` prereleases
   (loop 826/827/829, ADR-0008). Publishing and release procedures are
   documented in `docs/38-releasing-and-publishing.md`; no releases exist yet.
+  Manual dispatch of `images.yml` supports `images=<targets>` and
+  `force_all=true` so recovery rebuilds only what is needed (loop 842).
 - [ ] **blocked — decision** Put Zot/BuildKit in the install path (today the
   local harness loads binaries directly).
 - [x] Keyless cosign signing and verification: the `Images` workflow signs

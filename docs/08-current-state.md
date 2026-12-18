@@ -1,6 +1,6 @@
 # Current state and session handoff
 
-> Snapshot: **2026-12-18** (loop 841). Local kind validation environment.
+> Snapshot: **2026-12-18** (loop 842). Local kind validation environment.
 > This file is the source of truth for resuming work after a context
 > compaction or a machine restart.
 
@@ -244,6 +244,7 @@
 - **839** GitHub Actions pinned to full commit SHAs (58 remote `uses:` refs across 10 actions in 4 workflows with version comments; `scripts/check-action-pins.py` in `make ci`/CI; workflow pin snapshot + failure fixtures in `test-release-publishing.py`; docs 38/23/20; offline yaml/shell/py/docs checks passed, no service restart)
 - **840** dependency/image vulnerability scanning gate (`scripts/vulnerability-policy.json`, `scripts/vuln-gate.py`, offline `scripts/test-vuln-gate.py`; Trivy scans repo dependencies in CI and every pushed runtime/base image digest in Images/Release, policy gate fails on CRITICAL or fixable HIGH with <=90-day justified exceptions and fail-closed malformed input; docs 20/23/38; action pins now 64 refs/11 actions; no service restart)
 - **841** legacy GHCR tag cleanup tooling (`scripts/ghcr-legacy-cleanup.py` plan/apply with base-image/release/`main`/full-SHA protection, `ghcr-cleanup.yml` guarded workflow_dispatch, offline fake-API `scripts/test-ghcr-cleanup.py`; docs 20/23/38/07/19; action pins 65 refs/11 actions/6 files; actual deletion owner-bound; no service restart)
+- **842** Images `workflow_dispatch` image selection and `force_all` inputs (empty dispatch diffs HEAD commit instead of rebuilding all, explicit selectors fail closed, workflow selection logic executed against temp git repos in `test-release-publishing.py`; docs 38/20/23/18/07/19 updated; no workflow dispatched, no service restart)
 
 > Remaining v1.0: a real host and multi-node HA (keyless cosign shipped loop 827).
 >
@@ -438,6 +439,32 @@
   `make ci` had drifted since the earlier loops (6 files unformatted plus 8
   clippy warnings in control-plane/operator code); this loop fixed them and
   `make ci` now passes end to end.
+- **Loop 842 shipped:** Images `workflow_dispatch` ergonomics. `images.yml`
+  now takes `images` (comma/space-separated: `all`, `control-plane`,
+  `operator`, `gateway`, `wake-proxy`, `rust-base`, `php-base`,
+  `php:8.5-fpm`, `php:8.5-octane`, `php:8.6-fpm`, `php:8.6-octane`, `chart`)
+  and `force_all` (boolean, default `false`). Explicit `images` bypasses diff
+  detection and builds exactly the selection; unknown selectors exit non-zero
+  in the `changes` job before any build starts. `force_all=true` with empty
+  `images` selects everything (old dispatch behavior). With both empty, a
+  manual dispatch diffs `HEAD^..HEAD` (ignoring Markdown) like a push, and a
+  root commit falls back to all targets; push diffing is unchanged.
+  `scripts/test-release-publishing.py` extracts and executes the workflow's
+  inline selection logic against temporary git repos (explicit selection,
+  `all`, `php-base,rust-base`, `force_all`, invalid selector error, default
+  dispatch diff, push parity, Octane-only tags, root fallback). Docs
+  38/20/23/18/07/19 updated. Verified offline: `release publishing checks
+  passed`, `vulnerability gate checks passed`, `action pins ok: 65 references
+  (11 actions) in 6 files`, `legacy GHCR cleanup checks passed`,
+  `test-secret-scan.py` 7 tests OK, all 5 workflows YAML parsed,
+  `bash -n scripts/ci-local.sh` ok. Live stack unchanged (6 default pods / 18
+  total, 0 Jobs, 0 CronJobs, apps `[siren]`, API health **401/200**
+  `{"status":"ok","database":true,"organizations":1,"version":"0.1.0"}`,
+  staging HTTP/HTTPS **200**, Zot catalog `[siren, stratus/php, stratus/rust]`,
+  4 certs, disk **~2.9 GiB free** on `/`); no service rebuild/restart and no
+  workflow dispatched. Next candidate: base-image digest pinning in runtime
+  specs (optional); first `v0.1.0` tag push and legacy GHCR cleanup remain
+  owner decisions.
 - **Loop 841 shipped:** legacy GHCR tag cleanup tooling. Added
   `scripts/ghcr-legacy-cleanup.py` (`plan` default; `apply` requires
   `--confirm-delete-legacy`) listing versions of `stratus/control-plane`,
@@ -5512,19 +5539,16 @@ vertical slice.
 > new starts, so a running loop finishes) and stops on a no-commit iteration.
 > See `docs/09-session-performance.md` → **Ralph mode**.
 >
-> **Next candidates (loop 842+):** the release workflow, local release dry
+> **Next candidates (loop 843+):** the release workflow, local release dry
 > run, offline release verifier, full CI parity, GitHub Actions SHA pinning,
-> vulnerability scanning gate, and legacy GHCR cleanup tooling from loops
-> 831-841 are shipped locally. These code-only follow-ups are still
-> unblocked:
+> vulnerability scanning gate, legacy GHCR cleanup tooling, and Images
+> dispatch ergonomics from loops 831-842 are shipped locally. This code-only
+> follow-up is still unblocked:
 >
-> 1. **Publishing workflow ergonomics/speed (optional).** Add
->    `workflow_dispatch` inputs to select images / opt into force-all instead
->    of always rebuilding all, and/or native arm64 runners/build caching to
->    shorten full multi-arch publishes.
-> 2. **Base-image digest pinning in runtime specs (optional).** Release
+> 1. **Base-image digest pinning in runtime specs (optional).** Release
 >    manifests already record base-image digests; pin Rust/PHP base images by
->    digest in runtime specs when ready.
+>    digest in runtime specs when ready (or support digest-pinned selectors /
+>    defaults sourced from the release manifest).
 >
 > **Still blocked/owner-bound:** first real `v0.1.0` tag push and execution of
 > the legacy GHCR cleanup (tooling shipped loop 841; owner decision),
@@ -5532,6 +5556,24 @@ vertical slice.
 > ACME/DNS credentials, Zot/BuildKit install-path decision, and shared Reverb
 > presence. If no candidate above is wanted, a fresh loop should exit with
 > `NO_UNBLOCKED_CANDIDATES`.
+>
+> **Shipped at loop 842:** Images `workflow_dispatch` ergonomics —
+> `images` selector (`all`, four runtime images, `rust-base`, `php-base`,
+> per-tag `php:8.5-fpm`/`php:8.5-octane`/`php:8.6-fpm`/`php:8.6-octane`,
+> `chart`) and opt-in `force_all` boolean; empty dispatch diffs `HEAD^..HEAD`
+> (fallback all on root commit); unknown selectors fail closed; workflow
+> selection logic executed against temporary git repositories in
+> `scripts/test-release-publishing.py` (explicit selection, `all`,
+> `php-base,rust-base`, `force_all`, invalid selector, default dispatch diff,
+> push diff parity, Octane-only detection, root fallback). Docs 38/20/23/18
+> updated; `release publishing checks passed`, `vulnerability gate checks
+> passed`, `action pins ok: 65 references (11 actions) in 6 files`,
+> `legacy GHCR cleanup checks passed`, secret-scan 7 tests OK, 5 workflows
+> YAML parsed, `bash -n scripts/ci-local.sh` ok; live stack unchanged (6
+> default pods / 18 total, 0 Jobs, 0 CronJobs, apps `[siren]`, API health
+> 401/200, staging HTTP/HTTPS 200, Zot `[siren, stratus/php, stratus/rust]`,
+> 4 certs, disk ~2.9 GiB free on `/`); no service rebuild/restart and no
+> workflow dispatched.
 >
 > **Shipped at loop 841:** legacy GHCR tag cleanup tooling —
 > `scripts/ghcr-legacy-cleanup.py` (dry-run plan, guarded apply, base-image /

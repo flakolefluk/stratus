@@ -114,6 +114,12 @@ gateway 47, domain 37, MCP 7, CLI 5, client 5.
   `apply=true` + the typed confirmation phrase; offline tests in
   `scripts/test-ghcr-cleanup.py` cover planning, release/base protection,
   pagination, auth errors, apply guards, and workflow assertions.
+- `scripts/test-release-publishing.py` — offline CI checks for release
+  publishing, keyless signing/attestation, action pins, and the
+  `images.yml` `changes` selector. It executes the workflow's selection
+  logic against temporary git repositories for explicit `images` targets,
+  `all`, `force_all`, default HEAD-commit detection, push diffs, and invalid
+  selectors (loop 842).
 - `make secret-scan` — offline scan for committed credentials (writes a
   redacted `dist/secret-scan.json` and fails on findings).
 - `make docs-check` — offline docs-site tests plus a reproducible build that

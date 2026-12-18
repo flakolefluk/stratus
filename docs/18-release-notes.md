@@ -19,7 +19,8 @@ the complete publishing and release runbook.
   `php:{8.5,8.6}-{fpm,octane}-bookworm`, with SBOM and secret-scan artifacts;
   changed-image detection skips untouched images, per-image concurrency
   serializes publishing, and CI cancels superseded runs (loops 826, 830
-  follow-up).
+  follow-up). Manual dispatch takes `images=<targets>` or `force_all=true`
+  and otherwise diffs the HEAD commit like a push (loop 842).
 - **Chart OCI publishing:** the `Images` workflow packages the Helm chart with
   its versioned docs site, SBOM, secret scan, manifest, checksums, and release
   bundle and pushes it to `ghcr.io/flakolefluk/stratus/charts` on chart or

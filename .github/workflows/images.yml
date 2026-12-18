@@ -2,6 +2,17 @@ name: Images
 
 on:
   workflow_dispatch:
+    inputs:
+      images:
+        description: "Comma-separated targets: all, control-plane, operator, gateway, wake-proxy, rust-base, php-base, php:8.5-fpm, php:8.5-octane, php:8.6-fpm, php:8.6-octane, chart. Empty detects images changed by the HEAD commit."
+        required: false
+        default: ""
+        type: string
+      force_all:
+        description: "Rebuild all images and the chart regardless of changed files (ignored when images is set)"
+        required: false
+        default: false
+        type: boolean
   push:
     branches: [main]
     paths:
@@ -48,79 +59,133 @@ jobs:
           EVENT_NAME: ${{ github.event_name }}
           BEFORE_SHA: ${{ github.event.before }}
           HEAD_SHA: ${{ github.sha }}
+          INPUT_IMAGES: ${{ inputs.images }}
+          INPUT_FORCE_ALL: ${{ inputs.force_all }}
         run: |
           python3 - <<'PY' >> "$GITHUB_OUTPUT"
-          import json, os, re, subprocess
+          import json, os, re, subprocess, sys
 
-          def changed_files():
-              if os.environ.get("EVENT_NAME") == "workflow_dispatch":
-                  return None
-              before = os.environ.get("BEFORE_SHA") or ""
-              head = os.environ["HEAD_SHA"]
-              base = before
-              if not before or subprocess.call(
-                  ["git", "cat-file", "-e", f"{before}^{{commit}}"],
-                  stdout=subprocess.DEVNULL,
-                  stderr=subprocess.DEVNULL,
-              ) != 0:
-                  base = f"{head}^"
+          FIRST_PARTY = {
+              "control-plane": {"name": "control-plane", "dockerfile": "apps/control-plane/Dockerfile"},
+              "operator": {"name": "operator", "dockerfile": "services/operator/Dockerfile"},
+              "gateway": {"name": "gateway", "dockerfile": "services/gateway/Dockerfile"},
+              "wake-proxy": {"name": "wake-proxy", "dockerfile": "services/wake-proxy/Dockerfile"},
+          }
+          PHP_ENTRIES = {
+              "8.5-fpm": {
+                  "php_version": "8.5",
+                  "node_version": "22",
+                  "server": "fpm",
+                  "dockerfile": "deploy/images/php/Dockerfile",
+                  "tag": "8.5-fpm-bookworm",
+              },
+              "8.6-fpm": {
+                  "php_version": "8.6",
+                  "node_version": "22",
+                  "server": "fpm",
+                  "dockerfile": "deploy/images/php/Dockerfile",
+                  "tag": "8.6-fpm-bookworm",
+              },
+              "8.5-octane": {
+                  "php_version": "8.5",
+                  "node_version": "22",
+                  "server": "octane",
+                  "dockerfile": "deploy/images/php/Dockerfile.octane",
+                  "tag": "8.5-octane-bookworm",
+              },
+              "8.6-octane": {
+                  "php_version": "8.6",
+                  "node_version": "22",
+                  "server": "octane",
+                  "dockerfile": "deploy/images/php/Dockerfile.octane",
+                  "tag": "8.6-octane-bookworm",
+              },
+          }
+          SELECTORS = set(FIRST_PARTY) | {"rust-base", "php-base", "chart", "all"} | {f"php:{tag}" for tag in PHP_ENTRIES}
+
+          event = os.environ.get("EVENT_NAME", "")
+          raw_images = os.environ.get("INPUT_IMAGES", "").strip()
+          force_all = os.environ.get("INPUT_FORCE_ALL", "").strip().lower() == "true"
+          requested = [token for token in re.split(r"[\s,]+", raw_images) if token]
+          unknown = sorted({token for token in requested if token not in SELECTORS})
+          if unknown:
+              valid = ", ".join(sorted(SELECTORS))
+              sys.exit(f"Unknown image selector(s): {', '.join(unknown)}. Valid selectors: {valid}")
+
+          def git_files(base, head):
               try:
                   out = subprocess.check_output(["git", "diff", "--name-only", base, head], text=True)
               except Exception:
-                  return []
+                  return None
               return [line for line in out.splitlines() if line and not line.endswith(".md")]
 
-          files = changed_files()
-          force = files is None
+          selected = set(requested)
+          if selected:
+              all_selected = "all" in selected
+              first_party = [entry for name, entry in FIRST_PARTY.items() if all_selected or name in selected]
+              rust_base = all_selected or "rust-base" in selected
+              if all_selected or "php-base" in selected:
+                  php_entries = list(PHP_ENTRIES.values())
+              else:
+                  php_entries = [entry for tag, entry in PHP_ENTRIES.items() if f"php:{tag}" in selected]
+              chart = all_selected or "chart" in selected
+          else:
+              if event == "workflow_dispatch":
+                  if force_all:
+                      files = None
+                  else:
+                      files = git_files("HEAD^", os.environ.get("HEAD_SHA") or "HEAD")
+              else:
+                  before = os.environ.get("BEFORE_SHA") or ""
+                  head = os.environ["HEAD_SHA"]
+                  base = before
+                  if not before or subprocess.call(
+                      ["git", "cat-file", "-e", f"{before}^{{commit}}"],
+                      stdout=subprocess.DEVNULL,
+                      stderr=subprocess.DEVNULL,
+                  ) != 0:
+                      base = f"{head}^"
+                  files = git_files(base, head)
+                  if files is None:
+                      files = []
+              force = files is None
 
-          def changed(*patterns):
-              return force or any(re.search(pattern, path) for path in files for pattern in patterns)
+              def changed(*patterns):
+                  return force or any(re.search(pattern, path) for path in files for pattern in patterns)
 
-          first_party = []
-          if changed(r"^apps/control-plane/", r"^crates/domain/", r"^crates/secrets/", r"^packages/api/openapi\.yaml$", r"^Cargo\.toml$", r"^Cargo\.lock$"):
-              first_party.append({"name": "control-plane", "dockerfile": "apps/control-plane/Dockerfile"})
-          if changed(r"^services/operator/", r"^crates/domain/", r"^crates/secrets/", r"^Cargo\.toml$", r"^Cargo\.lock$"):
-              first_party.append({"name": "operator", "dockerfile": "services/operator/Dockerfile"})
-          if changed(r"^services/gateway/", r"^crates/domain/", r"^Cargo\.toml$", r"^Cargo\.lock$"):
-              first_party.append({"name": "gateway", "dockerfile": "services/gateway/Dockerfile"})
-          if changed(r"^services/wake-proxy/"):
-              first_party.append({"name": "wake-proxy", "dockerfile": "services/wake-proxy/Dockerfile"})
+              first_party = []
+              if changed(r"^apps/control-plane/", r"^crates/domain/", r"^crates/secrets/", r"^packages/api/openapi\.yaml$", r"^Cargo\.toml$", r"^Cargo\.lock$"):
+                  first_party.append(FIRST_PARTY["control-plane"])
+              if changed(r"^services/operator/", r"^crates/domain/", r"^crates/secrets/", r"^Cargo\.toml$", r"^Cargo\.lock$"):
+                  first_party.append(FIRST_PARTY["operator"])
+              if changed(r"^services/gateway/", r"^crates/domain/", r"^Cargo\.toml$", r"^Cargo\.lock$"):
+                  first_party.append(FIRST_PARTY["gateway"])
+              if changed(r"^services/wake-proxy/"):
+                  first_party.append(FIRST_PARTY["wake-proxy"])
 
-          php_entries = []
-          if changed(r"^deploy/images/php/(Dockerfile|nginx\.conf|php-fpm\.conf|php\.ini|php-entrypoint)$"):
-              for version in ("8.5", "8.6"):
-                  php_entries.append({
-                      "php_version": version,
-                      "node_version": "22",
-                      "server": "fpm",
-                      "dockerfile": "deploy/images/php/Dockerfile",
-                      "tag": f"{version}-fpm-bookworm",
-                  })
-          if changed(r"^deploy/images/php/(Dockerfile\.octane|php\.ini|php-entrypoint)$"):
-              for version in ("8.5", "8.6"):
-                  php_entries.append({
-                      "php_version": version,
-                      "node_version": "22",
-                      "server": "octane",
-                      "dockerfile": "deploy/images/php/Dockerfile.octane",
-                      "tag": f"{version}-octane-bookworm",
-                  })
+              php_entries = []
+              if changed(r"^deploy/images/php/(Dockerfile|nginx\.conf|php-fpm\.conf|php\.ini|php-entrypoint)$"):
+                  php_entries.extend(PHP_ENTRIES[tag] for tag in ("8.5-fpm", "8.6-fpm"))
+              if changed(r"^deploy/images/php/(Dockerfile\.octane|php\.ini|php-entrypoint)$"):
+                  php_entries.extend(PHP_ENTRIES[tag] for tag in ("8.5-octane", "8.6-octane"))
+
+              rust_base = changed(r"^deploy/images/rust/Dockerfile$")
+              chart = changed(
+                  r"^deploy/helm/stratus/",
+                  r"^scripts/chart-publish\.sh$",
+                  r"^scripts/chart-sign\.sh$",
+                  r"^scripts/cosign-release\.sh$",
+                  r"^scripts/release-artifacts\.py$",
+                  r"^scripts/sbom\.py$",
+                  r"^scripts/secret-scan\.py$",
+                  r"^scripts/docs-site\.py$",
+              )
 
           print(f"first_party={json.dumps({'include': first_party}, separators=(',', ':'))}")
           print(f"has_first_party={'true' if first_party else 'false'}")
-          print(f"rust_base={'true' if changed(r'^deploy/images/rust/Dockerfile$') else 'false'}")
+          print(f"rust_base={'true' if rust_base else 'false'}")
           print(f"php_base={json.dumps({'include': php_entries}, separators=(',', ':'))}")
           print(f"has_php_base={'true' if php_entries else 'false'}")
-          chart = changed(
-              r"^deploy/helm/stratus/",
-              r"^scripts/chart-publish\.sh$",
-              r"^scripts/chart-sign\.sh$",
-              r"^scripts/cosign-release\.sh$",
-              r"^scripts/release-artifacts\.py$",
-              r"^scripts/sbom\.py$",
-              r"^scripts/secret-scan\.py$",
-              r"^scripts/docs-site\.py$",
-          )
           print(f"chart={'true' if chart else 'false'}")
           PY
 
