@@ -13,6 +13,7 @@ on:
       - "Cargo.toml"
       - "Cargo.lock"
       - ".github/workflows/images.yml"
+      - "!**/*.md"
 
 permissions:
   contents: read
@@ -27,6 +28,7 @@ jobs:
       has_first_party: ${{ steps.changed.outputs.has_first_party }}
       rust_base: ${{ steps.changed.outputs.rust_base }}
       php_base: ${{ steps.changed.outputs.php_base }}
+      has_php_base: ${{ steps.changed.outputs.has_php_base }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -56,7 +58,7 @@ jobs:
                   out = subprocess.check_output(["git", "diff", "--name-only", base, head], text=True)
               except Exception:
                   return []
-              return [line for line in out.splitlines() if line]
+              return [line for line in out.splitlines() if line and not line.endswith(".md")]
 
           files = changed_files()
           force = files is None
@@ -74,10 +76,31 @@ jobs:
           if changed(r"^services/wake-proxy/"):
               first_party.append({"name": "wake-proxy", "dockerfile": "services/wake-proxy/Dockerfile"})
 
+          php_entries = []
+          if changed(r"^deploy/images/php/(Dockerfile|nginx\.conf|php-fpm\.conf|php\.ini|php-entrypoint)$"):
+              for version in ("8.5", "8.6"):
+                  php_entries.append({
+                      "php_version": version,
+                      "node_version": "22",
+                      "server": "fpm",
+                      "dockerfile": "deploy/images/php/Dockerfile",
+                      "tag": f"{version}-fpm-bookworm",
+                  })
+          if changed(r"^deploy/images/php/(Dockerfile\.octane|php\.ini|php-entrypoint)$"):
+              for version in ("8.5", "8.6"):
+                  php_entries.append({
+                      "php_version": version,
+                      "node_version": "22",
+                      "server": "octane",
+                      "dockerfile": "deploy/images/php/Dockerfile.octane",
+                      "tag": f"{version}-octane-bookworm",
+                  })
+
           print(f"first_party={json.dumps({'include': first_party}, separators=(',', ':'))}")
           print(f"has_first_party={'true' if first_party else 'false'}")
-          print(f"rust_base={'true' if changed(r'^deploy/images/rust/') else 'false'}")
-          print(f"php_base={'true' if changed(r'^deploy/images/php/') else 'false'}")
+          print(f"rust_base={'true' if changed(r'^deploy/images/rust/Dockerfile$') else 'false'}")
+          print(f"php_base={json.dumps({'include': php_entries}, separators=(',', ':'))}")
+          print(f"has_php_base={'true' if php_entries else 'false'}")
           PY
 
   multiarch:
@@ -162,33 +185,12 @@ jobs:
   php-base:
     name: php-base ${{ matrix.tag }} (amd64 + arm64)
     needs: changes
-    if: needs.changes.outputs.php_base == 'true'
+    if: needs.changes.outputs.has_php_base == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 120
     strategy:
       fail-fast: false
-      matrix:
-        include:
-          - php_version: "8.5"
-            node_version: "22"
-            server: "fpm"
-            dockerfile: "deploy/images/php/Dockerfile"
-            tag: "8.5-fpm-bookworm"
-          - php_version: "8.6"
-            node_version: "22"
-            server: "fpm"
-            dockerfile: "deploy/images/php/Dockerfile"
-            tag: "8.6-fpm-bookworm"
-          - php_version: "8.5"
-            node_version: "22"
-            server: "octane"
-            dockerfile: "deploy/images/php/Dockerfile.octane"
-            tag: "8.5-octane-bookworm"
-          - php_version: "8.6"
-            node_version: "22"
-            server: "octane"
-            dockerfile: "deploy/images/php/Dockerfile.octane"
-            tag: "8.6-octane-bookworm"
+      matrix: ${{ fromJSON(needs.changes.outputs.php_base) }}
     steps:
       - uses: actions/checkout@v4
       - name: Generate SBOM and secret scan

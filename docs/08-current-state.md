@@ -433,8 +433,9 @@
   `crates/secrets`, gateway drops racing shared cargo cache mounts, and
   wake-proxy builds a static musl binary in an Alpine multi-stage builder from
   the repo root. Added changed-image detection (`changes` job) so pushes build
-  only affected images while `workflow_dispatch` force-builds all (workflow-only
-  push run 50217802546 passed in 8s with all builds skipped). Verified repo
+  only affected images (markdown ignored; PHP FPM vs Octane inputs tracked
+  separately) while `workflow_dispatch` force-builds all (workflow-only push
+  run 50217802546 passed in 8s with all builds skipped). Verified repo
   public via `gh repo view` (Apache-2.0); GitHub Actions CI runs **50216156111**
   on `9346012` (5m16s) and **50217802539** on `7c5e25b` (7m22s) passed;
   Images run **50216156320** on `9346012` passed all 9 jobs and published

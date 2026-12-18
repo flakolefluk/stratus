@@ -13626,16 +13626,18 @@ decision in favor of GHCR:
   between platforms; `services/wake-proxy/Dockerfile` builds a static musl
   binary in an Alpine multi-stage builder from the repo root (instead of
   copying a prebuilt binary into `FROM scratch`).
-- **Only changed images rebuild:** a `changes` job diffs `before..head` and
-  selects affected images (`control-plane`: app + `crates/domain` +
-  `crates/secrets` + `packages/api/openapi.yaml` + Cargo files; `operator`:
-  service + `crates/domain` + `crates/secrets` + Cargo files; `gateway`:
-  service + `crates/domain` + Cargo files; `wake-proxy`: service;
-  `rust-base`: `deploy/images/rust`; `php-base`: `deploy/images/php`).
-  `workflow_dispatch` force-builds everything. Verified with a workflow-only
-  push: `Images` run **50217802546** passed in **8s** with all build jobs
-  skipped; local change-selection checks selected only `control-plane` for
-  `5a0a7a2..9346012` and all four first-party images for `1eaf685..5a0a7a2`.
+- **Only changed images rebuild:** a `changes` job diffs `before..head`
+  (ignoring markdown) and selects affected images (`control-plane`: app +
+  `crates/domain` + `crates/secrets` + `packages/api/openapi.yaml` + Cargo
+  files; `operator`: service + `crates/domain` + `crates/secrets` + Cargo
+  files; `gateway`: service + `crates/domain` + Cargo files; `wake-proxy`:
+  service; `rust-base`: `deploy/images/rust/Dockerfile`; `php-base`: only the
+  FPM or Octane matrix entries whose Dockerfile/config/entrypoint inputs
+  changed). `workflow_dispatch` force-builds everything; markdown-only changes
+  do not trigger Images. Verified with a workflow-only push: `Images` run
+  **50217802546** passed in **8s** with all build jobs skipped; local
+  change-selection checks selected only `control-plane` for `5a0a7a2..9346012`
+  and all four first-party images for `1eaf685..5a0a7a2`.
 - **CI and publishing verification:** local `make ci` passed end to end
   (domain 64, control-plane 373, operator 36, gateway 50, client 5, secrets 10,
   provider, SBOM/secret scan, docs site, shell/YAML, chart). GitHub Actions
