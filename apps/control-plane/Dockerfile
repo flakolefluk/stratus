@@ -14,6 +14,7 @@ WORKDIR /app
 COPY Cargo.toml Cargo.lock* ./
 COPY crates/domain /app/crates/domain
 COPY crates/secrets /app/crates/secrets
+COPY packages/api/openapi.yaml /app/packages/api/openapi.yaml
 COPY apps/control-plane /app/apps/control-plane
 WORKDIR /app/apps/control-plane
 RUN cargo build --release
