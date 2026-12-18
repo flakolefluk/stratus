@@ -13867,3 +13867,33 @@ the **published** GHCR artifacts (no source changes):
   `[siren, stratus/php, stratus/rust]`, `/api/health` **401/200**, staging
   HTTP/HTTPS **200**, disk **~2.9 GiB free** on `/` and **~2.7 GiB** in the
   kind node. No service rebuild or restart.
+
+## Pre-release sha tags and unique dev chart versions (loop 830 follow-up)
+
+Changed main-branch publishing so no release-looking mutable tag is produced
+before a release exists:
+
+- First-party runtime images now publish only:
+  - `main` (moving development alias)
+  - `sha-<full 40-hex commit SHA>` (immutable per commit)
+- Removed the chart-version tag (`0.1.0`) from the runtime image build step;
+  semantic version tags are reserved for future tagged releases.
+- The `chart` job now resolves its packaged version as
+  `<Chart.yaml version>-dev.g<full commit SHA>` (for example
+  `0.1.0-dev.g<40 hex>`) and passes it via `STRATUS_CHART_VERSION` to
+  `scripts/chart-publish.sh`, which honors the override with
+  `helm package --version "$VERSION"`. Versioned chart `0.1.0` is reserved for
+  a future release tag.
+- `scripts/rehearse-ghcr-install.sh` accepts `STRATUS_CHART_VERSION` and
+  `STRATUS_IMAGE_TAG` so the GHCR install rehearsal can run against dev
+  chart/image pairs (or digest overrides). `scripts/test-ghcr-rehearsal.py`
+  covers custom chart/tag resolution; `scripts/test-release-publishing.py`
+  asserts runtime images publish `main` + full-SHA tags (not mutable version
+  tags) and the chart uses the SHA-suffixed dev version.
+- Verified: `scripts/test-release-publishing.py`, `scripts/test-ghcr-rehearsal.py`,
+  and `scripts/test-php-image.py` pass; `helm package --version` produces
+  `stratus-0.1.0-dev.gtest.tgz`; `scripts/chart-publish.sh` and
+  `scripts/rehearse-ghcr-install.sh` syntax-check clean.
+- Legacy GHCR tags created before this change (`0.1.0`, `main`, short `sha-*`,
+  and `charts/stratus:0.1.0`) remain in the registry until explicitly deleted;
+  they are not release artifacts.

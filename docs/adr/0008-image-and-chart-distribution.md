@@ -22,9 +22,13 @@ Two questions need a stable answer before the first real install:
 - The project publishes its official images from the public repository to
   **GitHub Container Registry** under `ghcr.io/flakolefluk/stratus/*` through
   the `Images` workflow on pushes to `main`: the four runtime images
-  (`control-plane`, `operator`, `gateway`, `wake-proxy`) tagged with the chart
-  version, `main`, and `sha-<short>`, plus the base images
-  `rust:1.100-bookworm` and `php:{8.5,8.6}-{fpm,octane}-bookworm`.
+  (`control-plane`, `operator`, `gateway`, `wake-proxy`) tagged with the
+  moving dev alias `main` and immutable full-commit `sha-<40 hex>` tags, plus
+  the base images `rust:1.100-bookworm` and
+  `php:{8.5,8.6}-{fpm,octane}-bookworm`. Semantic version tags such as
+  `0.1.0` are reserved for tagged release commits; no release tags are created
+  yet. The Helm chart publishes unique `<chart-version>-dev.g<full SHA>`
+  prereleases from `main`; versioned chart releases are reserved for tags.
 - The chart still takes repository/tag/digest values for every image so
   operators can mirror or override to their own registry (ECR, Harbor, Zot,
   or a private mirror).

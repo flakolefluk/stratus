@@ -6,7 +6,7 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **828 loops**. Loops 610-633 completed multi-cluster end to
+> Snapshot after **830 loops**. Loops 610-633 completed multi-cluster end to
 > end, closed the egress-enforcement proof, finished route telemetry, added
 > ACME issuance, completed the MySQL/Postgres story, and verified a CNPG
 > install. Loops 634-649 implemented the agent-first program (ADR-0010) end to
@@ -5982,3 +5982,17 @@ diagnosing the stream stalls if they persist with CPU headroom.
   active images use Rust 1.100, PHP 8.5/8.6 (8.3/8.4 not published), Node 22/24,
   Debian bookworm, and supported Kubernetes ranges; PHP 8.4/8.3 legacy tags are
   intentionally not built.
+
+- **Pre-release tag policy (after loop 830).** `Images` on `main` now publishes
+  runtime images only with the moving dev alias `main` and immutable full
+  commit `sha-<40 hex>` tags; semantic version tags such as `0.1.0` are
+  reserved for future tagged releases (none exist yet). The `chart` job
+  publishes a unique dev prerelease `<chart-version>-dev.g<full SHA>` via
+  `STRATUS_CHART_VERSION` in `scripts/chart-publish.sh`; versioned chart
+  releases are reserved for tags. `rehearse-ghcr-install.sh` accepts
+  `STRATUS_CHART_VERSION` and `STRATUS_IMAGE_TAG` for dev chart/tag pairs.
+  `scripts/test-release-publishing.py` asserts no mutable version tag is
+  published from main; `scripts/test-ghcr-rehearsal.py` covers custom
+  chart/tag resolution. Legacy GHCR tags `0.1.0`, `main`, short `sha-*`, and
+  `charts/stratus:0.1.0` created before this change remain until a package
+  cleanup and are not release artifacts.

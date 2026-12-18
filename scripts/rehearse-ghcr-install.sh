@@ -11,6 +11,9 @@
 # a co-located rehearsal does not run a second cluster-wide operator; the
 # published operator and wake-proxy images are exercised as standalone pods.
 #
+# Set STRATUS_CHART_VERSION and STRATUS_IMAGE_TAG for dev builds (for example
+# chart 0.1.0-dev.g<sha> with images sha-<full-sha>). Defaults match Chart.yaml.
+#
 # Requires kubectl, helm, docker buildx, curl, python3, cosign, and the
 # development Postgres/Valkey in the default namespace. Set
 # STRATUS_REHEARSAL_VERIFY_IMAGES=0 only for pre-signing image digests; the
@@ -26,6 +29,7 @@ PASSWORD="${STRATUS_INSTALL_PASSWORD:-stratus-ghcr}"
 PORT="${STRATUS_INSTALL_PORT:-18012}"
 GATEWAY_PORT="${STRATUS_INSTALL_GATEWAY_PORT:-18013}"
 VERSION="${STRATUS_CHART_VERSION:-$(python3 -c 'import re,sys; print(re.search(r"^version:\s*(\S+)", open(sys.argv[1]).read(), re.M).group(1))' "$ROOT/deploy/helm/stratus/Chart.yaml")}"
+IMAGE_TAG="${STRATUS_IMAGE_TAG:-$VERSION}"
 REGISTRY="${STRATUS_GHCR_REGISTRY:-ghcr.io/flakolefluk/stratus}"
 CHART_REPO="${REGISTRY}/charts/stratus"
 COSIGN="${STRATUS_COSIGN:-cosign}"
@@ -88,7 +92,7 @@ resolve_digest() {
   if [ -n "$current" ]; then
     digest="$current"
   else
-    digest="$(docker buildx imagetools inspect --format '{{.Manifest.Digest}}' "${repository}:${VERSION}" 2>/dev/null | tr -d '\r\n')"
+    digest="$(docker buildx imagetools inspect --format '{{.Manifest.Digest}}' "${repository}:${IMAGE_TAG}" 2>/dev/null | tr -d '\r\n')"
   fi
   [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]] || fail "invalid digest for ${repository} (got '$digest')"
   printf '%s\n' "$digest"
@@ -106,7 +110,7 @@ kubectl --context "kind-${KIND_CLUSTER}" apply --server-side --force-conflicts \
   -f "$ROOT/deploy/helm/stratus/crds/stratus.yaml" >/dev/null
 echo "    CRDs applied server-side"
 
-step "resolve published GHCR artifacts for $VERSION"
+step "resolve published GHCR artifacts for chart $VERSION and images $IMAGE_TAG"
 CHART_DIGEST="$(docker buildx imagetools inspect --format '{{.Manifest.Digest}}' "${CHART_REPO}:${VERSION}" 2>/dev/null | tr -d '\r\n')"
 [[ "$CHART_DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]] || fail "could not resolve digest for ${CHART_REPO}:${VERSION} (got '$CHART_DIGEST')"
 CP_DIGEST="$(resolve_digest "$CP_REPO" "$CP_DIGEST")"
@@ -233,4 +237,4 @@ kubectl --context "kind-${KIND_CLUSTER}" delete namespace "$NAMESPACE" --ignore-
 psql_admin -c "drop database if exists \"$DATABASE\" with (force)" >/dev/null
 echo "    removed release $RELEASE, namespace $NAMESPACE, and database $DATABASE"
 echo
-echo "GHCR install rehearsal passed for $VERSION"
+echo "GHCR install rehearsal passed for chart $VERSION and images $IMAGE_TAG"

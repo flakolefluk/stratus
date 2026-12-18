@@ -76,13 +76,16 @@ the optional prerequisites; `STRATUS_PREFLIGHT_STRICT=1` makes them fatal.
 
 After k3s, `deploy/install/k3s.sh` installs CNPG, cert-manager, runs preflight,
 and installs the chart. The installer defaults to the published GHCR images
-(`ghcr.io/flakolefluk/stratus/{control-plane,operator,gateway,wake-proxy}`,
-tag `0.1.0`); set the repository overrides to install from a mirror:
+(`ghcr.io/flakolefluk/stratus/{control-plane,operator,gateway,wake-proxy}`);
+the chart's default tag is `0.1.0` for the first tagged release (no release
+exists yet), so for pre-release `main` builds pass a `sha-<full commit SHA>`
+tag or the four digest env vars. Set the repository overrides to install from
+a mirror:
 
 ```sh
 STRATUS_DOMAIN=apps.example.com \
 STRATUS_DASHBOARD_PASSWORD='choose-a-long-password' \
-STRATUS_IMAGE_TAG=0.1.0 \
+STRATUS_IMAGE_TAG=sha-<full-commit-sha> \
   ./deploy/install/k3s.sh
 ```
 
@@ -107,11 +110,13 @@ required; an empty value would disable the console login.
 
 Official images are published by the `Images` workflow to
 `ghcr.io/flakolefluk/stratus/{control-plane,operator,gateway,wake-proxy}`
-(tags: chart version `0.1.0`, `main`, and `sha-<short>`) along with the base
-images `ghcr.io/flakolefluk/stratus/rust:1.100-bookworm` and
+(tags: moving dev alias `main` and immutable `sha-<full commit SHA>`; version
+tags such as `0.1.0` are reserved for tagged releases and none have been
+published yet) along with the base images
+`ghcr.io/flakolefluk/stratus/rust:1.100-bookworm` and
 `ghcr.io/flakolefluk/stratus/php:{8.5,8.6}-{fpm,octane}-bookworm`. The chart
-defaults to these repositories and tag; override them for a mirror, a private
-registry, or a local build.
+defaults to these repositories; override the tag/digest for a mirror, a
+private registry, or a local build.
 
 For a local build or mirror, build and push the four images and point the
 chart at them:
@@ -130,7 +135,7 @@ chart. This is the recommended form: `*.digest` takes precedence over `*.tag`,
 renders `repository@sha256:...`, and makes upgrades reproducible:
 
 ```sh
-docker buildx imagetools inspect ghcr.io/flakolefluk/stratus/control-plane:0.1.0
+docker buildx imagetools inspect ghcr.io/flakolefluk/stratus/control-plane:sha-<full-commit-sha>
 # ...repeat for operator, gateway, wake-proxy (or inspect registry.example.com/...)
 ```
 
@@ -155,15 +160,18 @@ helm upgrade --install stratus deploy/helm/stratus \
 ```
 
 The `Images` workflow also publishes the Helm chart to
-`oci://ghcr.io/flakolefluk/stratus/charts/stratus` when chart files or the
-release scripts change (or on `workflow_dispatch`), signing it keyless with
-cosign. Or publish your own copy with `make chart-publish` (after
-`helm registry login ghcr.io` with `packages:write`) and install it:
+`oci://ghcr.io/flakolefluk/stratus/charts/stratus` on chart/release changes
+(or `workflow_dispatch`) as a unique dev prerelease
+`<chart-version>-dev.g<full commit SHA>` (for example
+`0.1.0-dev.g<sha>`), signing it keyless with cosign. Version `0.1.0` is
+reserved for the first tagged release and is not published yet. Or publish
+your own copy with `make chart-publish` (after `helm registry login ghcr.io`
+with `packages:write`) and install it with its version or digest:
 
 ```sh
 make chart-publish
 helm upgrade --install stratus oci://ghcr.io/flakolefluk/stratus/charts/stratus \
-  --version 0.1.0 --namespace stratus-system --create-namespace ...
+  --version 0.1.0-dev.g<full-commit-sha> --namespace stratus-system --create-namespace ...
 ```
 
 Verify keyless signatures before installing. The `Images` workflow signs every
@@ -183,6 +191,9 @@ cosign verify ghcr.io/flakolefluk/stratus/charts/stratus@sha256:<chart-digest> \
 The chart job writes the pushed manifest digest to `dist/chart-digest.txt` and
 uploads `release-chart` (chart, versioned docs site, SBOM, secret scan,
 manifest, `SHA256SUMS`, and release bundle) as a workflow artifact.
+`chart-publish.sh` honors `STRATUS_CHART_VERSION` for the dev prerelease
+override; `rehearse-ghcr-install.sh` accepts `STRATUS_CHART_VERSION` and
+`STRATUS_IMAGE_TAG` (or the digest overrides) for dev chart/tag pairs.
 
 Rehearse the published release on a local kind cluster before installing on a
 real host: `scripts/rehearse-ghcr-install.sh` (`make ghcr-rehearsal`) resolves

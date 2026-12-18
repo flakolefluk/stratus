@@ -199,6 +199,26 @@ def main() -> int:
         check(f"--set image.digest={override}" in helm_call, "helm should use the digest override")
 
         log.write_text("")
+        result = run_rehearsal(
+            bin_dir,
+            {
+                "STRATUS_CHART_VERSION": "0.1.0-dev.gabc123",
+                "STRATUS_IMAGE_TAG": "sha-" + "a" * 40,
+                "STRATUS_REHEARSAL_VERIFY_IMAGES": "0",
+            },
+        )
+        check(result.returncode == 0, f"custom chart/tag rehearsal failed: {result.stderr}")
+        calls = log.read_text().splitlines()
+        check(
+            any(c.startswith("docker ") and "charts/stratus:0.1.0-dev.gabc123" in c for c in calls),
+            "custom chart version should resolve the prerelease chart tag",
+        )
+        check(
+            any(c.startswith("docker ") and ("control-plane:sha-" + "a" * 40) in c for c in calls),
+            "custom image tag should resolve the sha tag for images",
+        )
+
+        log.write_text("")
         result = run_rehearsal(bin_dir, {"STRATUS_IMAGE_DIGEST": "not-a-digest"})
         check(result.returncode != 0, "invalid digest override should fail")
         check("invalid digest" in result.stderr, "invalid digest override should explain the failure")

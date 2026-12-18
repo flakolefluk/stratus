@@ -138,9 +138,6 @@ jobs:
       matrix: ${{ fromJSON(needs.changes.outputs.first_party) }}
     steps:
       - uses: actions/checkout@v7
-      - name: Resolve chart version
-        id: version
-        run: echo "version=$(ruby -ryaml -e 'puts YAML.load_file("deploy/helm/stratus/Chart.yaml")["version"]')" >> "$GITHUB_OUTPUT"
       - name: Generate SBOM and secret scan
         run: |
           python3 scripts/sbom.py --check
@@ -169,9 +166,8 @@ jobs:
             --platform linux/amd64,linux/arm64 \
             -f "${{ matrix.dockerfile }}" \
             --label "org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}" \
-            -t "$image:${{ steps.version.outputs.version }}" \
             -t "$image:main" \
-            -t "$image:sha-${GITHUB_SHA::7}" \
+            -t "$image:sha-${GITHUB_SHA}" \
             --metadata-file "dist/build-${{ matrix.name }}.json" \
             --push \
             .
@@ -321,7 +317,14 @@ jobs:
         env:
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: printf '%s' "$GHCR_TOKEN" | helm registry login ghcr.io -u "${{ github.actor }}" --password-stdin
+      - name: Resolve chart dev version
+        id: version
+        run: |
+          base="$(ruby -ryaml -e 'puts YAML.load_file("deploy/helm/stratus/Chart.yaml")["version"]')"
+          echo "version=${base}-dev.g${GITHUB_SHA}" >> "$GITHUB_OUTPUT"
       - name: Publish chart with SBOM, docs, and checksums
+        env:
+          STRATUS_CHART_VERSION: ${{ steps.version.outputs.version }}
         run: bash scripts/chart-publish.sh
       - name: Sign and verify the published chart (keyless)
         env:

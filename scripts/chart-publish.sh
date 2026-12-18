@@ -4,6 +4,7 @@
 #   make chart-publish
 #   STRATUS_CHART_REGISTRY=127.0.0.1:5050/stratus make chart-publish
 #   STRATUS_CHART_PLAIN_HTTP=1 ...        # force plain HTTP (local registries)
+#   STRATUS_CHART_VERSION=0.1.0-dev.g...  # override the packaged chart version
 #
 # The chart package ships with a CycloneDX SBOM, a secret-scan report,
 # release-manifest.json, SHA256SUMS, and a release tarball in dist/.
@@ -17,7 +18,7 @@ cd "$ROOT"
 
 CHART="deploy/helm/stratus"
 REGISTRY="${STRATUS_CHART_REGISTRY:-ghcr.io/flakolefluk/stratus/charts}"
-VERSION="$(ruby -ryaml -e 'puts YAML.load_file(ARGV[0])["version"]' "$CHART/Chart.yaml")"
+VERSION="${STRATUS_CHART_VERSION:-$(ruby -ryaml -e 'puts YAML.load_file(ARGV[0])["version"]' "$CHART/Chart.yaml")}"
 
 plain_http=()
 case "${STRATUS_CHART_PLAIN_HTTP:-auto}" in
@@ -30,7 +31,7 @@ rm -rf "$artifacts"
 mkdir -p "$artifacts"
 
 echo "packaging $CHART $VERSION"
-helm package "$CHART" -d "$artifacts" >/dev/null
+helm package "$CHART" --version "$VERSION" -d "$artifacts" >/dev/null
 package="$artifacts/stratus-$VERSION.tgz"
 
 echo "building the versioned docs site and changelog"
