@@ -183,6 +183,17 @@ The chart job writes the pushed manifest digest to `dist/chart-digest.txt` and
 uploads `release-chart` (chart, versioned docs site, SBOM, secret scan,
 manifest, `SHA256SUMS`, and release bundle) as a workflow artifact.
 
+Rehearse the published release on a local kind cluster before installing on a
+real host: `scripts/rehearse-ghcr-install.sh` (`make ghcr-rehearsal`) resolves
+the chart and four image digests from GHCR, verifies the chart (and image)
+keyless signatures with cosign, installs the signed OCI chart pinned by digest
+(`oci://ghcr.io/flakolefluk/stratus/charts/stratus@sha256:...`) into a
+throwaway namespace, checks `/up`, `/api/health`, and the gateway, smoke-runs
+the published operator and wake-proxy images, then removes the release,
+namespace, and database. Set `STRATUS_COSIGN` if cosign is not on `PATH`;
+`STRATUS_REHEARSAL_VERIFY_IMAGES=0` skips per-image signatures only while
+rehearsing pre-signing digests (the chart is always verified).
+
 Leave a digest empty to fall back to its `tag`. Keep `controlPlane.replicas=1`
 until the first install finishes: the migration runs in an init container, so
 two starting pods would race it.

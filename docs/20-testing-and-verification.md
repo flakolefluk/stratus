@@ -103,6 +103,10 @@ gateway 47, domain 37, MCP 7, CLI 5, client 5.
   published chart or image with a local key or keyless (CI signs every pushed
   image and chart keyless and verifies each signature; offline tests are in
   `scripts/test-release-publishing.py`).
+- `make ghcr-rehearsal` — resolves and cosign-verifies the published GHCR
+  chart/image digests, installs the signed OCI chart pinned by digest on kind,
+  checks health and smoke-runs operator/wake-proxy images, then cleans up
+  (offline test: `scripts/test-ghcr-rehearsal.py`).
 - `make doctor` — cluster/control-plane contract checks.
 - `make install-local` — local-image second-release smoke test (needs the Linux
   binaries on the SSD).

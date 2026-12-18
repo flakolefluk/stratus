@@ -6,7 +6,7 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **826 loops**. Loops 610-633 completed multi-cluster end to
+> Snapshot after **828 loops**. Loops 610-633 completed multi-cluster end to
 > end, closed the egress-enforcement proof, finished route telemetry, added
 > ACME issuance, completed the MySQL/Postgres story, and verified a CNPG
 > install. Loops 634-649 implemented the agent-first program (ADR-0010) end to
@@ -230,8 +230,9 @@
 > - **825** HTTPS `www.<apex>` custom-domain certificates (apex cert SANs include `www.<apex>` for local CA + cert-manager; gateway SNI resolves `www.<apex>` to the apex cert; control plane 373, gateway 50; live throwaway app cert SAN/CA verified and HTTPS www 308→apex 200 in one redirect, cleanup)
 > - **826** repository made public (Apache-2.0) + GHCR image publishing (registry decision: `ghcr.io/flakolefluk/stratus/*`; Images workflow logs in and pushes multi-arch control-plane/operator/gateway/wake-proxy + Rust/PHP base images; CI/Images green)
 > - **827** keyless cosign signing/verification in Images + chart OCI publishing to GHCR (images and chart signed by digest with GitHub OIDC, verified with exact workflow identity; chart job uploads release artifacts; local Zot publish + real cosign sign/verify + script tests)
+- **828** published GHCR install rehearsal (`make ghcr-rehearsal` script + offline test, signed OCI chart keyless verified and installed pinned by digest on kind, all four image digests pinned, health/gateway/operator/wake-proxy smoke checks, cleanup; signed chart/wake-proxy/rust/php-8.5-fpm verified keyless)
 
-> Remaining v1.0: a real host, keyless cosign, and multi-node HA.
+> Remaining v1.0: a real host and multi-node HA (keyless cosign shipped loop 827).
 >
 > The agent-first interface is live for **external** agents and has grown into
 > a fleet surface: remote MCP with profiles, effect annotations, scopes,
@@ -417,6 +418,47 @@
   `make ci` had drifted since the earlier loops (6 files unformatted plus 8
   clippy warnings in control-plane/operator code); this loop fixed them and
   `make ci` now passes end to end.
+- **Loop 828 shipped:** published GHCR install rehearsal on kind. Added
+  `scripts/rehearse-ghcr-install.sh` (`make ghcr-rehearsal`) and offline
+  `scripts/test-ghcr-rehearsal.py` (wired into `ci-local.sh` and `ci.yml`).
+  The script resolves the published chart + four first-party image digests
+  from GHCR (or digest env overrides), verifies the chart keyless and every
+  image digest when `STRATUS_REHEARSAL_VERIFY_IMAGES=1` (default; 0 skips
+  per-image verification with a warning for pre-signing digests), installs the
+  signed OCI chart pinned by digest
+  (`oci://ghcr.io/flakolefluk/stratus/charts/stratus@sha256:...`) with all
+  four images pinned by digest, checks all pod images are `@sha256:`,
+  smoke-runs the published operator and wake-proxy images, checks console
+  `/up` + `/api/health` + gateway, and removes release/namespace/database. The
+  operator Deployment is disabled for co-located rehearsals to avoid a second
+  cluster-wide operator. Docs updated in `docs/12`, `docs/19`, `docs/20`, and
+  `docs/07`.
+  Verified live: `python3 scripts/test-ghcr-rehearsal.py` passed;
+  `STRATUS_COSIGN=/tmp/cosign STRATUS_REHEARSAL_VERIFY_IMAGES=0
+  ./scripts/rehearse-ghcr-install.sh` verified signed chart
+  `sha256:3877117f9eea4bab9758267bffda8f3f4a94d2d8a0eb3d3d5237f1bade562a76`
+  keyless and installed it in `ghcr-probe` with pinned control-plane
+  `sha256:91a44ccc...`, operator `sha256:c0bedb2d...`, gateway
+  `sha256:eeaaf343...`, wake-proxy `sha256:d11cecac...`; console `/up` 200 and
+  `/api/health` 200 `{"status":"ok","database":true,"organizations":0,"version":"0.1.0"}`,
+  gateway unknown host 404, operator/wake-proxy smoke pods started, all pod
+  images digest-pinned; cleanup removed release, namespace, database, and the
+  four pulled GHCR images from the kind node. Cosign keyless also verified
+  signed `rust:1.100-bookworm` (`sha256:3e08dbcf...`), `wake-proxy:0.1.0`
+  (`sha256:d11cecac...`), and `php:8.5-fpm-bookworm` (`sha256:153bc44b...`).
+  `Images` run **50289338178** is still building multi-arch gateway/operator/
+  control-plane, so their previous `0.1.0` digests are unsigned until it
+  finishes and re-tags `0.1.0` (wake-proxy and php 8.5 fpm already finished
+  and are signed). No service rebuild/restart needed. Final live check: 6
+  default pods, 0 Jobs, apps `[siren]`, staging deployment 250, API health
+  401/200, staging HTTP/HTTPS 200, Zot catalog `[siren, stratus/php,
+  stratus/rust]`, disk **~2.9 GiB free** on `/` and **~2.7 GiB** in the kind
+  node; `/tmp/cosign` v2.4.3 kept for the next verification (rebuild if
+  missing). Next candidate: wait for `Images` run **50289338178** to finish
+  and re-sign the gateway/operator/control-plane `0.1.0` digests, then rerun
+  `make ghcr-rehearsal` with default image signature verification
+  (`STRATUS_REHEARSAL_VERIFY_IMAGES=1`, `STRATUS_COSIGN=/tmp/cosign`) and
+  record the four signed digests.
 - **Loop 827 shipped:** keyless cosign signing/verification in Images plus
   chart OCI publishing to GHCR. `images.yml` now has `id-token: write`,
   installs cosign v2.4.3 in all four publishing jobs, records buildx digests

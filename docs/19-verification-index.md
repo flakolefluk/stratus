@@ -469,6 +469,7 @@
 | 825 | HTTPS `www.<apex>` custom-domain certificates | 13550 |
 | 826 | Public repo, GitHub Actions, and GHCR image publishing | 13598 |
 | 827 | Keyless cosign signing and chart OCI publishing | 13659 |
+| 828 | Published GHCR install rehearsal | 13737 |
 
 The handoff and live state are in `docs/08-current-state.md`; the fleet
 runbook is `docs/14-agent-fleet-operations.md` and the failure-recovery runbook

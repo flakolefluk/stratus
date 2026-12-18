@@ -13733,3 +13733,53 @@ the new action versions. Verified latest release tags via GitHub API and
 Audit of active build/runtime versions: Rust 1.100, PHP 8.5/8.6 (8.4/8.3
 legacy tags not published), Node 22/24, Debian bookworm; no other deprecated
 runtime versions found in the active workflow/base-image paths.
+
+## Published GHCR install rehearsal (loop 828)
+
+Rehearsed installing the published GHCR release on kind and added a repeatable
+rehearsal script:
+
+- **Script:** `scripts/rehearse-ghcr-install.sh` (`make ghcr-rehearsal`) resolves
+  the published chart and four first-party image manifest digests from GHCR
+  (overrides via `STRATUS_IMAGE_DIGEST`, `STRATUS_OPERATOR_IMAGE_DIGEST`,
+  `STRATUS_GATEWAY_IMAGE_DIGEST`, `STRATUS_WAKE_PROXY_IMAGE_DIGEST`), verifies
+  the chart keyless with cosign (and each image digest when
+  `STRATUS_REHEARSAL_VERIFY_IMAGES=1`, the default), installs the signed OCI
+  chart pinned by digest (`oci://ghcr.io/flakolefluk/stratus/charts/stratus@sha256:...`)
+  with all four images pinned by digest into a throwaway namespace, verifies
+  every running pod image is `@sha256:`, smoke-runs the published operator and
+  wake-proxy images, checks console `/up`, `/api/health`, and the gateway, then
+  removes the release, namespace, and database. The operator Deployment stays
+  disabled in a co-located cluster to avoid a second cluster-wide operator.
+- **Tests:** `scripts/test-ghcr-rehearsal.py` stubs kubectl/helm/docker/curl/
+  cosign and covers digest resolution/overrides, raw-digest validation,
+  keyless verification calls, digest-pinned Helm flags, smoke pods, cleanup,
+  and the skip-image-verification warning; wired into `ci-local.sh` and
+  `ci.yml`.
+- **Live verification:** `STRATUS_COSIGN=/tmp/cosign
+  STRATUS_REHEARSAL_VERIFY_IMAGES=0 ./scripts/rehearse-ghcr-install.sh`
+  verified the signed chart `sha256:3877117f9eea4bab9758267bffda8f3f4a94d2d8a0eb3d3d5237f1bade562a76`
+  keyless and installed it in namespace `ghcr-probe` with digests
+  control-plane `sha256:91a44ccc76d8f89ab8f09c001f95b53788530aab16211446e34258bd1009bd71`,
+  operator `sha256:c0bedb2d9a09024f8fb4a0a4de76cacdc6180e652b1697bbf6ab7bd8ec553e7d`,
+  gateway `sha256:eeaaf343b5130f23c250e940aa063175e961b8a049c624de1d32dd3b7ab6953e`,
+  wake-proxy `sha256:d11cecac45c2a32dcdea7c6799710b80087b28425c0c48332a3a25ccdb4e07f5`,
+  external Postgres `stratus_ghcr` + dev Valkey. All pods ran digest-pinned
+  images; the published operator and wake-proxy pods logged their start lines;
+  console `/up` and `/api/health` returned **200**
+  (`{"status":"ok","database":true,"organizations":0,"version":"0.1.0"}`), and
+  the gateway answered **404** for an unknown host. Cleanup removed the
+  release, namespace, database, and the four pulled GHCR images from the kind
+  node. Local cosign keyless also verified `rust:1.100-bookworm`
+  (`sha256:3e08dbcf7dd2e9d97c7add2a64effca791ce312a326a35e682816817dbb49ec9`),
+  `wake-proxy:0.1.0` (`sha256:d11cecac...`), and `php:8.5-fpm-bookworm`
+  (`sha256:153bc44b18c0012b00d44dc2d070093391961470aee18ea718ee53f4eb87343c`).
+  `Images` run **50289338178** was still building the multi-arch gateway,
+  operator, and control-plane jobs, so their previous `0.1.0` digests remain
+  unsigned until that run completes and re-tags `0.1.0`.
+- **Note:** the chart derives trusted hosts from `APP_URL`, which defaults to
+  `https://<ingress.host>` even when `ingress.enabled=false`; the rehearsal
+  sets `ingress.host=console.<domain>` so requests are not rejected with 400.
+- **Live stack:** 6 default pods, 0 Jobs, apps `[siren]`, staging deployment
+  250, `/api/health` **401/200**, staging HTTP/HTTPS **200**, disk **~2.9 GiB
+  free** on `/` and **~2.7 GiB** in the kind node.
