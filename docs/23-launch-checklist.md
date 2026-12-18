@@ -26,6 +26,12 @@
 - [x] Publish the Helm chart to GHCR (`ghcr.io/flakolefluk/stratus/charts`)
   from the `Images` workflow with SBOM, secret scan, docs, manifest, checksums,
   and release bundle artifacts (loop 827).
+- [x] Tag-triggered release workflow (`.github/workflows/release.yml`):
+  validates `vX.Y.Z` against `Chart.yaml`, publishes immutable `X.Y.Z` +
+  `sha-<full SHA>` images and the `X.Y.Z` chart signed/attested keyless under
+  the tag identity, verifies base-image digests, and assembles the
+  digest-pinned release manifest/bundle and GitHub Release (loop 833;
+  offline-tested, first real tag release still to run).
 - [x] SBOM generation and secret scan in CI are present (`make ci`); attach
   them to the release. `scripts/secret-scan.py` writes a redacted JSON report
   and fails closed; `scripts/release-artifacts.py` wires the SBOM, scan,

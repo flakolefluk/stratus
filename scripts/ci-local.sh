@@ -57,6 +57,7 @@ helm template edge deploy/helm/gateway --set tls.enabled=true --set tls.secretNa
 step "Shell syntax"
 sh -n deploy/install/k3s.sh
 sh -n deploy/images/php/php-entrypoint
+bash -n scripts/assemble-release.sh
 bash -n scripts/backup-control-plane.sh
 bash -n scripts/build-php-image.sh
 bash -n scripts/ci-local.sh
@@ -74,7 +75,7 @@ python3 -m py_compile scripts/fleet-rehearsal.py scripts/test-fleet-rehearsal.py
 python3 scripts/test-fleet-rehearsal.py
 python3 -m py_compile scripts/capacity-plan.py scripts/test-capacity-plan.py
 python3 scripts/test-capacity-plan.py
-python3 -m py_compile scripts/secret-scan.py scripts/release-artifacts.py scripts/test-secret-scan.py
+python3 -m py_compile scripts/secret-scan.py scripts/release-artifacts.py scripts/verify-release-tag.py scripts/test-secret-scan.py
 python3 scripts/test-secret-scan.py
 python3 -m py_compile scripts/docs-site.py scripts/test-docs-site.py
 python3 scripts/test-docs-site.py

@@ -40,6 +40,7 @@ jobs:
       - uses: actions/checkout@v7
       - run: sh -n deploy/install/k3s.sh
       - run: sh -n deploy/images/php/php-entrypoint
+      - run: bash -n scripts/assemble-release.sh
       - run: bash -n scripts/build-php-image.sh
       - run: bash -n scripts/chart-check.sh
       - run: bash -n scripts/chart-publish.sh
@@ -51,7 +52,7 @@ jobs:
       - run: python3 scripts/test-fleet-rehearsal.py
       - run: python3 -m py_compile scripts/capacity-plan.py scripts/test-capacity-plan.py
       - run: python3 scripts/test-capacity-plan.py
-      - run: python3 -m py_compile scripts/secret-scan.py scripts/release-artifacts.py scripts/test-secret-scan.py
+      - run: python3 -m py_compile scripts/secret-scan.py scripts/release-artifacts.py scripts/verify-release-tag.py scripts/test-secret-scan.py
       - run: python3 scripts/test-secret-scan.py
       - run: python3 -m py_compile scripts/docs-site.py scripts/test-docs-site.py
       - run: python3 scripts/test-docs-site.py

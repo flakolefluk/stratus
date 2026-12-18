@@ -214,6 +214,85 @@ class ReleaseArtifactsTests(unittest.TestCase):
                 },
             )
 
+    def test_release_manifest_records_pinned_release_metadata(self) -> None:
+        digest = "sha256:" + "b" * 64
+        commit = "c" * 40
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw)
+            chart = root / "stratus-9.9.9.tgz"
+            chart.write_bytes(b"fake-chart-package")
+            output = root / "dist" / "release"
+            result = subprocess.run(
+                [
+                    sys.executable,
+                    str(RELEASE_SCRIPT),
+                    "--version",
+                    "v9.9.9",
+                    "--output",
+                    str(output),
+                    "--artifact",
+                    str(chart),
+                    "--tag",
+                    "v9.9.9",
+                    "--commit",
+                    commit,
+                    "--image",
+                    f"control-plane=ghcr.io/flakolefluk/stratus/control-plane@{digest}",
+                    "--chart",
+                    f"ghcr.io/flakolefluk/stratus/charts/stratus@{digest}",
+                    "--base-image",
+                    f"rust=ghcr.io/flakolefluk/stratus/rust:1.100-bookworm@{digest}",
+                ],
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            manifest = json.loads((output / "release-manifest.json").read_text())
+            self.assertEqual(manifest["version"], "9.9.9")
+            release = manifest["release"]
+            self.assertEqual(release["tag"], "v9.9.9")
+            self.assertEqual(release["commit"], commit)
+            self.assertEqual(
+                release["images"]["control-plane"],
+                {
+                    "reference": f"ghcr.io/flakolefluk/stratus/control-plane@{digest}",
+                    "digest": digest,
+                },
+            )
+            self.assertEqual(
+                release["chart"],
+                {
+                    "reference": f"ghcr.io/flakolefluk/stratus/charts/stratus@{digest}",
+                    "digest": digest,
+                },
+            )
+            self.assertEqual(
+                release["base_images"]["rust"],
+                {
+                    "reference": f"ghcr.io/flakolefluk/stratus/rust:1.100-bookworm@{digest}",
+                    "digest": digest,
+                },
+            )
+
+            unpinned = subprocess.run(
+                [
+                    sys.executable,
+                    str(RELEASE_SCRIPT),
+                    "--version",
+                    "9.9.9",
+                    "--output",
+                    str(output),
+                    "--artifact",
+                    str(chart),
+                    "--image",
+                    "control-plane=ghcr.io/flakolefluk/stratus/control-plane:latest",
+                ],
+                capture_output=True,
+                text=True,
+            )
+            self.assertNotEqual(unpinned.returncode, 0)
+            self.assertIn("must be pinned by digest", unpinned.stderr)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

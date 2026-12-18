@@ -10,12 +10,22 @@ secret-scan finding aborts packaging.
 Usage:
     python3 scripts/release-artifacts.py --version 0.1.0 --output dist \
         --artifact dist/stratus-0.1.0.tgz
+
+Release runs add pinned image, chart, base-image, commit, and tag metadata:
+
+    python3 scripts/release-artifacts.py --version 0.1.0 --output dist \
+        --artifact dist/stratus-0.1.0.tgz \
+        --tag v0.1.0 --commit <40-hex> \
+        --image control-plane=ghcr.io/.../control-plane@sha256:<digest> \
+        --chart ghcr.io/.../charts/stratus@sha256:<digest> \
+        --base-image rust=ghcr.io/.../rust:1.100-bookworm@sha256:<digest>
 """
 
 import argparse
 import hashlib
 import json
 import pathlib
+import re
 import shutil
 import subprocess
 import sys
@@ -24,6 +34,30 @@ from datetime import datetime, timezone
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 VERSION = "1.0"
+SHA256_RE = re.compile(r"^sha256:[0-9a-f]{64}$")
+COMMIT_RE = re.compile(r"^[0-9a-f]{40}$")
+
+
+def pinned_reference(spec: str, label: str) -> dict:
+    if "@" not in spec:
+        raise SystemExit("{} must be pinned by digest: {}".format(label, spec))
+    name, digest = spec.rsplit("@", 1)
+    if not name or not SHA256_RE.match(digest):
+        raise SystemExit("{} must be <reference>@sha256:<64 hex>: {}".format(label, spec))
+    return {"reference": spec, "digest": digest}
+
+
+def named_pinned_references(raw: list[str], label: str) -> dict:
+    entries = {}
+    for entry in raw:
+        if "=" not in entry:
+            raise SystemExit("{} must be NAME=REFERENCE@sha256:<digest>: {}".format(label, entry))
+        name, spec = entry.split("=", 1)
+        name = name.strip()
+        if not name:
+            raise SystemExit("{} has an empty name: {}".format(label, entry))
+        entries[name] = pinned_reference(spec.strip(), "{} {}".format(label, name))
+    return entries
 
 
 def sha256(path: pathlib.Path) -> str:
@@ -77,9 +111,36 @@ def main() -> int:
     parser.add_argument("--artifact", action="append", default=[], help="file or directory to include")
     parser.add_argument("--bundle-name", default="", help="optional release tarball name")
     parser.add_argument("--no-bundle", action="store_true")
+    parser.add_argument("--tag", default="", help="release git tag, e.g. v0.1.0")
+    parser.add_argument("--commit", default="", help="release commit SHA (40 hex)")
+    parser.add_argument(
+        "--image",
+        action="append",
+        default=[],
+        metavar="NAME=REFERENCE@DIGEST",
+        help="publish-pinned runtime image reference",
+    )
+    parser.add_argument(
+        "--chart",
+        default="",
+        metavar="REFERENCE@DIGEST",
+        help="publish-pinned Helm chart reference",
+    )
+    parser.add_argument(
+        "--base-image",
+        action="append",
+        default=[],
+        metavar="NAME=REFERENCE@DIGEST",
+        help="publish-pinned base image reference",
+    )
     arguments = parser.parse_args()
 
     version = arguments.version.lstrip("v")
+    if arguments.commit and not COMMIT_RE.match(arguments.commit):
+        raise SystemExit("--commit must be a 40-character lowercase hex SHA")
+    images = named_pinned_references(arguments.image, "--image")
+    base_images = named_pinned_references(arguments.base_image, "--base-image")
+    chart = pinned_reference(arguments.chart, "--chart") if arguments.chart else None
     output = pathlib.Path(arguments.output)
     if not output.is_absolute():
         output = pathlib.Path.cwd() / output
@@ -138,6 +199,19 @@ def main() -> int:
         },
         "artifacts": entries,
     }
+    release = {}
+    if arguments.tag:
+        release["tag"] = arguments.tag
+    if arguments.commit:
+        release["commit"] = arguments.commit
+    if images:
+        release["images"] = images
+    if chart is not None:
+        release["chart"] = chart
+    if base_images:
+        release["base_images"] = base_images
+    if release:
+        manifest["release"] = release
     manifest_path = output / "release-manifest.json"
     manifest_path.write_text(json.dumps(manifest, indent=2) + "\n")
 

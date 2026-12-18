@@ -6,7 +6,7 @@
 > fleet runbook; `docs/16` is the generated interface reference; `docs/37` is
 > the Laravel PHP runtime plan.
 
-## Publishing and supply chain (loops 826-829; pre-release tag policy after loop 830)
+## Publishing and supply chain (loops 826-829; pre-release tags and release workflow 830-833)
 
 See [`docs/38-releasing-and-publishing.md`](38-releasing-and-publishing.md) for
 the complete publishing and release runbook.
@@ -38,6 +38,12 @@ the complete publishing and release runbook.
   `scripts/cosign-release.sh verify-sbom <ref>` (keyless or local key); local
   Zot proved attestation/verification and wrong-key/missing-attestation
   rejection (loop 829).
+- **Tag-triggered release workflow:** `.github/workflows/release.yml` runs on
+  `vX.Y.Z` tags, validates the tag against `Chart.yaml`, publishes immutable
+  `X.Y.Z` + `sha-<full SHA>` runtime images and chart with keyless signatures
+  and SBOM attestations under the tag workflow identity, verifies the pinned
+  base images, and assembles a digest-pinned release manifest, checksums,
+  bundle, and GitHub Release (loop 833; offline-tested, no release cut yet).
 
 ## Laravel PHP runtime (v0.3 preview, loops 780-815)
 

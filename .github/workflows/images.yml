@@ -129,7 +129,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.has_first_party == 'true'
     concurrency:
-      group: image-${{ matrix.name }}-${{ github.ref }}
+      group: image-${{ matrix.name }}-publish
       cancel-in-progress: false
     runs-on: ubuntu-latest
     timeout-minutes: 180
@@ -187,7 +187,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.rust_base == 'true'
     concurrency:
-      group: image-rust-base-${{ github.ref }}
+      group: image-rust-base-publish
       cancel-in-progress: false
     runs-on: ubuntu-latest
     timeout-minutes: 60
@@ -239,7 +239,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.has_php_base == 'true'
     concurrency:
-      group: image-php-${{ matrix.tag }}-${{ github.ref }}
+      group: image-php-${{ matrix.tag }}-publish
       cancel-in-progress: false
     runs-on: ubuntu-latest
     timeout-minutes: 120
@@ -296,7 +296,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.chart == 'true'
     concurrency:
-      group: chart-${{ github.ref }}
+      group: chart-publish
       cancel-in-progress: false
     runs-on: ubuntu-latest
     timeout-minutes: 30

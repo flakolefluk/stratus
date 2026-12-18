@@ -6,7 +6,7 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **830 loops**. Loops 610-633 completed multi-cluster end to
+> Snapshot after **833 loops**. Loops 610-633 completed multi-cluster end to
 > end, closed the egress-enforcement proof, finished route telemetry, added
 > ACME issuance, completed the MySQL/Postgres story, and verified a CNPG
 > install. Loops 634-649 implemented the agent-first program (ADR-0010) end to
@@ -233,6 +233,9 @@
 - **828** published GHCR install rehearsal (`make ghcr-rehearsal` script + offline test, signed OCI chart keyless verified and installed pinned by digest on kind, all four image digests pinned, health/gateway/operator/wake-proxy smoke checks, cleanup; signed chart/wake-proxy/rust/php-8.5-fpm verified keyless)
 - **829** CycloneDX SBOM attestations (`scripts/cosign-release.sh attest-sbom`/`verify-sbom`, Images workflow attests+verifies SBOM for every published image and the OCI chart keyless, local Zot live attest/verify/negative checks, docs)
 - **830** milestone push of 828/829 + published GHCR verification (CI 50296267864 and chart-only Images 50296267692 green; keyless `verify-sbom` on GHCR chart `sha256:9d661011…` decoded CycloneDX 1.5/789 components; keyless signatures verified for operator `33974906…`, gateway `0260e33d…`, wake-proxy `d11cecac…`; control-plane multi-arch still building so install rehearsal waits)
+- **831** pre-release publishing uses immutable full-SHA tags on `main` and unique `<chart>-dev.g<sha>` chart prereleases (version tags reserved for releases; legacy tags remain)
+- **832** publishing and release procedure documented in `docs/38-releasing-and-publishing.md`
+- **833** tag-triggered release workflow (`.github/workflows/release.yml`, `scripts/verify-release-tag.py`, `scripts/assemble-release.sh`, digest-pinned `release-manifest.json`, keyless tag identity, ref-independent publish concurrency, offline tests + stubbed end-to-end assembly; no `v*` tag pushed yet)
 
 > Remaining v1.0: a real host and multi-node HA (keyless cosign shipped loop 827).
 >
@@ -399,7 +402,7 @@
   operator process with that cluster's kubeconfig and the shared sealing key.
 - **Tests:** domain **64**, **373** control-plane + 36 operator, **5** generated Rust client,
   gateway 50 (33 lib + 17 bin), Siren 93, secrets 10, 9 Go provider unit tests + 2 acceptance, php-image 1,
-  release-publishing 1, 291 MCP tools, CLI 6, fleet rehearsal 2, secret-scan/release-artifacts 6,
+  release-publishing 1, 291 MCP tools, CLI 6, fleet rehearsal 2, secret-scan/release-artifacts 7,
   docs-site 5; Rust client 243 models / 362 methods; 363 REST
   operations, 256 schemas (264 OpenAPI component definitions), 307 CLI
   commands, 14 static + 14 templated MCP resources, 11 prompts.
@@ -427,6 +430,45 @@
   `make ci` had drifted since the earlier loops (6 files unformatted plus 8
   clippy warnings in control-plane/operator code); this loop fixed them and
   `make ci` now passes end to end.
+- **Loop 833 shipped:** implemented the tag-triggered release workflow from
+  `docs/38`. Added `.github/workflows/release.yml` on `v*` tags with
+  `validate` (`scripts/verify-release-tag.py` enforces `vX.Y.Z` matching
+  `deploy/helm/stratus/Chart.yaml`), `images` (all four runtime images,
+  multi-arch, immutable `X.Y.Z` + `sha-<full SHA>` tags, never `main`, keyless
+  sign/verify + SBOM attest/verify under `release.yml@refs/tags/vX.Y.Z`),
+  `chart` (`STRATUS_CHART_VERSION=X.Y.Z`, keyless tag identity), and `publish`
+  (`scripts/assemble-release.sh` verifies images/chart with release identity
+  and the five base images `rust:1.100-bookworm` +
+  `php:{8.5,8.6}-{fpm,octane}-bookworm` with the main `images.yml` identity,
+  then calls `scripts/release-artifacts.py --tag --commit --chart --image
+  --base-image` for a digest-pinned `release-manifest.json`, fresh SBOM/secret
+  scan, `SHA256SUMS`, and bundle; uploads it and runs
+  `gh release create "$GITHUB_REF_NAME" dist/release/* --generate-notes
+  --verify-tag`). `images.yml` and `release.yml` now share ref-independent
+  publish concurrency groups (`image-<name>-publish`,
+  `image-rust-base-publish`, `image-php-<tag>-publish`, `chart-publish`) so
+  main and tag publishes serialize. Updated `docs/38` (release procedure,
+  identity, checklist), `docs/18`, `docs/23`, `docs/12`; added
+  `verify-release-tag.py`/`assemble-release.sh` to `ci-local.sh`/`ci.yml` and
+  `test-secret-scan.py` release-metadata coverage. Verified offline:
+  `python3 scripts/test-release-publishing.py` passed (tag accept/mismatch/
+  non-semver; stubbed `assemble-release.sh` run verified 20 cosign calls, 10
+  release identity + 10 main identity, and manifest digests),
+  `test-secret-scan.py` **7 tests OK**, `test-ghcr-rehearsal.py` passed,
+  `test-php-image.py` ok, `test-docs-site.py` 5 ok, `docs-site.py --check`
+  54 pages/55 links deterministic, `bash -n` and Ruby YAML parse clean. No
+  `v*` tag pushed and no GitHub Release exists yet; first real release run
+  awaits the release decision and legacy `0.1.0` tag cleanup. Live stack
+  unchanged: 6 default pods, 0 Jobs, apps `[siren]`, API health **401/200**
+  (`{"status":"ok","database":true,"organizations":1,"version":"0.1.0"}`),
+  staging HTTP/HTTPS **200**, Zot catalog `[siren, stratus/php, stratus/rust]`,
+  disk **~2.9 GiB free** on `/` (**~2.7 GiB** in the kind node). No service
+  rebuild or restart. Next candidate: add a local release drill
+  (`make release-dry-run` / script + offline test) that runs
+  `verify-release-tag.py`, `chart-publish.sh` with an `X.Y.Z` override into a
+  throwaway local Zot repository, and `assemble-release.sh` with local-key
+  cosign + stubbed image metadata to validate the whole release manifest/bundle
+  against a real registry without pushing a GitHub tag.
 - **Loop 830 shipped:** verified the published GHCR supply-chain artifacts and
   pushed the loop-828/829 milestone. Pushed `88130e4..ef908e9` to `main`; CI
   run **50296267864** completed success and Images run **50296267692** (chart
@@ -5264,6 +5306,14 @@ vertical slice.
 > until the deadline (default 3600 s per iteration; the deadline only gates
 > new starts, so a running loop finishes) and stops on a no-commit iteration.
 > See `docs/09-session-performance.md` → **Ralph mode**.
+>
+> **Next candidate (loop 833):** local release drill against Zot
+> (`make release-dry-run` / script + offline test): `verify-release-tag.py`,
+> `chart-publish.sh` at an `X.Y.Z` override into a throwaway local Zot repo,
+> and `assemble-release.sh` with local-key cosign + stubbed image metadata to
+> validate the manifest/bundle against a real registry without a GitHub tag.
+> First real `v0.1.0` tag push/legacy GHCR tag cleanup remains an owner
+> decision.
 >
 > **Shipped at loop 779:** Siren Laravel Rust 0.4 live rollout. Zot's SSD
 > registry was rebuilt into a fresh directory (fixing the exFAT/fskit stale

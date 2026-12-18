@@ -12,13 +12,17 @@ import os
 import pathlib
 import stat
 import subprocess
+import sys
 import tempfile
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 WORKFLOW = ROOT / ".github" / "workflows" / "images.yml"
+RELEASE_WORKFLOW = ROOT / ".github" / "workflows" / "release.yml"
 COSIGN_RELEASE = ROOT / "scripts" / "cosign-release.sh"
 CHART_SIGN = ROOT / "scripts" / "chart-sign.sh"
 CHART_PUBLISH = ROOT / "scripts" / "chart-publish.sh"
+ASSEMBLE_RELEASE = ROOT / "scripts" / "assemble-release.sh"
+VERIFY_RELEASE_TAG = ROOT / "scripts" / "verify-release-tag.py"
 CI_LOCAL = ROOT / "scripts" / "ci-local.sh"
 CI_WORKFLOW = ROOT / ".github" / "workflows" / "ci.yml"
 DIGEST = "sha256:" + "a" * 64
@@ -71,13 +75,16 @@ def run_script(script: pathlib.Path, args: list[str], env: dict[str, str]) -> su
 
 def main() -> int:
     workflow = WORKFLOW.read_text()
+    release = RELEASE_WORKFLOW.read_text()
     chart_publish = CHART_PUBLISH.read_text()
+    assemble_release = ASSEMBLE_RELEASE.read_text()
     ci_local = CI_LOCAL.read_text()
     ci_workflow = CI_WORKFLOW.read_text()
     scripts = [COSIGN_RELEASE, CHART_SIGN, CHART_PUBLISH]
 
     check(executable(COSIGN_RELEASE), "cosign-release.sh should be executable")
     check(executable(CHART_SIGN), "chart-sign.sh should be executable")
+    check(executable(VERIFY_RELEASE_TAG), "verify-release-tag.py should be executable")
     check("id-token: write" in workflow, "Images workflow needs id-token: write for keyless signing")
     check("packages: write" in workflow, "Images workflow needs packages: write")
     check(workflow.count("sigstore/cosign-installer@v4.1.4") == 4, "cosign should be installed in the 4 publishing jobs")
@@ -103,10 +110,10 @@ def main() -> int:
     check("STRATUS_CHART_VERSION" in workflow, "chart job should publish a unique dev prerelease version")
     check("${base}-dev.g${GITHUB_SHA}" in workflow, "chart dev version should include the commit SHA")
     check('helm package "$CHART" --version "$VERSION"' in chart_publish, "chart-publish should honor the version override")
-    check("group: image-${{ matrix.name }}-${{ github.ref }}" in workflow, "first-party images should serialize per image")
-    check("group: image-rust-base-${{ github.ref }}" in workflow, "rust base image should serialize")
-    check("group: image-php-${{ matrix.tag }}-${{ github.ref }}" in workflow, "php base images should serialize per tag")
-    check("group: chart-${{ github.ref }}" in workflow, "chart publishing should serialize")
+    check("group: image-${{ matrix.name }}-publish" in workflow, "first-party images should serialize per image across refs")
+    check("group: image-rust-base-publish" in workflow, "rust base image should serialize")
+    check("group: image-php-${{ matrix.tag }}-publish" in workflow, "php base images should serialize per tag")
+    check("group: chart-publish" in workflow, "chart publishing should serialize")
     check("group: ci-${{ github.ref }}" in ci_workflow, "CI should cancel superseded runs on the same ref")
     check("cancel-in-progress: true" in ci_workflow, "CI should cancel previous in-flight run")
     check('"deploy/helm/**"' in workflow, "chart changes should trigger the Images workflow")
@@ -116,7 +123,79 @@ def main() -> int:
     check("scripts/test-release-publishing.py" in ci_local, "ci-local should run the release publishing test")
     check("test-release-publishing.py" in ci_workflow, "CI should run the release publishing test")
 
-    for script in scripts:
+    check(RELEASE_WORKFLOW.is_file(), "release.yml should exist")
+    check('      - "v*"' in release, "release workflow should trigger on v* tags")
+    check("verify-release-tag.py" in release, "release workflow should validate the tag against Chart.yaml")
+    check("id-token: write" in release, "release workflow needs id-token: write for keyless signing")
+    check("packages: write" in release, "release workflow needs packages: write")
+    check("contents: write" in release, "release workflow needs contents: write for GitHub Releases")
+    check(release.count("sigstore/cosign-installer@v4.1.4") == 3, "release workflow should install cosign in build and publish jobs")
+    check("docker/setup-qemu-action@v4" in release, "release images should build multi-arch")
+    check("needs: [validate, images, chart]" in release, "release publish should wait for validate, images, and chart")
+    for name, dockerfile in (
+        ("control-plane", "apps/control-plane/Dockerfile"),
+        ("operator", "services/operator/Dockerfile"),
+        ("gateway", "services/gateway/Dockerfile"),
+        ("wake-proxy", "services/wake-proxy/Dockerfile"),
+    ):
+        check(f"- name: {name}" in release, f"release matrix should build {name}")
+        check(dockerfile in release, f"release matrix should reference {dockerfile}")
+    check('-t "$image:$version"' in release, "release images should publish the immutable X.Y.Z tag")
+    check('-t "$image:sha-${GITHUB_SHA}"' in release, "release images should also publish sha-<full SHA>")
+    check('-t "$image:main"' not in release, "release workflow must not publish the main dev tag")
+    check("STRATUS_CHART_VERSION: ${{ needs.validate.outputs.version }}" in release, "release chart should publish the X.Y.Z version")
+    check("group: image-${{ matrix.name }}-publish" in release, "release images should serialize with main publishing")
+    check("group: chart-publish" in release, "release chart should serialize with main chart publishing")
+    check("workflows/release\\.yml@${{ github.ref }}" in release, "release artifacts should verify the tag workflow identity")
+    check("workflows/images\\.yml@refs/heads/main" in release, "release should verify main-published base images with the main identity")
+    check(executable(ASSEMBLE_RELEASE), "assemble-release.sh should be executable")
+    check("bash scripts/assemble-release.sh" in release, "release should call assemble-release.sh")
+    check("scripts/release-artifacts.py" in assemble_release, "assemble-release should package with release-artifacts.py")
+    check("--tag \"$TAG\"" in assemble_release, "release manifest should record the tag")
+    check("--commit \"$COMMIT\"" in assemble_release, "release manifest should record the commit")
+    check("--chart \"$chart_reference\"" in assemble_release, "release manifest should record the chart digest")
+    check("--image " in assemble_release and "\"${name}=${reference}\"" in assemble_release, "release manifest should record image digests")
+    check("--base-image " in assemble_release, "release manifest should record base-image digests")
+    for base in (
+        "rust:1.100-bookworm",
+        "php:8.5-fpm-bookworm",
+        "php:8.5-octane-bookworm",
+        "php:8.6-fpm-bookworm",
+        "php:8.6-octane-bookworm",
+    ):
+        check(base in assemble_release, f"release should resolve base image {base}")
+    check("gh release create \"$GITHUB_REF_NAME\" dist/release/*" in release, "release workflow should publish the GitHub Release")
+    check("--verify-tag" in release, "release should verify the tag exists")
+    check("actions/download-artifact@v8" in release, "release publish should download build artifacts")
+
+    tag_result = subprocess.run(
+        [sys.executable, str(VERIFY_RELEASE_TAG), "--tag", "v0.1.0", "--chart", str(ROOT / "deploy/helm/stratus/Chart.yaml")],
+        cwd=ROOT,
+        text=True,
+        capture_output=True,
+    )
+    check(tag_result.returncode == 0, f"verify-release-tag should accept v0.1.0: {tag_result.stderr}")
+    check(tag_result.stdout.strip() == "0.1.0", f"unexpected release version output: {tag_result.stdout!r}")
+    with tempfile.TemporaryDirectory() as tmp:
+        chart = pathlib.Path(tmp) / "Chart.yaml"
+        chart.write_text('apiVersion: v2\nversion: 0.1.0\n')
+        mismatch = subprocess.run(
+            [sys.executable, str(VERIFY_RELEASE_TAG), "--tag", "v0.2.0", "--chart", str(chart)],
+            cwd=ROOT,
+            text=True,
+            capture_output=True,
+        )
+        check(mismatch.returncode != 0, "verify-release-tag should reject a tag that does not match Chart.yaml")
+        check("does not match" in mismatch.stderr, "mismatch error should explain the Chart.yaml version")
+        invalid = subprocess.run(
+            [sys.executable, str(VERIFY_RELEASE_TAG), "--tag", "v0.1", "--chart", str(chart)],
+            cwd=ROOT,
+            text=True,
+            capture_output=True,
+        )
+        check(invalid.returncode != 0, "verify-release-tag should reject a non-semver tag")
+
+    for script in scripts + [ASSEMBLE_RELEASE]:
         check(subprocess.run(["bash", "-n", str(script)]).returncode == 0, f"{script.name} has invalid shell syntax")
 
     with tempfile.TemporaryDirectory() as tmp:
@@ -264,6 +343,120 @@ def main() -> int:
         calls = log.read_text().splitlines()
         check(f"{stub} sign --key {key} --yes --tlog-upload=false --allow-insecure-registry 127.0.0.1:5050/stratus/stratus:0.1.0" == calls[0], f"unexpected chart key sign args: {calls[0]}")
         check(f"{stub} verify --key {public} --insecure-ignore-tlog=true --allow-insecure-registry 127.0.0.1:5050/stratus/stratus:0.1.0" == calls[1], f"unexpected chart key verify args: {calls[1]}")
+
+        # assemble-release.sh verifies release images/chart with the release
+        # identity, verifies main-published base images with the main identity,
+        # and writes the release manifest with pinned digests.
+        asm_log = tmp_path / "assemble.log"
+        asm_dir = tmp_path / "assemble"
+        artifacts = asm_dir / "artifacts"
+        (artifacts / "release-chart").mkdir(parents=True)
+        image_digests = {
+            "control-plane": "sha256:" + "1" * 64,
+            "operator": "sha256:" + "2" * 64,
+            "gateway": "sha256:" + "3" * 64,
+            "wake-proxy": "sha256:" + "4" * 64,
+        }
+        base_images = {
+            "rust": ("rust:1.100-bookworm", "sha256:" + "5" * 64),
+            "php-8.5-fpm": ("php:8.5-fpm-bookworm", "sha256:" + "6" * 64),
+            "php-8.5-octane": ("php:8.5-octane-bookworm", "sha256:" + "7" * 64),
+            "php-8.6-fpm": ("php:8.6-fpm-bookworm", "sha256:" + "8" * 64),
+            "php-8.6-octane": ("php:8.6-octane-bookworm", "sha256:" + "9" * 64),
+        }
+        chart_digest = "sha256:" + "c" * 64
+        for name, digest in image_digests.items():
+            build_dir = artifacts / f"release-build-{name}"
+            build_dir.mkdir()
+            (build_dir / f"build-{name}.json").write_text(
+                json.dumps({"containerimage.digest": digest})
+            )
+        (artifacts / "release-chart" / "chart-digest.txt").write_text(chart_digest + "\n")
+        (artifacts / "release-chart" / "stratus-9.9.9.tgz").write_bytes(b"fake-chart")
+        (artifacts / "release-chart" / "stratus-docs-9.9.9.tar.gz").write_bytes(b"fake-docs")
+
+        docker_stub = tmp_path / "docker"
+        docker_stub.write_text(
+            f"""#!/usr/bin/env bash
+printf 'docker %s\\n' "$*" >> {str(asm_log)!r}
+case "$*" in
+  *rust:1.100-bookworm*) printf '%s' {base_images["rust"][1]!r} ;;
+  *php:8.5-fpm-bookworm*) printf '%s' {base_images["php-8.5-fpm"][1]!r} ;;
+  *php:8.5-octane-bookworm*) printf '%s' {base_images["php-8.5-octane"][1]!r} ;;
+  *php:8.6-fpm-bookworm*) printf '%s' {base_images["php-8.6-fpm"][1]!r} ;;
+  *php:8.6-octane-bookworm*) printf '%s' {base_images["php-8.6-octane"][1]!r} ;;
+  *) exit 1 ;;
+esac
+"""
+        )
+        docker_stub.chmod(0o755)
+        payload = base64.b64encode(
+            json.dumps(
+                {
+                    "_type": "https://in-toto.io/Statement/v0.1",
+                    "predicateType": "https://cyclonedx.org/bom",
+                    "subject": [],
+                    "predicate": {"bomFormat": "CycloneDX", "specVersion": "1.5"},
+                }
+            ).encode()
+        ).decode()
+        cosign_stub = tmp_path / "cosign-release-stub"
+        cosign_stub.write_text(
+            f"""#!/usr/bin/env bash
+printf '%s | %s\\n' "${{STRATUS_COSIGN_IDENTITY_REGEXP:-}}" "$*" >> {str(asm_log)!r}
+if [ "$1" = "verify-attestation" ]; then
+  printf '{{"payloadType":"application/vnd.in-toto+json","payload":"{payload}"}}\\n'
+fi
+exit 0
+"""
+        )
+        cosign_stub.chmod(0o755)
+        asm_env = {
+            **os.environ,
+            "PATH": f"{tmp_path}:{os.environ['PATH']}",
+            "STRATUS_COSIGN": str(cosign_stub),
+            "STRATUS_RELEASE_ARTIFACTS": str(artifacts),
+            "STRATUS_RELEASE_OUTPUT": str(asm_dir / "release"),
+            "RELEASE_VERSION": "9.9.9",
+            "RELEASE_TAG": "v9.9.9",
+            "RELEASE_COMMIT": "e" * 40,
+            "RELEASE_IDENTITY": "^release-identity$",
+            "MAIN_IDENTITY": "^main-identity$",
+        }
+        result = subprocess.run(
+            ["bash", str(ASSEMBLE_RELEASE)], cwd=ROOT, env=asm_env, text=True, capture_output=True
+        )
+        check(result.returncode == 0, f"assemble-release failed: {result.stderr}")
+        manifest = json.loads((asm_dir / "release" / "release-manifest.json").read_text())
+        release_meta = manifest["release"]
+        check(release_meta["tag"] == "v9.9.9", "release manifest tag mismatch")
+        check(release_meta["commit"] == "e" * 40, "release manifest commit mismatch")
+        check(set(release_meta["images"]) == set(image_digests), "release manifest images mismatch")
+        for name, digest in image_digests.items():
+            expected = f"ghcr.io/flakolefluk/stratus/{name}@{digest}"
+            check(
+                release_meta["images"][name] == {"reference": expected, "digest": digest},
+                f"unexpected image metadata for {name}: {release_meta['images'].get(name)}",
+            )
+        expected_chart = f"ghcr.io/flakolefluk/stratus/charts/stratus@{chart_digest}"
+        check(
+            release_meta["chart"] == {"reference": expected_chart, "digest": chart_digest},
+            f"unexpected chart metadata: {release_meta.get('chart')}",
+        )
+        check(len(release_meta["base_images"]) == 5, "release manifest should list all five base images")
+        for name, (tag, digest) in base_images.items():
+            expected = f"ghcr.io/flakolefluk/stratus/{tag}@{digest}"
+            check(
+                release_meta["base_images"][name] == {"reference": expected, "digest": digest},
+                f"unexpected base image metadata for {name}: {release_meta['base_images'].get(name)}",
+            )
+        check((asm_dir / "release" / "stratus-9.9.9-release.tar.gz").is_file(), "release bundle missing")
+        cosign_calls = [line for line in asm_log.read_text().splitlines() if " | " in line]
+        release_calls = [line for line in cosign_calls if line.startswith("^release-identity$ | ")]
+        main_calls = [line for line in cosign_calls if line.startswith("^main-identity$ | ")]
+        check(len(cosign_calls) == 20, f"expected 20 verification calls, got {len(cosign_calls)}")
+        check(len(release_calls) == 10, "release images and chart should verify with the release identity")
+        check(len(main_calls) == 10, "base images should verify with the main images identity")
 
     print("release publishing checks passed")
     return 0

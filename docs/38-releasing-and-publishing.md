@@ -1,10 +1,11 @@
 # Releasing and publishing
 
-> **Status: pre-release.** No git tags and no GitHub Releases exist yet.
-> `main` publishes development artifacts to GHCR; semantic version tags are
-> reserved for future tagged releases. This document records how publishing
-> works today, how to consume and verify artifacts, and the release procedure
-> to follow once release automation is added.
+> **Status: pre-release.** No release git tags and no GitHub Releases exist
+> yet. `main` publishes development artifacts to GHCR; semantic version tags
+> are reserved for tagged releases. `.github/workflows/release.yml` implements
+> the tag-triggered release workflow (validated offline, not yet exercised on
+> GitHub). This document records how publishing works today, how to consume
+> and verify artifacts, and the release procedure.
 
 Related docs: [`docs/12-first-install.md`](12-first-install.md) for installing
 a cluster, [`docs/18-release-notes.md`](18-release-notes.md) for release
@@ -44,9 +45,13 @@ release artifacts. New dev pushes never publish a chart-version tag.
   runs on tags `terraform-provider/v*` and creates a draft GitHub Release with
   Terraform provider archives, SBOM, secret scan, manifest, and checksums. No
   such tag has been pushed yet.
-- **`.github/workflows/release.yml`** does
-  **not exist yet**. The tag-triggered Stratus release workflow described in
-  section 5 is still to be implemented.
+- **`.github/workflows/release.yml`** runs on `v*` tags. It validates the tag
+  against `deploy/helm/stratus/Chart.yaml`, builds and publishes all four
+  runtime images with immutable `X.Y.Z` and `sha-<full SHA>` tags, publishes
+  the chart at `X.Y.Z`, signs and attests every artifact keyless with the
+  tag workflow identity, verifies the main-published base images, assembles a
+  release manifest with pinned image/chart/base-image digests, and publishes
+  a GitHub Release. See section 5.
 
 ### 2.2 Changed-image detection
 
@@ -72,16 +77,18 @@ it rebuilds every multi-arch image under QEMU, so prefer normal pushes).
 
 - **CI:** newer commits cancel older CI on the same ref (safe — CI publishes
   nothing).
-- **Images:** each publishing job has a job-level concurrency group with
-  `cancel-in-progress: false`:
-  - `image-<name>-${{ github.ref }}` for first-party runtime images
-  - `image-rust-base-${{ github.ref }}`
-  - `image-php-<tag>-${{ github.ref }}`
-  - `chart-${{ github.ref }}`
+- **Images and Release:** each publishing job has a ref-independent job-level
+  concurrency group with `cancel-in-progress: false`:
+  - `image-<name>-publish` for first-party runtime images
+  - `image-rust-base-publish`
+  - `image-php-<tag>-publish`
+  - `chart-publish`
   
-  This serializes publishes for the same image/tag so an older run cannot
-  finish last and overwrite `main` or another mutable tag. Do not cancel a
+  This serializes publishes for the same image/tag across `main` and release
+  tags so an older run cannot finish last and overwrite a tag. Do not cancel a
   publishing run while it is pushing; let it finish or wait for the queued run.
+  A release run's image jobs also target `X.Y.Z` and `sha-<full SHA>`; never
+  reuse a version tag.
 - **Atomicity caveat:** images and chart published from `main` are independent
   snapshots. If one merge changes `control-plane` and another changes
   `operator`, their `sha-*` tags are different commits and there is no single
@@ -92,8 +99,10 @@ it rebuilds every multi-arch image under QEMU, so prefer normal pushes).
 
 **Runtime images** (`ghcr.io/flakolefluk/stratus/<name>`):
 
-- `main` — moving development alias
+- `main` — moving development alias (never published by a release tag run)
 - `sha-<full 40-char commit SHA>` — immutable per-commit tag
+- `X.Y.Z` — immutable release tag, published only by `release.yml` from a
+  `vX.Y.Z` tag
 
 Each build is multi-arch (`linux/amd64,linux/arm64`), has OCI source labels,
 records its manifest digest in `dist/build-<name>.json`, and publishes the
@@ -168,11 +177,13 @@ scripts/cosign-release.sh verify-sbom ghcr.io/flakolefluk/stratus/charts/stratus
 ```
 
 `scripts/cosign-release.sh` defaults to verifying the keyless identity
-`https://github.com/flakolefluk/stratus/.github/workflows/images.yml@refs/heads/main`.
-Release-tag artifacts will be signed by the same workflow at
-`@refs/tags/vX.Y.Z`; when verifying a release, override
-`STRATUS_COSIGN_IDENTITY_REGEXP` with the tag ref (the future release workflow
-must sign and verify with its own tag identity).
+`https://github.com/flakolefluk/stratus/.github/workflows/images.yml@refs/heads/main`
+for main-published dev images, base images, and dev charts. Release-tag
+artifacts are signed by `release.yml` with identity
+`https://github.com/flakolefluk/stratus/.github/workflows/release.yml@refs/tags/vX.Y.Z`;
+when verifying a release, override `STRATUS_COSIGN_IDENTITY_REGEXP` with the
+tag ref. Base images keep their main identity because they are toolchain tags
+published from `main`.
 
 Pin installs with chart values `image.digest`, `operator.image.digest`,
 `gateway.image.digest`, and `operator.wakeProxyImage.digest` (and
@@ -193,10 +204,11 @@ tags (`rust:1.100-bookworm`, `php:*-bookworm`) or signed image versions that a
 release manifest references. Before the first `0.1.0` release, remove any
 legacy `0.1.0` tags so the release tag is the only `0.1.0` artifact.
 
-## 5. Cutting a release (planned procedure)
+## 5. Cutting a release
 
-> **Not yet automated; no releases exist.** Do not push a `v*` tag until the
-> release workflow is implemented and agreed. The planned process:
+> **No releases exist yet; the workflow is implemented and offline-tested but
+> has not run on GitHub.** Do not push a `v*` tag until the release commit is
+> ready and the legacy `0.1.0` tags are cleaned up.
 
 1. **Prepare the release commit on `main`**
    - Update `deploy/helm/stratus/Chart.yaml` `version` and `appVersion` to
@@ -210,22 +222,35 @@ legacy `0.1.0` tags so the release tag is the only `0.1.0` artifact.
      record it in `docs/07` and `docs/23`.
 2. **Tag** the release commit with an annotated tag `vX.Y.Z`.
    Protect `v*` tags from force-move; release tags are immutable.
-3. **Release workflow on `v*`** (to add as `.github/workflows/release.yml`):
-   - Verify `vX.Y.Z` matches `Chart.yaml` `version`; fail on mismatch.
-   - Build and publish **all four runtime images** from the tagged commit with
-     immutable tag `X.Y.Z` (plus `sha-<full SHA>`); do not publish `main` from
-     a tag. Use a per-image concurrency group that does not include the ref so
-     a release serializes with any in-flight `main` build of the same image.
-   - Build/publish the Helm chart version `X.Y.Z`, attesting/signing it
-     keyless. Sign/verify images and chart with the tag workflow identity
-     (`@refs/tags/vX.Y.Z`).
-   - Publish a GitHub Release with the chart `.tgz`, versioned docs archive,
-     SBOM, secret scan, `release-manifest.json` (must list image and chart
-     digests, commit SHA, base-image digests), `SHA256SUMS`, and release
-     bundle. The provider uses its own tag namespace
-     (`terraform-provider/vX.Y.Z`).
-   - Run `make ghcr-rehearsal` against the released chart and digests before
-     announcing the release; record the verification in `docs/07`.
+3. **Release workflow on `v*`** (`.github/workflows/release.yml`):
+   - **Validate:** `scripts/verify-release-tag.py` requires the tag to be
+     `vX.Y.Z` and to match `Chart.yaml` `version`; a mismatch fails the run
+     before anything is published.
+   - **Images:** the `images` matrix builds and publishes all four runtime
+     images from the tagged commit with immutable `X.Y.Z` and
+     `sha-<full SHA>` tags (never `main`), signs and verifies each image and
+     attests/verifies its CycloneDX SBOM keyless with the
+     `release.yml@refs/tags/vX.Y.Z` identity. Per-image concurrency group
+     `image-<name>-publish` matches the `Images` workflow so a release
+     serializes with any in-flight `main` build of the same image.
+   - **Chart:** `scripts/chart-publish.sh` with `STRATUS_CHART_VERSION=X.Y.Z`
+     packages and pushes the chart, docs archive, SBOM, secret scan, manifest,
+     checksums, and bundle; the job signs/verifies and attests/verifies the
+     chart SBOM keyless with the tag identity.
+   - **Publish:** `scripts/assemble-release.sh` verifies the four image
+     digests, the chart digest, and the five pinned base-image digests
+     (`rust:1.100-bookworm` and `php:{8.5,8.6}-{fpm,octane}-bookworm`,
+     verified against the main `images.yml` identity). It runs
+     `scripts/release-artifacts.py` with `--tag`, `--commit`, `--chart`,
+     `--image`, and `--base-image` to write `release-manifest.json` containing
+     the image/chart/base-image digests and commit SHA, plus fresh SBOM, secret
+     scan, `SHA256SUMS`, and `stratus-X.Y.Z-release.tar.gz`. The job uploads
+     the bundle and creates the GitHub Release with
+     `gh release create "$TAG" dist/release/* --verify-tag --generate-notes`.
+     The provider uses its own tag namespace (`terraform-provider/vX.Y.Z`).
+   - **After the run:** resolve the published chart and image digests, run
+     `STRATUS_CHART_VERSION=X.Y.Z STRATUS_IMAGE_TAG=X.Y.Z make ghcr-rehearsal`,
+     and record the verification in `docs/07`.
 4. **After release**
    - Update `docs/12` with the released version/digests if needed.
    - Keep `main` publishing `main` + `sha-<full>` only; future version tags
@@ -246,9 +271,13 @@ legacy `0.1.0` tags so the release tag is the only `0.1.0` artifact.
 If GitHub Actions is unavailable, reproduce the workflow locally:
 
 ```sh
+# Validate a tag against Chart.yaml
+python3 scripts/verify-release-tag.py --tag vX.Y.Z --chart deploy/helm/stratus/Chart.yaml
+
 # Images (example: one runtime image; use GHCR credentials with packages:write)
 docker buildx build --platform linux/amd64,linux/arm64 \
   -f apps/control-plane/Dockerfile \
+  -t ghcr.io/flakolefluk/stratus/control-plane:X.Y.Z \
   -t ghcr.io/flakolefluk/stratus/control-plane:sha-<full-sha> \
   --push .
 
@@ -283,7 +312,11 @@ scripts/cosign-release.sh verify-sbom ghcr.io/flakolefluk/stratus/control-plane@
   builds use unique `<version>-dev.g<sha>` prereleases.
 - [x] GHCR install rehearsal (`make ghcr-rehearsal`) with digest pinning and
   cosign verification.
-- [ ] Tag-triggered release workflow (`release.yml`) and immutable `vX.Y.Z`
-  images/chart/release manifest — **not implemented; no releases yet**.
+- [x] Tag-triggered release workflow (`release.yml`) with immutable `vX.Y.Z`
+  images/chart and a digest-pinned release manifest (`scripts/verify-release-tag.py`,
+  `scripts/assemble-release.sh`, `scripts/release-artifacts.py`; offline-tested,
+  no v* tag pushed yet).
+- [ ] First release run on a real `vX.Y.Z` tag and GHCR rehearsal of its
+  published digests recorded in `docs/07`.
 - [ ] Real-host cold-install acceptance recorded in `docs/07`.
 - [ ] Clean legacy mutable `0.1.0` GHCR tags before the first release.

@@ -111,8 +111,8 @@ required; an empty value would disable the console login.
 Official images are published by the `Images` workflow to
 `ghcr.io/flakolefluk/stratus/{control-plane,operator,gateway,wake-proxy}`
 (tags: moving dev alias `main` and immutable `sha-<full commit SHA>`; version
-tags such as `0.1.0` are reserved for tagged releases and none have been
-published yet) along with the base images
+tags such as `0.1.0` are reserved for tagged releases published by the tag
+`Release` workflow and none have been published yet) along with the base images
 `ghcr.io/flakolefluk/stratus/rust:1.100-bookworm` and
 `ghcr.io/flakolefluk/stratus/php:{8.5,8.6}-{fpm,octane}-bookworm`. The chart
 defaults to these repositories; override the tag/digest for a mirror, a

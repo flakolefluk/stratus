@@ -13897,3 +13897,51 @@ before a release exists:
 - Legacy GHCR tags created before this change (`0.1.0`, `main`, short `sha-*`,
   and `charts/stratus:0.1.0`) remain in the registry until explicitly deleted;
   they are not release artifacts.
+
+## Tag-triggered release workflow (loop 833)
+
+Implemented the tag-triggered release workflow described in `docs/38`:
+
+- **`.github/workflows/release.yml`** runs on `v*` tags with `contents: write`,
+  `packages: write`, and `id-token: write`. Jobs: `validate` checks the tag
+  against `deploy/helm/stratus/Chart.yaml`; `images` builds and pushes all
+  four runtime images for linux/amd64+arm64 with immutable `X.Y.Z` and
+  `sha-<full SHA>` tags (never `main`), signs/verifies each image, and
+  attests/verifies its CycloneDX SBOM keyless under the
+  `release.yml@refs/tags/vX.Y.Z` identity; `chart` publishes the `X.Y.Z` chart
+  with `STRATUS_CHART_VERSION`, docs, SBOM, secret scan, manifest, checksums,
+  and bundle, then signs/attests it with the tag identity; `publish` waits for
+  all three, downloads the build metadata, verifies all four images, the chart,
+  and the five pinned base images (`rust:1.100-bookworm` and
+  `php:{8.5,8.6}-{fpm,octane}-bookworm` verified against the main
+  `images.yml@refs/heads/main` identity), assembles the digest-pinned manifest
+  with `scripts/assemble-release.sh`, uploads the bundle, and creates the
+  GitHub Release with `gh release create "$GITHUB_REF_NAME" dist/release/*
+  --generate-notes --verify-tag`.
+- **Concurrency:** `images.yml` and `release.yml` share ref-independent
+  per-image/chart groups (`image-<name>-publish`, `image-rust-base-publish`,
+  `image-php-<tag>-publish`, `chart-publish`) so main and tag publishes
+  serialize for the same artifact.
+- **Scripts:** `scripts/verify-release-tag.py` enforces `vX.Y.Z` and matches
+  `Chart.yaml` `version`; `scripts/assemble-release.sh` verifies signatures and
+  SBOM attestations for release/base artifacts and calls
+  `scripts/release-artifacts.py` with `--tag`, `--commit`, `--chart`, `--image`,
+  and `--base-image` to write `release-manifest.json` with pinned digests,
+  commit SHA, fresh SBOM/secret scan, `SHA256SUMS`, and the release bundle.
+- **Offline verification:** `python3 scripts/test-release-publishing.py` passed
+  (workflow wiring, tag accept/mismatch/non-semver, and a stubbed end-to-end
+  `assemble-release.sh` run that verified 20 cosign calls: 10 with the release
+  identity and 10 with the main identity, and checked the manifest digests);
+  `python3 scripts/test-secret-scan.py` passed **7** tests including release
+  metadata validation; `python3 scripts/test-ghcr-rehearsal.py`,
+  `python3 scripts/test-php-image.py`, `python3 scripts/test-docs-site.py`
+  (5 tests), and `python3 scripts/docs-site.py --check` (54 pages, 55 links,
+  deterministic) passed; `bash -n` and Ruby YAML parse of both workflows clean.
+- **Limits / not run:** no `v*` tag has been pushed and no release exists yet;
+  publishing multi-arch release images and the GitHub Release still need the
+  first real tagged run. Legacy `0.1.0` tags remain in GHCR until cleaned up.
+- **Live stack:** 6 default pods, 0 Jobs, apps `[siren]`, API health **401/200**
+  (`{"status":"ok","database":true,"organizations":1,"version":"0.1.0"}`),
+  staging HTTP/HTTPS **200**, Zot catalog `[siren, stratus/php, stratus/rust]`,
+  disk **~2.9 GiB free** on `/` and **~2.7 GiB** in the kind node. No service
+  rebuilds or restarts.
