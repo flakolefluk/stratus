@@ -193,7 +193,9 @@ uploads `release-chart` (chart, versioned docs site, SBOM, secret scan,
 manifest, `SHA256SUMS`, and release bundle) as a workflow artifact.
 `chart-publish.sh` honors `STRATUS_CHART_VERSION` for the dev prerelease
 override; `rehearse-ghcr-install.sh` accepts `STRATUS_CHART_VERSION` and
-`STRATUS_IMAGE_TAG` (or the digest overrides) for dev chart/tag pairs.
+`STRATUS_IMAGE_TAG` (or the digest overrides) for dev chart/tag pairs. See
+[`docs/38-releasing-and-publishing.md`](38-releasing-and-publishing.md) for the
+complete publishing and release runbook (no releases exist yet).
 
 Rehearse the published release on a local kind cluster before installing on a
 real host: `scripts/rehearse-ghcr-install.sh` (`make ghcr-rehearsal`) resolves

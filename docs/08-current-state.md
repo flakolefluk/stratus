@@ -5962,6 +5962,7 @@ diagnosing the stream stalls if they persist with CPU headroom.
 - `apps/cli/src/main.rs`, `apps/mcp/src/main.rs`
 - `deploy/helm/stratus/crds/stratus.yaml`
 - `docs/07-m1-cluster-validation.md` — detailed validation record
+- `docs/38-releasing-and-publishing.md` — pre-release publishing, verification, and future release runbook
 - `docs/06-m0-scaffold.md` — scaffold and remaining work
 ## Follow-up upgrades
 

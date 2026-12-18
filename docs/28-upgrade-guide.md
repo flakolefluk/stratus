@@ -133,6 +133,9 @@ rehearsing the full migration jump for a release.
 
 ## 8. Versioning policy
 
+See [`docs/38-releasing-and-publishing.md`](38-releasing-and-publishing.md) for
+the full release and publishing procedure.
+
 - `v0.x`: schema/behavior may change with release notes and migrations.
 - `v1.0`: stable API/CLI/MCP surface; breaking changes require a major version
   and an ADR.

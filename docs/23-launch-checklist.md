@@ -14,7 +14,8 @@
   `rust:1.100-bookworm` + `php:{8.5,8.6}-{fpm,octane}-bookworm` to
   `ghcr.io/flakolefluk/stratus/*` with SBOM/secret-scan artifacts and keyless
   attestations; the chart publishes unique `<chart>-dev.g<sha>` prereleases
-  (loop 826/827/829, ADR-0008).
+  (loop 826/827/829, ADR-0008). Publishing and release procedures are
+  documented in `docs/38-releasing-and-publishing.md`; no releases exist yet.
 - [ ] **blocked — decision** Put Zot/BuildKit in the install path (today the
   local harness loads binaries directly).
 - [x] Keyless cosign signing and verification: the `Images` workflow signs

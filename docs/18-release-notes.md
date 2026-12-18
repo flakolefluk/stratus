@@ -6,19 +6,27 @@
 > fleet runbook; `docs/16` is the generated interface reference; `docs/37` is
 > the Laravel PHP runtime plan.
 
-## Publishing and supply chain (loops 826-829)
+## Publishing and supply chain (loops 826-829; pre-release tag policy after loop 830)
+
+See [`docs/38-releasing-and-publishing.md`](38-releasing-and-publishing.md) for
+the complete publishing and release runbook.
 
 - **Public GHCR publishing:** `.github/workflows/images.yml` builds multi-arch
   `ghcr.io/flakolefluk/stratus/{control-plane,operator,gateway,wake-proxy}`
-  tagged with the chart version, `main`, and `sha-<short>`, plus
-  `rust:1.100-bookworm` and `php:{8.5,8.6}-{fpm,octane}-bookworm`, with SBOM
-  and secret-scan artifacts; changed-image detection skips untouched images
-  (loop 826).
+  on `main` with the moving dev alias `main` and immutable full-commit
+  `sha-<40 hex>` tags (mutable chart-version tags are reserved for future
+  tagged releases; none exist yet), plus `rust:1.100-bookworm` and
+  `php:{8.5,8.6}-{fpm,octane}-bookworm`, with SBOM and secret-scan artifacts;
+  changed-image detection skips untouched images, per-image concurrency
+  serializes publishing, and CI cancels superseded runs (loops 826, 830
+  follow-up).
 - **Chart OCI publishing:** the `Images` workflow packages the Helm chart with
   its versioned docs site, SBOM, secret scan, manifest, checksums, and release
   bundle and pushes it to `ghcr.io/flakolefluk/stratus/charts` on chart or
-  release-script changes (and `workflow_dispatch`); `dist/chart-digest.txt`
-  records the pushed manifest digest (loop 827).
+  release-script changes (and `workflow_dispatch`) as a unique dev prerelease
+  `<chart-version>-dev.g<full SHA>`; `0.1.0` is reserved for the first tagged
+  release and `dist/chart-digest.txt` records the pushed manifest digest
+  (loops 827, 830 follow-up).
 - **Keyless cosign signing:** every pushed image and the chart are signed
   keyless in CI (GitHub Actions OIDC → Sigstore Fulcio/Rekor) by digest and
   verified against the exact workflow identity; `scripts/cosign-release.sh`
