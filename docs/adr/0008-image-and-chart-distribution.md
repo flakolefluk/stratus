@@ -1,6 +1,6 @@
 # ADR-0008: Images and charts are published to an operator-chosen OCI registry
 
-- Status: Accepted — official publishing to GHCR chosen 2026-12-17
+- Status: Accepted — official publishing to GHCR chosen 2026-12-17; keyless signing and chart OCI publishing enabled 2026-12-18
 - Date: 2026-12-11 (amended 2026-12-17)
 - Deciders: project owner
 
@@ -28,13 +28,26 @@ Two questions need a stable answer before the first real install:
 - The chart still takes repository/tag/digest values for every image so
   operators can mirror or override to their own registry (ECR, Harbor, Zot,
   or a private mirror).
-- The chart is **packaged and published as an OCI artifact** with
-  `make chart-publish` (default `ghcr.io/flakolefluk/stratus/charts`), and can
-  be signed with `make chart-sign` (cosign). Helm installs it with
+- The chart is **packaged and published as an OCI artifact** by the `Images`
+  workflow's `chart` job (on chart/script changes or `workflow_dispatch`) to
+  `ghcr.io/flakolefluk/stratus/charts` without changing the package version;
+  it runs `scripts/chart-publish.sh` (default `ghcr.io/flakolefluk/stratus/charts`),
+  which writes the pushed digest to `dist/chart-digest.txt`. Operators can
+  still publish with `make chart-publish` and sign with `make chart-sign`
+  (key or `STRATUS_COSIGN_KEYLESS=1`). Helm installs it with
   `helm upgrade --install ... oci://<registry>/stratus`.
-- **CI generates a CycloneDX SBOM** for every image build and uploads it as an
-  artifact. Signing/attestation remains optional until an operator supplies a
-  keyless identity or signing key.
+- **CI generates a CycloneDX SBOM** for every image build, uploads SBOM and
+  secret-scan artifacts, and attaches the same artifacts plus the chart
+  package, versioned docs site, release manifest, checksums, and release
+  bundle to the chart job's `release-chart` artifact.
+- **Every pushed image and OCI chart is signed and verified keyless in CI**
+  with cosign (`id-token: write`: GitHub Actions OIDC → Sigstore Fulcio,
+  recorded in Rekor). Signing is by pushed manifest digest through
+  `scripts/cosign-release.sh`; verification pins the exact workflow identity
+  `https://github.com/flakolefluk/stratus/.github/workflows/images.yml@refs/heads/main`
+  and issuer `https://token.actions.githubusercontent.com`. Operators verify
+  with the same flags or `scripts/cosign-release.sh verify`; key-based local
+  signing remains supported (`STRATUS_COSIGN_KEY`).
 - **No registry credentials live in the chart.** Private pulls use Kubernetes
   image pull secrets, set through the environment registry API or the default
   ServiceAccount before install.
@@ -49,10 +62,11 @@ Two questions need a stable answer before the first real install:
 - Reproducibility is by tag for development; pin the published manifest digests
   in the chart (`*.digest`) for immutable releases.
 - Public publishing to GHCR is decided; the repository is public and GitHub
-  Actions provides the OIDC identity needed for keyless signing.
-- Keyless cosign signing needs an OIDC identity (CI) or a managed key; local
-  key signing is verified and documented. Enabling keyless signing in the
-  Images workflow remains a follow-up.
+  Actions OIDC provides the keyless signing identity. Images and the chart are
+  signed keyless and verified in the workflow; local key signing remains
+  available for offline registries.
+- Admission-time verification can use the same cosign identity regexp; the
+  chart's opt-in `isolation.imagePolicy` remains prefix/digest based.
 
 ## Alternatives considered
 

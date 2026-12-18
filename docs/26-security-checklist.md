@@ -70,7 +70,12 @@
 
 ## 7. Supply chain
 
-- [ ] Pin image digests; sign images (cosign; keyless needs OIDC).
+- [ ] Pin image digests in installed values (recommended; the chart renders
+  `repository@sha256:...`).
+- [x] Sign and verify published images and the OCI chart: the `Images`
+  workflow signs keyless with GitHub Actions OIDC and verifies with the exact
+  workflow identity; `scripts/cosign-release.sh` verifies published artifacts
+  (loop 827).
 - [x] Run SBOM/secret scans from `make ci` on every release: `make sbom` and
   `make secret-scan` run in `make ci`, and `scripts/release-artifacts.py`
   attaches both (with a manifest, `SHA256SUMS`, and a bundle) to chart and

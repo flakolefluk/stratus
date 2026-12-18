@@ -5,10 +5,12 @@
 #   STRATUS_CHART_REGISTRY=127.0.0.1:5050/stratus \
 #   STRATUS_COSIGN_KEY=dist/keys/cosign.key \
 #   STRATUS_COSIGN_PASSWORD=... make chart-sign
+#   STRATUS_COSIGN_KEYLESS=1 make chart-sign   # Sigstore keyless (CI/operator OIDC)
 #
-# Signing is local and does not upload to the public transparency log by
-# default. CI signing needs a key or keyless identity, which is an operator
-# decision; this target makes the mechanics reproducible.
+# Key signing stays local and does not upload to the public transparency log by
+# default. Keyless signing uses the ambient OIDC identity (GitHub Actions) and
+# records the signature in Rekor; verification expects the Images workflow on
+# main unless STRATUS_COSIGN_IDENTITY_REGEXP / STRATUS_COSIGN_OIDC_ISSUER are set.
 
 set -eu
 
@@ -28,6 +30,12 @@ KEY="${STRATUS_COSIGN_KEY:-$ROOT/dist/keys/cosign.key}"
 PUBLIC="${STRATUS_COSIGN_PUB:-${KEY%.key}.pub}"
 reference="$REGISTRY/stratus:$VERSION"
 
+if [ "${STRATUS_COSIGN_KEYLESS:-0}" = "1" ]; then
+    STRATUS_COSIGN="$COSIGN" bash "$ROOT/scripts/cosign-release.sh" sign "$reference"
+    STRATUS_COSIGN="$COSIGN" bash "$ROOT/scripts/cosign-release.sh" verify "$reference"
+    exit 0
+fi
+
 if [ ! -f "$KEY" ]; then
     echo "error: signing key $KEY is missing" >&2
     echo "generate one with: COSIGN_PASSWORD=... cosign generate-key-pair --output-key-prefix dist/keys/cosign" >&2
@@ -45,9 +53,9 @@ esac
 
 echo "signing $reference"
 COSIGN_PASSWORD="${STRATUS_COSIGN_PASSWORD:-}" \
-    "$COSIGN" sign --key "$KEY" --yes --use-signing-config=false --tlog-upload=false "${insecure[@]}" "$reference" >/dev/null
+    "$COSIGN" sign --key "$KEY" --yes --tlog-upload=false "${insecure[@]}" "$reference" >/dev/null
 
 echo "verifying $reference"
-"$COSIGN" verify --key "$PUBLIC" "${insecure[@]}" "$reference" >/dev/null
+"$COSIGN" verify --key "$PUBLIC" --insecure-ignore-tlog=true "${insecure[@]}" "$reference" >/dev/null
 
 echo "signed and verified $reference"

@@ -125,8 +125,13 @@ automatically for `127.0.0.1`/`localhost` and can be forced with
 published tag; it does not log in to a registry, so credentials remain an
 operator decision.
 
-`make chart-publish` also writes the release supply-chain artifacts into
-`dist/` before pushing (the push aborts if the secret scan finds anything):
+The `Images` workflow publishes the chart when `deploy/helm/stratus/**` or the
+chart/release scripts change (and on `workflow_dispatch`), then signs and
+verifies the pushed digest keyless with cosign. Running it locally also writes
+`dist/chart-digest.txt` with the pushed manifest digest so CI and operators can
+sign or pin it.
+
+`make chart-publish` writes the release supply-chain artifacts into `dist/`
 
 - `dist/stratus-<version>.tgz` — the Helm chart package.
 - `dist/sbom.cdx.json` — CycloneDX 1.5 SBOM from `scripts/sbom.py` (every
@@ -153,18 +158,31 @@ manifest, checksums, and release tarball to its draft GitHub release.
 
 ## Signing
 
-`make chart-sign` signs the published tag with cosign and verifies it:
+`make chart-sign` signs the published tag with a local cosign key or keyless:
 
 ```sh
 COSIGN_PASSWORD=... cosign generate-key-pair --output-key-prefix dist/keys/cosign
 STRATUS_CHART_REGISTRY=127.0.0.1:5050/stratus \
 STRATUS_COSIGN_KEY=dist/keys/cosign.key \
 STRATUS_COSIGN_PASSWORD=... make chart-sign
+STRATUS_COSIGN_KEYLESS=1 make chart-sign   # ambient OIDC identity
 ```
 
-Keys live under `dist/` (gitignored). Signing is local by default: the script
-disables the public transparency log. CI keyless signing needs an OIDC identity,
-which remains an operator decision.
+The Images workflow signs every pushed image and chart digest keyless with
+GitHub Actions OIDC and verifies each signature immediately. Verify a published
+artifact yourself with `scripts/cosign-release.sh verify <repo>@sha256:...`, or
+run cosign directly:
+
+```sh
+cosign verify ghcr.io/flakolefluk/stratus/charts/stratus@sha256:<digest> \
+  --certificate-identity-regexp '^https://github\.com/flakolefluk/stratus/\.github/workflows/images\.yml@refs/heads/main$' \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com
+```
+
+Keys live under `dist/` (gitignored). Key signing stays local (`--tlog-upload=false`
+with `--insecure-ignore-tlog=true` on verify); keyless signing records the
+signature in the public Rekor transparency log. The expected signer can be
+overridden with `STRATUS_COSIGN_IDENTITY_REGEXP` / `STRATUS_COSIGN_OIDC_ISSUER`.
 
 ## Multiple releases
 

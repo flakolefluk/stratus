@@ -47,7 +47,15 @@ python3 scripts/release-artifacts.py \
     --artifact "$artifacts/stratus-docs-$VERSION.tar.gz"
 
 echo "pushing $package to oci://$REGISTRY"
-helm push "$package" "oci://$REGISTRY" "${plain_http[@]}" >/dev/null
+push_output="$(helm push "$package" "oci://$REGISTRY" "${plain_http[@]}" 2>&1)"
+printf '%s\n' "$push_output"
+digest="$(printf '%s\n' "$push_output" | sed -n 's/^Digest: \(sha256:[0-9a-f]\{64\}\)$/\1/p' | tail -1)"
+if [ -z "$digest" ]; then
+    echo "error: helm push did not report a sha256 digest" >&2
+    exit 1
+fi
+printf '%s\n' "$digest" > "$artifacts/chart-digest.txt"
+echo "chart digest: $digest"
 
 echo "verifying oci://$REGISTRY/stratus:$VERSION"
 helm show chart "oci://$REGISTRY/stratus" --version "$VERSION" "${plain_http[@]}" >/dev/null

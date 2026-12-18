@@ -16,13 +16,16 @@ Shipped and verified:
   remote MCP, fleet resources/prompts, signed no-login links.
 - Multi-cluster routing, per-cluster gateways, local-image install smoke test.
 
-Still needed for v0.1 launch: published images, a real host + domain, DNS-01
-with real credentials, keyless cosign, and a fresh-host acceptance run. See
-`docs/23-launch-checklist.md`.
+Still needed for v0.1 launch: a real host + domain, DNS-01 with real
+credentials, and a fresh-host acceptance run (published multi-arch images,
+OCI chart publishing, and keyless cosign signing shipped in loops 826/827).
+See `docs/23-launch-checklist.md`.
 
 ## v0.2 — ship it to a stranger
 
-- Publish multi-arch images (ghcr or self-hosted Zot) and pin digests.
+- ~~Publish multi-arch images (ghcr or self-hosted Zot) and pin digests.~~
+  Done (loop 826 GHCR multi-arch images + digest pinning docs; loop 827 OCI
+  chart publishing and keyless cosign signing/verification).
 - Zot/BuildKit in the install path (no local binary loading).
 - Upgrade guide rehearsal from v0.1 to v0.2 on a second host.
 - HA: extra nodes, a Postgres HA operator, control-plane replicas behind a

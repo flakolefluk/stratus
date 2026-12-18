@@ -154,7 +154,10 @@ helm upgrade --install stratus deploy/helm/stratus \
   --set gateway.tls.certManagerIssuer=letsencrypt-prod
 ```
 
-Or publish the Helm chart with `make chart-publish` (after
+The `Images` workflow also publishes the Helm chart to
+`oci://ghcr.io/flakolefluk/stratus/charts/stratus` when chart files or the
+release scripts change (or on `workflow_dispatch`), signing it keyless with
+cosign. Or publish your own copy with `make chart-publish` (after
 `helm registry login ghcr.io` with `packages:write`) and install it:
 
 ```sh
@@ -162,6 +165,23 @@ make chart-publish
 helm upgrade --install stratus oci://ghcr.io/flakolefluk/stratus/charts/stratus \
   --version 0.1.0 --namespace stratus-system --create-namespace ...
 ```
+
+Verify keyless signatures before installing. The `Images` workflow signs every
+image and chart digest and verifies them with this identity; operators use the
+same command (or `scripts/cosign-release.sh verify <repo>@sha256:...`):
+
+```sh
+cosign verify ghcr.io/flakolefluk/stratus/control-plane@sha256:<digest> \
+  --certificate-identity-regexp '^https://github\.com/flakolefluk/stratus/\.github/workflows/images\.yml@refs/heads/main$' \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com
+cosign verify ghcr.io/flakolefluk/stratus/charts/stratus@sha256:<chart-digest> \
+  --certificate-identity-regexp '^https://github\.com/flakolefluk/stratus/\.github/workflows/images\.yml@refs/heads/main$' \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com
+```
+
+The chart job writes the pushed manifest digest to `dist/chart-digest.txt` and
+uploads `release-chart` (chart, versioned docs site, SBOM, secret scan,
+manifest, `SHA256SUMS`, and release bundle) as a workflow artifact.
 
 Leave a digest empty to fall back to its `tag`. Keep `controlPlane.replicas=1`
 until the first install finishes: the migration runs in an init container, so

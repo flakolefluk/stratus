@@ -14,10 +14,14 @@
   with SBOM/secret-scan artifacts (loop 826, ADR-0008).
 - [ ] **blocked — decision** Put Zot/BuildKit in the install path (today the
   local harness loads binaries directly).
-- [ ] Keyless cosign signing and verification in the chart: GitHub Actions
-  OIDC is now available from the public repository, so enabling keyless
-  signing/attestations in the Images workflow and chart verification is an
-  unblocked follow-up (local key signing is verified).
+- [x] Keyless cosign signing and verification: the `Images` workflow signs
+  every pushed image (runtime + base) and the published OCI chart keyless with
+  GitHub Actions OIDC (Fulcio/Rekor), verifies each signature against the exact
+  workflow identity, and `scripts/cosign-release.sh` verifies published
+  artifacts for operators (loop 827; local key signing stays supported).
+- [x] Publish the Helm chart to GHCR (`ghcr.io/flakolefluk/stratus/charts`)
+  from the `Images` workflow with SBOM, secret scan, docs, manifest, checksums,
+  and release bundle artifacts (loop 827).
 - [x] SBOM generation and secret scan in CI are present (`make ci`); attach
   them to the release. `scripts/secret-scan.py` writes a redacted JSON report
   and fails closed; `scripts/release-artifacts.py` wires the SBOM, scan,

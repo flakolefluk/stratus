@@ -6,6 +6,25 @@
 > fleet runbook; `docs/16` is the generated interface reference; `docs/37` is
 > the Laravel PHP runtime plan.
 
+## Publishing and supply chain (loops 826-827)
+
+- **Public GHCR publishing:** `.github/workflows/images.yml` builds multi-arch
+  `ghcr.io/flakolefluk/stratus/{control-plane,operator,gateway,wake-proxy}`
+  tagged with the chart version, `main`, and `sha-<short>`, plus
+  `rust:1.100-bookworm` and `php:{8.5,8.6}-{fpm,octane}-bookworm`, with SBOM
+  and secret-scan artifacts; changed-image detection skips untouched images
+  (loop 826).
+- **Chart OCI publishing:** the `Images` workflow packages the Helm chart with
+  its versioned docs site, SBOM, secret scan, manifest, checksums, and release
+  bundle and pushes it to `ghcr.io/flakolefluk/stratus/charts` on chart or
+  release-script changes (and `workflow_dispatch`); `dist/chart-digest.txt`
+  records the pushed manifest digest (loop 827).
+- **Keyless cosign signing:** every pushed image and the chart are signed
+  keyless in CI (GitHub Actions OIDC → Sigstore Fulcio/Rekor) by digest and
+  verified against the exact workflow identity; `scripts/cosign-release.sh`
+  verifies published artifacts for operators, while `make chart-sign` still
+  supports local keys and `STRATUS_COSIGN_KEYLESS=1` (loop 827).
+
 ## Laravel PHP runtime (v0.3 preview, loops 780-815)
 
 Stratus can build and deploy stock Laravel PHP applications on the same

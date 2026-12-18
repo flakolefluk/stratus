@@ -62,6 +62,7 @@ bash -n scripts/build-php-image.sh
 bash -n scripts/ci-local.sh
 bash -n scripts/chart-publish.sh
 bash -n scripts/chart-sign.sh
+bash -n scripts/cosign-release.sh
 bash -n scripts/dev-check.sh
 bash -n scripts/dev.sh
 bash -n scripts/preflight.sh
@@ -79,6 +80,8 @@ python3 scripts/test-docs-site.py
 python3 scripts/docs-site.py --check
 python3 -m py_compile scripts/test-php-image.py
 python3 scripts/test-php-image.py
+python3 -m py_compile scripts/test-release-publishing.py
+python3 scripts/test-release-publishing.py
 
 step "CLI, MCP, gateway, generated client"
 cargo check --manifest-path apps/cli/Cargo.toml

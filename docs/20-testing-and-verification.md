@@ -97,8 +97,12 @@ gateway 47, domain 37, MCP 7, CLI 5, client 5.
 - `make docs-check` — offline docs-site tests plus a reproducible build that
   checks every page, internal link, anchor, and deterministic archive.
 - `make chart-publish` — packages the chart with the versioned docs site,
-  SBOM, secret scan, release manifest, `SHA256SUMS`, and a release bundle, then
-  pushes and reads it back.
+  SBOM, secret scan, release manifest, `SHA256SUMS`, and a release bundle,
+  pushes and reads it back, and records `dist/chart-digest.txt`.
+- `make chart-sign` / `scripts/cosign-release.sh` — signs and verifies a
+  published chart or image with a local key or keyless (CI signs every pushed
+  image and chart keyless and verifies each signature; offline tests are in
+  `scripts/test-release-publishing.py`).
 - `make doctor` — cluster/control-plane contract checks.
 - `make install-local` — local-image second-release smoke test (needs the Linux
   binaries on the SSD).

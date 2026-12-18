@@ -13655,3 +13655,44 @@ decision in favor of GHCR:
   (GitHub OIDC is now available), and an install rehearsal from the published
   GHCR image defaults with pinned digests. Remaining host/HA/DNS-01 blockers
   stay decision-bound.
+
+## Keyless cosign signing and chart OCI publishing (loop 827)
+
+Enabled keyless supply-chain signing and automated chart publishing from the
+public repository:
+
+- **Images workflow:** `.github/workflows/images.yml` now requests
+  `id-token: write`, installs `sigstore/cosign-installer@v3` (cosign v2.4.3) in
+  all four publishing jobs, records each buildx manifest digest via
+  `--metadata-file`, and signs/verifies it keyless by digest
+  (`scripts/cosign-release.sh`) against the exact workflow identity
+  `https://github.com/flakolefluk/stratus/.github/workflows/images.yml@refs/heads/main`
+  and issuer `https://token.actions.githubusercontent.com`. The changes job
+  exposes `chart` and the workflow paths include `deploy/helm/**` and the
+  chart/release scripts.
+- **Chart OCI publishing:** new `chart` job logs in with `GITHUB_TOKEN`, runs
+  `scripts/chart-publish.sh` (which now captures `helm push`'s digest into
+  `dist/chart-digest.txt`), signs and verifies
+  `ghcr.io/flakolefluk/stratus/charts/stratus@<digest>` keyless, and uploads
+  the chart, docs site, SBOM, secret scan, manifest, checksums, release bundle,
+  and digest as the `release-chart` artifact.
+- **Scripts:** `scripts/cosign-release.sh` signs/verifies any published image or
+  chart with keyless mode by default and optional local key mode
+  (`STRATUS_COSIGN_KEY`); `scripts/chart-sign.sh` gained
+  `STRATUS_COSIGN_KEYLESS=1` and fixed cosign v2.4 flags (`--insecure-ignore-tlog=true`
+  for offline key verification instead of the removed `--use-signing-config`).
+- **Tests:** `scripts/test-release-publishing.py` checks workflow wiring, path
+  triggers, chart digest capture, and exercises keyless/key/local-registry
+  argument shapes with stub binaries; wired into `ci-local.sh` and `ci.yml`.
+- **Local verification:** `python3 scripts/test-release-publishing.py` passed;
+  `actionlint` on both workflows passed; `scripts/chart-publish.sh` pushed
+  chart `0.1.0` to local Zot (`127.0.0.1:5050/stratus`), wrote digest
+  `sha256:d045ca33…`, and read it back; real cosign v2.4.3 signed and verified
+  `127.0.0.1:5050/stratus/stratus@sha256:d045ca33…` through both
+  `scripts/cosign-release.sh` and `scripts/chart-sign.sh`. Local Zot chart and
+  signature manifests were deleted (catalog back to
+  `[siren, stratus/php, stratus/rust]`), temp keys removed.
+- **Live stack checks:** `/up` **200**, API with token **200** (no token
+  **401**), staging HTTP/HTTPS **200**, 6 default pods, 0 Jobs, apps `[siren]`,
+  staging deployment `host.docker.internal:5050/siren:manual-250`, disk
+  **~3.2 GiB free** on `/`; port-forwards restarted detached.

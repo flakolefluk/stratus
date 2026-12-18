@@ -229,6 +229,7 @@
 > - **824** full `make ci` parity with SSD target (all checks passed, no source drift; domain 64, control plane 372, operator 36, gateway 49, client 5, secrets 10, provider, docs-site 53/54; live API/staging 200, cleanup)
 > - **825** HTTPS `www.<apex>` custom-domain certificates (apex cert SANs include `www.<apex>` for local CA + cert-manager; gateway SNI resolves `www.<apex>` to the apex cert; control plane 373, gateway 50; live throwaway app cert SAN/CA verified and HTTPS www 308→apex 200 in one redirect, cleanup)
 > - **826** repository made public (Apache-2.0) + GHCR image publishing (registry decision: `ghcr.io/flakolefluk/stratus/*`; Images workflow logs in and pushes multi-arch control-plane/operator/gateway/wake-proxy + Rust/PHP base images; CI/Images green)
+> - **827** keyless cosign signing/verification in Images + chart OCI publishing to GHCR (images and chart signed by digest with GitHub OIDC, verified with exact workflow identity; chart job uploads release artifacts; local Zot publish + real cosign sign/verify + script tests)
 
 > Remaining v1.0: a real host, keyless cosign, and multi-node HA.
 >
@@ -388,7 +389,7 @@
   operator process with that cluster's kubeconfig and the shared sealing key.
 - **Tests:** domain **64**, **373** control-plane + 36 operator, **5** generated Rust client,
   gateway 50 (33 lib + 17 bin), Siren 93, secrets 10, 9 Go provider unit tests + 2 acceptance, php-image 1,
-  291 MCP tools, CLI 6, fleet rehearsal 2, secret-scan/release-artifacts 6,
+  release-publishing 1, 291 MCP tools, CLI 6, fleet rehearsal 2, secret-scan/release-artifacts 6,
   docs-site 5; Rust client 243 models / 362 methods; 363 REST
   operations, 256 schemas (264 OpenAPI component definitions), 307 CLI
   commands, 14 static + 14 templated MCP resources, 11 prompts.
@@ -416,6 +417,29 @@
   `make ci` had drifted since the earlier loops (6 files unformatted plus 8
   clippy warnings in control-plane/operator code); this loop fixed them and
   `make ci` now passes end to end.
+- **Loop 827 shipped:** keyless cosign signing/verification in Images plus
+  chart OCI publishing to GHCR. `images.yml` now has `id-token: write`,
+  installs cosign v2.4.3 in all four publishing jobs, records buildx digests
+  via `--metadata-file`, and signs/verifies each image digest and the pushed
+  chart digest keyless through `scripts/cosign-release.sh` with the exact
+  GitHub OIDC identity. New `chart` job publishes via `scripts/chart-publish.sh`
+  (now writes `dist/chart-digest.txt`), uploads `release-chart` artifacts
+  (chart, docs, SBOM, secret scan, manifest, sums, bundle, digest), and is
+  selected by `changes` on `deploy/helm/**` or chart/release script changes.
+  `scripts/chart-sign.sh` supports `STRATUS_COSIGN_KEYLESS=1` and fixed cosign
+  v2.4 flags (`--insecure-ignore-tlog=true` for offline key verify, removed
+  `--use-signing-config`); `scripts/test-release-publishing.py` covers the
+  workflow wiring and script arguments and runs in `ci-local.sh`/`ci.yml`.
+  Local verification: release-publishing test passed, actionlint clean,
+  `chart-publish.sh` pushed/read back chart `0.1.0` to local Zot
+  (`sha256:d045ca33…`) and real cosign signed/verified it through both scripts;
+  Zot test manifests/signature removed (catalog baseline `[siren,
+  stratus/php, stratus/rust]`), temp keys removed. Live stack: `/up` 200, API
+  401/200, staging HTTP/HTTPS 200, 6 default pods, 0 Jobs, apps `[siren]`,
+  staging deployment 250, disk **~3.2 GiB free** on `/`; port-forwards
+  restarted detached. Next candidate: install rehearsal from the published
+  GHCR image defaults with pinned digests (and verify signed chart/image
+  artifacts with cosign) on kind.
 - **Loop 826 shipped:** made the repository public under Apache-2.0 and
   switched official publishing to GHCR (`ghcr.io/flakolefluk/stratus/*`).
   Recorded the registry decision in ADR-0008 and `docs/33`; updated runtime

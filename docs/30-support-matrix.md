@@ -37,9 +37,9 @@ build commands, ports, health checks, and env injection.
 | Clients: API/CLI/MCP | done | remote MCP + profiles |
 | Agent fleet: scopes, budgets, pins, approvals, usage, webhooks | done | ADR-0010 |
 | Multi-cluster routing + per-cluster gateways | done | managed resources local-only |
-| Published multi-arch images / cold install | blocked | needs registry decision/host |
+| Published multi-arch images / cold install | done (publishing) | GHCR images loop 826, OCI chart + keyless cosign loop 827; cold install still needs a real host |
 | Zot/BuildKit in install path | deferred | local harness loads binaries |
-| Keyless cosign | blocked | needs OIDC identity |
+| Keyless cosign | done | Images workflow signs/verifies images + chart with GitHub OIDC; `scripts/cosign-release.sh verify` (loop 827) |
 | Multi-node HA | blocked | needs nodes + Postgres HA operator |
 | DNS-01 real provider | blocked | needs DNS credentials |
 | Billing/invoices | out of scope v0.1 | usage attribution exists |

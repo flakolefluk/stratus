@@ -468,6 +468,7 @@
 | 824 | Full `make ci` parity after the gateway change | 13524 |
 | 825 | HTTPS `www.<apex>` custom-domain certificates | 13550 |
 | 826 | Public repo, GitHub Actions, and GHCR image publishing | 13598 |
+| 827 | Keyless cosign signing and chart OCI publishing | 13659 |
 
 The handoff and live state are in `docs/08-current-state.md`; the fleet
 runbook is `docs/14-agent-fleet-operations.md` and the failure-recovery runbook
