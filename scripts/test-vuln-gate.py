@@ -125,6 +125,7 @@ def main() -> int:
     check(images.count("scan-type: image") == 3, "Images should scan container images")
     check(release.count("scan-type: image") == 1, "Release should scan container images")
     check("scan-type: fs" in ci and "scan-ref: ." in ci, "CI should scan repository filesystem dependencies")
+    check("mkdir -p dist" in ci, "CI should create dist before the Trivy output step")
     check(images.count("scanners: vuln") == 3, "Images scans should only run vulnerability scanners")
     check(release.count("scanners: vuln") == 1, "Release scans should only run vulnerability scanners")
     check(ci.count("scanners: vuln") == 1, "CI scans should only run vulnerability scanners")

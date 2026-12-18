@@ -5571,12 +5571,6 @@ vertical slice.
 > new starts, so a running loop finishes) and stops on a no-commit iteration.
 > See `docs/09-session-performance.md` → **Ralph mode**.
 >
-> **Next candidates (loop 844+):** the release workflow, local release dry
-> run, offline release verifier, full CI parity, GitHub Actions SHA pinning,
-> vulnerability scanning gate, legacy GHCR cleanup tooling, Images dispatch
-> ergonomics, and base-image digest pinning from release manifests (loops
-> 831-843) are shipped locally. **No unblocked candidates remain.**
->
 > **Next candidate (loop 844+):** **external application-registry mode
 > hardening** (ADR-0012 decision made: bundled Zot + BuildKit default for
 > single-host; external registry/BuildKit first-class). Wire registry
