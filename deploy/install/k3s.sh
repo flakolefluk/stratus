@@ -81,6 +81,49 @@ elif [ -n "${STRATUS_WAKE_PROXY_IMAGE_REPOSITORY:-}" ]; then
     helm_args="$helm_args --set operator.wakeProxyImage.repository=$STRATUS_WAKE_PROXY_IMAGE_REPOSITORY"
 fi
 
+helm_escape() {
+    printf '%s' "$1" | sed 's/\\/\\\\/g; s/,/\\,/g'
+}
+
+if [ "${STRATUS_REGISTRY_MODE:-bundled}" = "external" ]; then
+    if [ -z "${STRATUS_REGISTRY_URL:-}" ]; then
+        echo "STRATUS_REGISTRY_MODE=external requires STRATUS_REGISTRY_URL" >&2
+        exit 1
+    fi
+    helm_args="$helm_args --set registry.enabled=false --set registry.url=$(helm_escape "$STRATUS_REGISTRY_URL")"
+    if [ -n "${STRATUS_REGISTRY_API_URL:-}" ]; then
+        helm_args="$helm_args --set registry.apiUrl=$(helm_escape "$STRATUS_REGISTRY_API_URL")"
+    fi
+    if [ -n "${STRATUS_REGISTRY_USERNAME:-}" ]; then
+        if [ -z "${STRATUS_REGISTRY_PASSWORD:-}" ]; then
+            echo "STRATUS_REGISTRY_USERNAME requires STRATUS_REGISTRY_PASSWORD" >&2
+            exit 1
+        fi
+        helm_args="$helm_args --set-string registry.credentials.username=$(helm_escape "$STRATUS_REGISTRY_USERNAME") --set-string registry.credentials.password=$(helm_escape "$STRATUS_REGISTRY_PASSWORD")"
+    fi
+    if [ "${STRATUS_REGISTRY_INSECURE:-false}" = "true" ]; then
+        helm_args="$helm_args --set registry.insecure=true"
+    fi
+    if [ -n "${STRATUS_REGISTRY_CA_FILE:-}" ]; then
+        if [ ! -r "$STRATUS_REGISTRY_CA_FILE" ]; then
+            echo "STRATUS_REGISTRY_CA_FILE is not readable: $STRATUS_REGISTRY_CA_FILE" >&2
+            exit 1
+        fi
+        helm_args="$helm_args --set-file registry.caCert=$STRATUS_REGISTRY_CA_FILE"
+    fi
+elif [ "${STRATUS_REGISTRY_MODE:-bundled}" != "bundled" ]; then
+    echo "STRATUS_REGISTRY_MODE must be bundled or external" >&2
+    exit 1
+fi
+
+if [ "${STRATUS_BUILDKIT_MODE:-bundled}" = "external" ] && [ -z "${STRATUS_BUILDKIT_ADDR:-}" ]; then
+    echo "STRATUS_BUILDKIT_MODE=external requires STRATUS_BUILDKIT_ADDR" >&2
+    exit 1
+fi
+if [ -n "${STRATUS_BUILDKIT_ADDR:-}" ]; then
+    helm_args="$helm_args --set buildkit.enabled=false --set buildkit.addr=$(helm_escape "$STRATUS_BUILDKIT_ADDR")"
+fi
+
 echo "Installing Stratus..."
 # shellcheck disable=SC2086
 helm upgrade --install "$RELEASE" "$CHART" \

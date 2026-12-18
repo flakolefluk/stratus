@@ -22,6 +22,24 @@ use super::build::{BuildBackend, BuildError, BuildOutput, BuildPlan};
 
 const DEFAULT_BUILDER_IMAGE: &str = "moby/buildkit:rootless";
 
+/// Push credentials for the configured application registry.
+#[derive(Clone, Debug, PartialEq)]
+pub struct RegistryAuth {
+    pub username: String,
+    pub password: String,
+}
+
+impl RegistryAuth {
+    pub fn from_env() -> Option<Self> {
+        let username = std::env::var("STRATUS_REGISTRY_USERNAME").ok()?;
+        let password = std::env::var("STRATUS_REGISTRY_PASSWORD").ok()?;
+        if username.trim().is_empty() {
+            return None;
+        }
+        Some(Self { username, password })
+    }
+}
+
 /// Whether a deployment should build from git.
 ///
 /// `true` requires a repository (the caller rejects the deploy without one),
@@ -137,14 +155,38 @@ impl BuildBackend for InClusterBuildBackend {
         let _ = crate::services::egress::ensure("build").await;
 
         let registry = registry_host(&plan.image);
-        let buildkitd_toml = if self.insecure_registry {
-            registry
-                .as_deref()
-                .map(|registry| format!("[registry.\"{registry}\"]\n  http = true\n"))
-                .unwrap_or_default()
-        } else {
-            String::new()
-        };
+        let registry_auth = registry
+            .as_deref()
+            .and_then(|host| RegistryAuth::from_env().map(|auth| (host.to_string(), auth)));
+        let registry_ca = std::env::var("STRATUS_REGISTRY_CA_CERT")
+            .ok()
+            .map(|pem| pem.trim().to_string())
+            .filter(|pem| !pem.is_empty());
+        let registry_auth_name = child_name(&name, "registry-auth");
+        let registry_ca_name = child_name(&name, "registry-ca");
+        let mut registry_hosts: Vec<String> = registry.iter().cloned().collect();
+        if let Some(base_host) = registry_host(&plan.base_image)
+            && !registry_hosts.contains(&base_host)
+        {
+            registry_hosts.push(base_host);
+        }
+        let buildkitd_toml = registry_hosts
+            .iter()
+            .map(|host| {
+                let mut lines = Vec::new();
+                if self.insecure_registry {
+                    lines.push("  http = true".to_string());
+                }
+                if registry_ca.is_some() {
+                    lines.push("  ca = [\"/etc/stratus-registry-ca/ca.crt\"]".to_string());
+                }
+                if lines.is_empty() {
+                    String::new()
+                } else {
+                    format!("[registry.\"{host}\"]\n{}\n", lines.join("\n"))
+                }
+            })
+            .collect::<String>();
 
         apply_config_map(
             &config_maps,
@@ -164,8 +206,18 @@ impl BuildBackend for InClusterBuildBackend {
             &name,
         )
         .await?;
+        if let Some(pem) = &registry_ca {
+            apply_config_map(&config_maps, &registry_ca_name, &self.namespace, "ca.crt", pem, &name).await?;
+        }
         apply_secret(&secrets, &git_name, &self.namespace, self.git_token.as_deref(), &name).await?;
         apply_build_secrets(&secrets, &build_secrets_name, &self.namespace, &build_secrets, &name).await?;
+        if let Some((host, auth)) = &registry_auth {
+            let config = BTreeMap::from([(
+                "config.json".to_string(),
+                crate::services::registry::docker_config_json(host, &auth.username, &auth.password),
+            )]);
+            apply_build_secrets(&secrets, &registry_auth_name, &self.namespace, &config, &name).await?;
+        }
 
         let job = job_manifest(
             &name,
@@ -181,6 +233,8 @@ impl BuildBackend for InClusterBuildBackend {
             &self.builder_image,
             plan,
             self.cache_pvc.as_deref(),
+            registry_auth.as_ref().map(|_| registry_auth_name.as_str()),
+            registry_ca.as_ref().map(|_| registry_ca_name.as_str()),
             self.insecure_registry,
             self.timeout,
         );
@@ -200,6 +254,8 @@ impl BuildBackend for InClusterBuildBackend {
                 &[&dockerfile_name, &buildkitd_name],
                 &git_name,
                 &build_secrets_name,
+                registry_auth.as_ref().map(|_| registry_auth_name.as_str()),
+                registry_ca.as_ref().map(|_| registry_ca_name.as_str()),
             )
             .await;
             return Err(BuildError::BuildJob(error.to_string()));
@@ -215,6 +271,8 @@ impl BuildBackend for InClusterBuildBackend {
             &[&dockerfile_name, &buildkitd_name],
             &git_name,
             &build_secrets_name,
+            registry_auth.as_ref().map(|_| registry_auth_name.as_str()),
+            registry_ca.as_ref().map(|_| registry_ca_name.as_str()),
         )
         .await;
         let logs = redact_build_secrets(&raw_logs, &build_secrets);
@@ -281,6 +339,8 @@ fn job_manifest(
     builder_image: &str,
     plan: &BuildPlan,
     cache_pvc: Option<&str>,
+    registry_auth_secret: Option<&str>,
+    registry_ca_config_map: Option<&str>,
     insecure_registry: bool,
     timeout: Duration,
 ) -> Job {
@@ -406,11 +466,20 @@ fi\n";
                         image: Some(builder_image.to_string()),
                         image_pull_policy: Some("IfNotPresent".to_string()),
                         command: Some(vec!["sh".to_string(), "-c".to_string(), build_script]),
-                        env: Some(vec![EnvVar {
-                            name: "BUILDKITD_FLAGS".to_string(),
-                            value: Some(buildkit_flags.to_string()),
-                            ..Default::default()
-                        }]),
+                        env: Some(
+                            vec![EnvVar {
+                                name: "BUILDKITD_FLAGS".to_string(),
+                                value: Some(buildkit_flags.to_string()),
+                                ..Default::default()
+                            }]
+                            .into_iter()
+                            .chain(registry_auth_secret.map(|_| EnvVar {
+                                name: "DOCKER_CONFIG".to_string(),
+                                value: Some("/run/stratus-registry".to_string()),
+                                ..Default::default()
+                            }))
+                            .collect(),
+                        ),
                         volume_mounts: Some(
                             vec![
                                 VolumeMount {
@@ -438,6 +507,18 @@ fi\n";
                             .chain((!build_secret_ids.is_empty()).then(|| VolumeMount {
                                 name: "build-secrets".to_string(),
                                 mount_path: "/run/stratus-secrets".to_string(),
+                                read_only: Some(true),
+                                ..Default::default()
+                            }))
+                            .chain(registry_auth_secret.map(|_| VolumeMount {
+                                name: "registry-auth".to_string(),
+                                mount_path: "/run/stratus-registry".to_string(),
+                                read_only: Some(true),
+                                ..Default::default()
+                            }))
+                            .chain(registry_ca_config_map.map(|_| VolumeMount {
+                                name: "registry-ca".to_string(),
+                                mount_path: "/etc/stratus-registry-ca".to_string(),
                                 read_only: Some(true),
                                 ..Default::default()
                             }))
@@ -492,6 +573,23 @@ fi\n";
                             secret: Some(SecretVolumeSource {
                                 secret_name: Some(build_secrets_secret.to_string()),
                                 default_mode: Some(0o440),
+                                ..Default::default()
+                            }),
+                            ..Default::default()
+                        }))
+                        .chain(registry_auth_secret.map(|name| Volume {
+                            name: "registry-auth".to_string(),
+                            secret: Some(SecretVolumeSource {
+                                secret_name: Some(name.to_string()),
+                                default_mode: Some(0o440),
+                                ..Default::default()
+                            }),
+                            ..Default::default()
+                        }))
+                        .chain(registry_ca_config_map.map(|name| Volume {
+                            name: "registry-ca".to_string(),
+                            config_map: Some(k8s_openapi::api::core::v1::ConfigMapVolumeSource {
+                                name: name.to_string(),
                                 ..Default::default()
                             }),
                             ..Default::default()
@@ -645,6 +743,8 @@ async fn cleanup(
     config_map_names: &[&str],
     secret_name: &str,
     build_secrets_name: &str,
+    registry_auth_name: Option<&str>,
+    registry_ca_name: Option<&str>,
 ) {
     let _ = jobs
         .delete(
@@ -658,8 +758,14 @@ async fn cleanup(
     for config_map in config_map_names {
         let _ = config_maps.delete(config_map, &DeleteParams::default()).await;
     }
+    if let Some(registry_ca_name) = registry_ca_name {
+        let _ = config_maps.delete(registry_ca_name, &DeleteParams::default()).await;
+    }
     let _ = secrets.delete(secret_name, &DeleteParams::default()).await;
     let _ = secrets.delete(build_secrets_name, &DeleteParams::default()).await;
+    if let Some(registry_auth_name) = registry_auth_name {
+        let _ = secrets.delete(registry_auth_name, &DeleteParams::default()).await;
+    }
 }
 
 /// A child Kubernetes object name kept within the 63-character limit.
@@ -866,6 +972,8 @@ mod tests {
             "moby/buildkit:rootless",
             &plan,
             None,
+            None,
+            None,
             true,
             Duration::from_secs(600),
         );
@@ -918,6 +1026,8 @@ mod tests {
             "moby/buildkit:rootless",
             &plan,
             Some("stratus-build-cache"),
+            None,
+            None,
             true,
             Duration::from_secs(600),
         );
@@ -976,6 +1086,8 @@ mod tests {
             "moby/buildkit:rootless",
             &plan,
             None,
+            None,
+            None,
             true,
             Duration::from_secs(600),
         );
@@ -1007,6 +1119,64 @@ mod tests {
             Some("php-private-build-manual-9-secrets")
         );
         assert_eq!(secret.default_mode, Some(0o440));
+    }
+
+    #[test]
+    fn manifest_mounts_registry_push_credentials_and_ca() {
+        let plan = plan_for("siren", "manual-10", "siren", "registry.example.com:5000");
+        let job = job_manifest(
+            "siren-build-manual-10",
+            "default",
+            "flakolefluk/siren",
+            "main",
+            None,
+            "siren-build-manual-10-git",
+            "siren-build-manual-10-secrets",
+            &[],
+            "siren-build-manual-10-dockerfile",
+            "siren-build-manual-10-buildkitd",
+            "moby/buildkit:rootless",
+            &plan,
+            None,
+            Some("siren-build-manual-10-registry-auth"),
+            Some("siren-build-manual-10-registry-ca"),
+            false,
+            Duration::from_secs(600),
+        );
+        let pod = job.spec.expect("job spec").template.spec.expect("pod spec");
+        let build = &pod.containers[0];
+        let script = build.command.as_ref().expect("command").join(" ");
+        assert!(!script.contains("registry.insecure=true"));
+        assert!(
+            build
+                .env
+                .as_ref()
+                .expect("env")
+                .iter()
+                .any(|env| env.name == "DOCKER_CONFIG" && env.value.as_deref() == Some("/run/stratus-registry"))
+        );
+        let mounts = build.volume_mounts.as_ref().expect("mounts");
+        assert!(mounts.iter().any(|mount| mount.name == "registry-auth"
+            && mount.mount_path == "/run/stratus-registry"
+            && mount.read_only == Some(true)));
+        assert!(mounts.iter().any(|mount| mount.name == "registry-ca"
+            && mount.mount_path == "/etc/stratus-registry-ca"
+            && mount.read_only == Some(true)));
+        let volumes = pod.volumes.as_ref().expect("volumes");
+        let auth = volumes
+            .iter()
+            .find(|volume| volume.name == "registry-auth")
+            .and_then(|volume| volume.secret.as_ref())
+            .expect("registry auth secret volume");
+        assert_eq!(auth.secret_name.as_deref(), Some("siren-build-manual-10-registry-auth"));
+        assert_eq!(auth.default_mode, Some(0o440));
+        assert!(volumes.iter().any(|volume| {
+            volume.name == "registry-ca"
+                && volume
+                    .config_map
+                    .as_ref()
+                    .is_some_and(|cm| cm.name == "siren-build-manual-10-registry-ca")
+        }));
     }
 
     #[test]

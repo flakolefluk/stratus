@@ -209,16 +209,41 @@ application registry chosen at install time (ADR-0012):
 | **External registry** | `--set registry.enabled=false --set registry.url=<registry> --set buildkit.enabled=false --set buildkit.addr=<addr>` | Multi-node/HA, multi-cluster, durable/shared registry (ECR/Harbor/GHCR/OCIR/central Zot) | Requires TLS/credentials and image pull secrets; node/build network access; operator owns registry HA/backups |
 
 The chart renders the bundled Zot Deployment/PVC and rootless BuildKit only
-when enabled; external mode wires `STRATUS_REGISTRY` and `STRATUS_BUILDKIT_ADDR`
-from the values. `STRATUS_REGISTRY_URL`, `STRATUS_REGISTRY_USERNAME`, and
-`STRATUS_REGISTRY_PASSWORD` configure the control-plane registry API (prune)
-for an external registry; private image pulls use environment registry
-credentials (`imagePullSecrets`). Switching modes does not copy existing
-images: rebuild/redeploy existing environments after switching.
+when enabled; external mode wires `STRATUS_REGISTRY`, `STRATUS_REGISTRY_URL`,
+`STRATUS_REGISTRY_INSECURE`, and optional `registry.credentials.*` /
+`registry.caCert` into the control plane.
 
-> External-registry credential/pull-secret automation, k3s installer flags,
-> and live validation are tracked in `docs/08`/`docs/23`; the bundled-Zot
-> default is the supported single-host path for the first cold install.
+- **External registry values:** `--set registry.enabled=false --set
+  registry.url=registry.example.com:5000 --set
+  registry.credentials.username=robot --set
+  registry.credentials.password=... --set registry.caCert="$(cat ca.pem)"`
+  (use `registry.insecure=true` for plain HTTP or an untrusted cert, and
+  `registry.apiUrl=http://...` when the retention API is not
+  `https://<url>`).
+- **Builds and pulls:** the control plane writes a short-lived per-Job
+  `config.json` Secret, mounts it at `/run/stratus-registry` with
+  `DOCKER_CONFIG` so BuildKit pushes with those credentials, and writes the
+  optional CA into buildkitd config for the push/base-image hosts. On rollout
+  it idempotently creates `stratus-registry-pull`
+  (`kubernetes.io/dockerconfigjson`) in the namespace and attaches it to
+  environment `imagePullSecrets` and deploy/schedule command Jobs; existing
+  environment pull secrets are preserved. The control plane retention API
+  uses the same username/password plus `STRATUS_REGISTRY_URL` and optional
+  `STRATUS_REGISTRY_CA_CERT`.
+- **Installer:** `STRATUS_REGISTRY_MODE=external` requires
+  `STRATUS_REGISTRY_URL`; optional `STRATUS_REGISTRY_API_URL`,
+  `STRATUS_REGISTRY_USERNAME` + `STRATUS_REGISTRY_PASSWORD`,
+  `STRATUS_REGISTRY_INSECURE=true`, and `STRATUS_REGISTRY_CA_FILE` (PEM path)
+  map to the values above. `STRATUS_BUILDKIT_MODE=external` +
+  `STRATUS_BUILDKIT_ADDR` (or just the address) disables bundled BuildKit.
+  Private-registry TLS still needs node trust (e.g. k3s `registries.yaml`)
+  for kubelet pulls; `imagePullSecrets` carries credentials, not a CA bundle.
+- **Migration:** switching modes does not copy existing images;
+  rebuild/redeploy existing environments after switching.
+
+> Live authenticated build/push/pull end-to-end validation against a private
+> registry is tracked in `docs/08`/`docs/23`; the bundled-Zot default is the
+> supported single-host path for the first cold install.
 
 Rehearse the published release on a local kind cluster before installing on a
 real host: `scripts/rehearse-ghcr-install.sh` (`make ghcr-rehearsal`) resolves

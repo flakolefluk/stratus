@@ -39,6 +39,8 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - run: sh -n deploy/install/k3s.sh
+      - run: bash -n scripts/test-k3s-installer.sh
+      - run: bash scripts/test-k3s-installer.sh
       - run: sh -n deploy/images/php/php-entrypoint
       - run: bash -n scripts/assemble-release.sh
       - run: bash -n scripts/build-php-image.sh

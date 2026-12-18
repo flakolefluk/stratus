@@ -14398,3 +14398,41 @@ Owner approved executing the loop-841 legacy GHCR cleanup on 2026-12-18.
   moves `main` to a newer manifest for each runtime image, rerun the
   ghcr-cleanup plan/apply to delete the remaining legacy `0.1.0`/short-`sha`
   versions before the first release. Chart `0.1.0` is already removed.
+
+## External application-registry hardening (loop 844)
+
+- **Shipped:** control-plane external registry hardening (ADR-0012):
+  `registry.rs` scheme-aware API URL/credentials/insecure/CA + generated
+  `dockerconfigjson` pull secret (`stratus-registry-pull`); `build_job.rs`
+  mounts per-Job push `config.json` (`DOCKER_CONFIG=/run/stratus-registry`),
+  optional CA ConfigMap, and buildkitd HTTP/CA config for both push and
+  base-image registry hosts; `deployment.rs` attaches/applies the generated
+  pull secret on rollout/rollback and command/schedule Jobs;
+  `build_plans.rs` uses configured `STRATUS_REGISTRY`; chart
+  `registry.credentials.*`/`apiUrl`/`insecure`/`caCert` wiring; k3s installer
+  `STRATUS_REGISTRY_MODE=external`/`STRATUS_BUILDKIT_*` flags; new
+  `scripts/test-k3s-installer.sh` + `chart-check.sh` external assertions; docs
+  12/23/33/38 updated. Tests control plane **381** (+3), domain 64.
+- **Live kind probe:** authenticated throwaway Zot on host `127.0.0.1:5051`
+  (`robot`/`s3cret`; anonymous 401, auth 200). Control plane restarted with
+  `STRATUS_REGISTRY=host.docker.internal:5051` + username/password/insecure and
+  throwaway app `loop844-ext` / env `loop844-ext-main` / external DB
+  `loop844-ext-db`. `GET .../build-plan` exposed
+  `host.docker.internal:5051/loop844-ext:HEAD`. Build Job
+  `loop844-ext-build-manual-373` had
+  `DOCKER_CONFIG=/run/stratus-registry`, `registry-auth` volume, and Secret
+  `loop844-ext-build-manual-373-registry-auth` (`config.json` with
+  `host.docker.internal:5051` + base64 `robot:s3cret`). Base-image HTTP 5050
+  and push registry 5051 resolved in buildkitd config after the base-host fix.
+- **Not completed:** full authenticated push/pull deploy. Kind node `/var`
+  hit 100% during image extraction (host reached ~300 MiB free and OrbStack
+  stopped); recovery pruned unused node images, restarted the node, recreated
+  the missing containerd snapshot dir `6271`, reloaded
+  `moby/buildkit:rootless`, restored `/tmp/start-cp-keyfile.sh`, operator, and
+  port-forwards. Verified `chart-check: all renders passed`, `k3s installer
+  checks passed`, control-plane `cargo test --lib` 381 passed. Cleanup: app
+  `loop844-ext` deleted 204, `loop844_ext` dropped, Zot auth container/temp
+  dir/git daemon removed; 0 Jobs, 6 default pods, apps `[siren]`, API health
+  ok, staging HTTP 200, disk ~3.1 GiB free on `/`.
+- **Next candidate:** finish the live authenticated external-registry
+  build/push/pull deploy proof.

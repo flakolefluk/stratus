@@ -317,6 +317,23 @@ fn pull_secrets_from(spec: &serde_json::Value) -> Option<Vec<LocalObjectReferenc
     }
 }
 
+/// Configured pull secrets plus the generated registry pull secret when the
+/// image comes from the credentialed application registry.
+async fn pull_secrets_for_image(
+    client: &kube::Client,
+    namespace: &str,
+    spec: &serde_json::Value,
+    image: &str,
+) -> Result<Option<Vec<LocalObjectReference>>, String> {
+    let mut secrets = pull_secrets_from(spec).unwrap_or_default();
+    if let Some(name) = crate::services::registry::ensure_pull_secret(client, namespace, image).await? {
+        if !secrets.iter().any(|reference| reference.name == name) {
+            secrets.push(LocalObjectReference { name });
+        }
+    }
+    Ok((!secrets.is_empty()).then_some(secrets))
+}
+
 impl DeployTarget for OperatorDeployTarget {
     async fn run_commands(&self, plan: &BuildPlan, build: &BuildOutput) -> Result<(), String> {
         let Some(environment) = self
@@ -328,7 +345,8 @@ impl DeployTarget for OperatorDeployTarget {
             return Ok(());
         };
 
-        let pull_secrets = pull_secrets_from(&environment.data);
+        let pull_secrets =
+            pull_secrets_for_image(&self.client, &self.namespace, &environment.data, &build.image).await?;
 
         // A staged command applies to the deployment that stages it, exactly
         // like staged variables: the command runs before the rollout patch.
@@ -524,6 +542,18 @@ impl DeployTarget for OperatorDeployTarget {
             spec.insert("env".to_string(), serde_json::Value::Object(env));
         }
         spec.insert("image".to_string(), json!(build.image));
+        let applied_spec = self
+            .environments()
+            .get_opt(&self.environment)
+            .await
+            .map_err(|error| error.to_string())?
+            .and_then(|environment| environment.data.get("spec").cloned())
+            .unwrap_or_else(|| json!({}));
+        if let Some(pull_secrets) =
+            pull_secrets_for_image(&self.client, &self.namespace, &applied_spec, &build.image).await?
+        {
+            spec.insert("imagePullSecrets".to_string(), json!(pull_secrets));
+        }
 
         let environment = self
             .environments()
@@ -596,6 +626,10 @@ impl DeployTarget for OperatorDeployTarget {
             .cloned()
             .unwrap_or_default();
         spec.insert("image".to_string(), json!(image));
+        let base = serde_json::Value::Object(spec.clone());
+        if let Some(pull_secrets) = pull_secrets_for_image(&self.client, &self.namespace, &base, image).await? {
+            spec.insert("imagePullSecrets".to_string(), json!(pull_secrets));
+        }
 
         self.environments()
             .patch(
@@ -618,8 +652,6 @@ impl DeployTarget for OperatorDeployTarget {
         else {
             return Ok(());
         };
-
-        let pull_secrets = pull_secrets_from(&environment.data);
 
         let command = staged_or_applied(
             &self.pending,
@@ -655,6 +687,7 @@ impl DeployTarget for OperatorDeployTarget {
                         .unwrap_or("main")
                 )
             });
+        let pull_secrets = pull_secrets_for_image(&self.client, &self.namespace, &environment.data, &image).await?;
 
         let env = environment
             .data
@@ -810,7 +843,7 @@ impl DeployTarget for OperatorDeployTarget {
         else {
             return Ok(None);
         };
-        let pull_secrets = pull_secrets_from(&environment.data);
+        let pull_secrets = pull_secrets_for_image(&self.client, &self.namespace, &environment.data, image).await?;
         let env = environment
             .data
             .pointer("/spec/env")

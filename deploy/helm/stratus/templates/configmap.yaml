@@ -15,6 +15,14 @@ data:
   {{- end }}
   STRATUS_DEFAULT_REGION: "us-east-1"
   STRATUS_REGISTRY: {{ default (printf "%s-registry:5000" (include "stratus.fullname" .)) .Values.registry.url | quote }}
+  {{- if .Values.registry.enabled }}
+  STRATUS_REGISTRY_INSECURE: "true"
+  {{- else }}
+  STRATUS_REGISTRY_INSECURE: {{ .Values.registry.insecure | quote }}
+  {{- if .Values.registry.apiUrl }}
+  STRATUS_REGISTRY_URL: {{ .Values.registry.apiUrl | quote }}
+  {{- end }}
+  {{- end }}
   STRATUS_BUILDKIT_ADDR: {{ default (printf "tcp://%s-buildkit:1234" (include "stratus.fullname" .)) .Values.buildkit.addr | quote }}
   STRATUS_BUILD_IN_CLUSTER: {{ .Values.build.inCluster | quote }}
   STRATUS_BUILD_IMAGE: {{ .Values.build.image | quote }}

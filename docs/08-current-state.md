@@ -246,6 +246,7 @@
 - **841** legacy GHCR tag cleanup tooling (`scripts/ghcr-legacy-cleanup.py` plan/apply with base-image/release/`main`/full-SHA protection, `ghcr-cleanup.yml` guarded workflow_dispatch, offline fake-API `scripts/test-ghcr-cleanup.py`; docs 20/23/38/07/19; action pins 65 refs/11 actions/6 files; actual deletion owner-bound; no service restart)
 - **842** Images `workflow_dispatch` image selection and `force_all` inputs (empty dispatch diffs HEAD commit instead of rebuilding all, explicit selectors fail closed, workflow selection logic executed against temp git repos in `test-release-publishing.py`; docs 38/20/23/18/07/19 updated; no workflow dispatched, no service restart)
 - **843** base-image digest pinning from release manifests (`STRATUS_BASE_IMAGE_MANIFEST`; runtime specs declare `base_image_manifest_key`; control plane parses `release.base_images` fail-closed, pins Rust/PHP `FROM ...@sha256:...` unless explicit registry override wins; build-plan API exposes `base_image`; deploy preflight rejects bad manifests with 422; live kind API/cleanup verified)
+- **844** external application-registry mode hardening: build Job push credentials via `DOCKER_CONFIG` (`config.json` Secret), registry CA/insecure buildkitd config for push + base-image hosts, automatic `stratus-registry-pull` dockerconfigjson Secret attached to deployed environment specs/pods/command Jobs, chart `registry.credentials`/`apiUrl`/`insecure`/`caCert` wiring, k3s installer `STRATUS_REGISTRY_MODE=external`/`STRATUS_BUILDKIT_*` flags, build-plan uses configured registry, chart/installer tests; live Job manifest + auth Secret verified, full authenticated push/pull deploy pending (kind node disk exhaustion/OrbStack stop during probe)
 
 > Remaining v1.0: a real host and multi-node HA (keyless cosign shipped loop 827).
 >
@@ -307,9 +308,13 @@
   (started 11:50Z) was still building at loop close, so the signed
   `0.1.0` control-plane digest and the default-verified rehearsal await it.
 - **Live dev environment:** kind `stratus` (v1.32.2), one operator process, one
-  control plane (control plane restarted detached at loop 843 with the
-  base-image manifest pinning binary, restored `/tmp/start-cp-keyfile.sh`
-  overrides; manifest test launchers removed; prior loop 825 apex
+  control plane (control plane restarted detached at loop 844 with the
+  external-registry hardening binary, then restored to the original
+  `/tmp/start-cp-keyfile.sh` launcher; kind node restarted and
+  `moby/buildkit:rootless` reloaded after the probe's disk exhaustion;
+  port-forwards restarted; `/tmp/start-cp-keyfile.sh` overrides intact;
+  rebuilt via watchdog on the SSD warm target and copied to `/tmp`; same
+  `/tmp/stratus-key`; loop 825 apex
   `www.` certificate SAN issuance source, rebuilt via watchdog on the SSD
   warm target and copied to `/tmp`; same `/tmp/start-cp-keyfile.sh` and
   `/tmp/stratus-key`; loop 825 HTTPS `www.<apex>` certificate probe (gateway
@@ -442,6 +447,45 @@
   `make ci` had drifted since the earlier loops (6 files unformatted plus 8
   clippy warnings in control-plane/operator code); this loop fixed them and
   `make ci` now passes end to end.
+- **Loop 844 shipped:** external application-registry hardening (ADR-0012).
+  Control plane: `registry.rs` exposes `host()`/`insecure()`/credentials,
+  scheme-aware API base URL (https unless insecure), optional
+  `STRATUS_REGISTRY_CA_CERT`, `docker_config_json`, `image_uses_registry`, and
+  `ensure_pull_secret` (idempotently applies `stratus-registry-pull`
+  `kubernetes.io/dockerconfigjson`); `build_job.rs` writes a per-Job
+  `-registry-auth` Secret (`config.json`) mounted at `/run/stratus-registry`
+  with `DOCKER_CONFIG`, mounts optional CA ConfigMap, and writes buildkitd
+  registry config (HTTP/CA) for both the output registry and the base-image
+  registry; `deployment.rs` automatically adds/injects the generated pull
+  secret into environment CR `imagePullSecrets`, deploy/schedule/post-deploy
+  command Jobs, rollout/rollback; `build_plans.rs` uses the configured
+  registry instead of a hardcoded host. Chart:
+  `registry.credentials.{username,password}`, `registry.apiUrl`,
+  `registry.insecure`, `registry.caCert` wired into the ConfigMap/Secret;
+  bundled Zot stays HTTP, external defaults to HTTPS. Installer: k3s
+  `STRATUS_REGISTRY_MODE=external` (+ URL/API URL/credentials/insecure/CA file)
+  and `STRATUS_BUILDKIT_MODE=external`/`STRATUS_BUILDKIT_ADDR` flags with
+  fail-closed validation. Tests/scripts: `scripts/chart-check.sh` asserts
+  external registry/credentials/CA/bundled defaults; new
+  `scripts/test-k3s-installer.sh` (fake helm/kubectl) wired into
+  `scripts/ci-local.sh` and `ci.yml`; registry/build_job unit tests added
+  (control plane **381** tests; domain 64). Docs 12/23/33/38 updated.
+  Verification: `chart-check: all renders passed`, `k3s installer checks
+  passed`, `cargo test --lib` 381 passed, release binary rebuilt via watchdog
+  (SSD target). Live kind probe: authenticated Zot on host `127.0.0.1:5051`
+  (`robot`/`s3cret`, 401 anonymous/200 auth), build Job for throwaway
+  `loop844-ext` had `DOCKER_CONFIG=/run/stratus-registry`, `registry-auth`
+  volume, and Secret `config.json` with correct registry host/base64 auth;
+  buildkitd config resolved both push registry 5051 and HTTP base-image
+  registry 5050. Full push/pull deploy did not complete: kind node disk filled
+  during extraction (triggered OrbStack stop); recovery pruned node images,
+  reloaded `moby/buildkit:rootless` after recreating missing snapshot dir
+  6271, restored original launcher/operator/port-forwards. Cleanup: app
+  `loop844-ext` deleted 204, `loop844_ext` dropped, Zot auth container/temp
+  dir/git daemon removed, 0 Jobs, 6 default pods, apps `[siren]`, API health
+  `ok`, staging HTTP **200**, disk **~3.6 GiB free** on `/` (~1.5 TiB SSD).
+  Next candidate: finish live authenticated external-registry build/push/pull
+  deploy proof.
 - **Loop 843 shipped:** optional base-image digest pinning sourced from a
   release manifest. `packages/runtime-specs/{laravel-rust,php-laravel}.yaml`
   declare `base_image_manifest_key` (`rust`, `php-{php_version}-{server}`) and
@@ -5571,21 +5615,26 @@ vertical slice.
 > new starts, so a running loop finishes) and stops on a no-commit iteration.
 > See `docs/09-session-performance.md` → **Ralph mode**.
 >
-> **Next candidate (loop 844+):** **external application-registry mode
-> hardening** (ADR-0012 decision made: bundled Zot + BuildKit default for
-> single-host; external registry/BuildKit first-class). Wire registry
-> push/pull credentials into chart/control-plane build Jobs and environment
-> pull secrets, add k3s installer env flags for external mode, validate
-> against an external/private registry (e.g. local host Zot as external),
-> update docs/12/23/33/38 and add workflow snapshot/chart tests. Remaining
-> items stay owner/environment-bound: first real `v0.1.0` tag push (owner
-> decision), real-host cold install/acceptance, multi-node/HA validation,
-> public ACME/DNS credentials, Zot/BuildKit fresh-install validation and
-> shared Reverb presence. Legacy GHCR cleanup execution was approved and run
-> on 2026-12-18 (plan **50319525485**, apply **50319640187**: deleted 6 legacy
-> versions — short `sha-9346012` / `sha-5a0a7a2` snapshots and chart `0.1.0`;
-> runtime `0.1.0` tags remain on protected `main` versions until the next
-> rebuild moves `main`, then rerun plan/apply). A fresh loop should exit with
+> **Next candidate (loop 845+):** **finish live external/private-registry
+> validation** for the loop-844 external application-registry hardening:
+> serve a local authenticated Zot (host port 5051) and a throwaway PHP fixture
+> with `STRATUS_REGISTRY=host.docker.internal:5051`,
+> `STRATUS_REGISTRY_USERNAME`/`STRATUS_REGISTRY_PASSWORD`,
+> `STRATUS_REGISTRY_INSECURE=true` to prove an authenticated in-cluster build
+> pushes the image, `stratus-registry-pull` is created and attached to the
+> Environment CR/pod, and `/up` serves through the gateway. Loop 844 already
+> shipped the code/chart/installer/tests and verified the build Job manifest
+> (`DOCKER_CONFIG=/run/stratus-registry`, `registry-auth` Secret volume,
+> correct push auth config) live; the full push/pull probe stopped at kind
+> node disk exhaustion and an OrbStack stop (node recovered, stale snapshot
+> 6271 recreated, `moby/buildkit:rootless` reloaded into kind).
+> Remaining items stay owner/environment-bound: first real `v0.1.0` tag push
+> (owner decision), real-host cold install/acceptance, multi-node/HA
+> validation, public ACME/DNS credentials, shared Reverb presence. Legacy
+> GHCR cleanup execution was approved and run on 2026-12-18 (plan
+> **50319525485**, apply **50319640187**: deleted 6 legacy versions; runtime
+> `0.1.0` tags remain on protected `main` versions until the next rebuild
+> moves `main`, then rerun plan/apply). A fresh loop should exit with
 > `NO_UNBLOCKED_CANDIDATES` only if no candidate above is wanted.
 >
 > **Shipped at loop 843:** base-image digest pinning from release manifests —

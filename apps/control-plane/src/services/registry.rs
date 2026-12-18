@@ -1,26 +1,53 @@
-//! Registry image retention.
+//! Registry image retention and credentials.
 //!
 //! Builds push `{registry}/{application-slug}:{commit}`. Every build is close to
 //! a gigabyte, so old tags have to go. Retention keeps every tag an environment
 //! currently runs and the last `keep` deployments per environment, then deletes
 //! the rest through the registry's OCI distribution API.
+//!
+//! External registries can require credentials and TLS. The same settings feed
+//! build Jobs (push credentials), deployed environment pods (a generated
+//! `kubernetes.io/dockerconfigjson` pull secret), and the retention API.
 
+use std::collections::BTreeMap;
+
+use base64::Engine;
+use k8s_openapi::ByteString;
+use k8s_openapi::api::core::v1::Secret;
+use k8s_openapi::apimachinery::pkg::apis::meta::v1::ObjectMeta;
+use kube::api::{Api, Patch, PatchParams};
 use serde_json::{Value, json};
 
 use crate::models::{Application, Deployment, Environment};
 
+/// Docker-registry pull secret created in the environment's namespace.
+pub const PULL_SECRET_NAME: &str = "stratus-registry-pull";
+
+/// Registry host used for tenant application images.
+pub fn host() -> String {
+    std::env::var("STRATUS_REGISTRY").unwrap_or_else(|_| "stratus-registry:5000".to_string())
+}
+
+/// Whether the application registry uses plain HTTP / an untrusted certificate.
+pub fn insecure() -> bool {
+    std::env::var("STRATUS_REGISTRY_INSECURE")
+        .map(|value| value != "false")
+        .unwrap_or(true)
+}
+
 /// Where the registry API lives. Image references use the registry host from
 /// `STRATUS_REGISTRY`, while the API itself may need a different address.
 fn base_url() -> String {
-    std::env::var("STRATUS_REGISTRY_URL").unwrap_or_else(|_| {
-        format!(
-            "http://{}",
-            std::env::var("STRATUS_REGISTRY").unwrap_or_else(|_| "stratus-registry:5000".to_string())
-        )
-    })
+    if let Ok(url) = std::env::var("STRATUS_REGISTRY_URL") {
+        if !url.trim().is_empty() {
+            return url;
+        }
+    }
+    let scheme = if insecure() { "http" } else { "https" };
+    format!("{scheme}://{}", host())
 }
 
-fn credentials() -> Option<(String, String)> {
+pub fn credentials() -> Option<(String, String)> {
     let username = std::env::var("STRATUS_REGISTRY_USERNAME").ok()?;
     let password = std::env::var("STRATUS_REGISTRY_PASSWORD").ok()?;
 
@@ -29,6 +56,72 @@ fn credentials() -> Option<(String, String)> {
     } else {
         Some((username, password))
     }
+}
+
+/// A Docker `config.json` document for a single registry credential.
+pub fn docker_config_json(host: &str, username: &str, password: &str) -> String {
+    let auth = base64::engine::general_purpose::STANDARD.encode(format!("{username}:{password}"));
+
+    json!({
+        "auths": {
+            host: {
+                "username": username,
+                "password": password,
+                "auth": auth,
+            }
+        }
+    })
+    .to_string()
+}
+
+/// Whether an image reference lives in `registry`.
+pub fn image_uses_registry(image: &str, registry: &str) -> bool {
+    image
+        .split_once('/')
+        .is_some_and(|(image_registry, _)| image_registry == registry)
+}
+
+/// Ensure the namespace has a pull secret for the configured registry
+/// credentials. Returns the secret name when `image` comes from that registry
+/// and credentials are configured.
+pub async fn ensure_pull_secret(client: &kube::Client, namespace: &str, image: &str) -> Result<Option<String>, String> {
+    let registry = host();
+    if !image_uses_registry(image, &registry) {
+        return Ok(None);
+    }
+    let Some((username, password)) = credentials() else {
+        return Ok(None);
+    };
+    let config = docker_config_json(&registry, &username, &password);
+    let encoded = base64::engine::general_purpose::STANDARD.encode(config.as_bytes());
+    let secret = Secret {
+        metadata: ObjectMeta {
+            name: Some(PULL_SECRET_NAME.to_string()),
+            namespace: Some(namespace.to_string()),
+            labels: Some(BTreeMap::from([(
+                "stratus.dev/component".to_string(),
+                "registry-pull".to_string(),
+            )])),
+            ..Default::default()
+        },
+        type_: Some("kubernetes.io/dockerconfigjson".to_string()),
+        data: Some(BTreeMap::from([(
+            ".dockerconfigjson".to_string(),
+            ByteString(encoded.into_bytes()),
+        )])),
+        ..Default::default()
+    };
+    let secrets: Api<Secret> = Api::namespaced(client.clone(), namespace);
+    secrets
+        .patch(
+            PULL_SECRET_NAME,
+            &PatchParams::apply("stratus-control-plane").force(),
+            &Patch::Apply(secret),
+        )
+        .await
+        .map_err(|error| format!("registry pull secret: {error}"))?;
+
+    Ok(Some(PULL_SECRET_NAME.to_string()))
 }
 
 /// Deployment windows kept per environment when nothing else references a tag.
@@ -62,17 +155,22 @@ struct Registry {
 }
 
 impl Registry {
-    fn connect() -> Self {
-        let client = reqwest::Client::builder()
-            .timeout(std::time::Duration::from_secs(30))
-            .build()
-            .unwrap_or_default();
+    fn connect() -> Result<Self, String> {
+        let mut builder = reqwest::Client::builder().timeout(std::time::Duration::from_secs(30));
+        if let Ok(pem) = std::env::var("STRATUS_REGISTRY_CA_CERT")
+            && !pem.trim().is_empty()
+        {
+            let certificate = reqwest::Certificate::from_pem(pem.as_bytes())
+                .map_err(|error| format!("STRATUS_REGISTRY_CA_CERT is not valid PEM: {error}"))?;
+            builder = builder.add_root_certificate(certificate);
+        }
+        let client = builder.build().map_err(|error| format!("registry client: {error}"))?;
 
-        Self {
+        Ok(Self {
             base: base_url().trim_end_matches('/').to_string(),
             client,
             auth: credentials(),
-        }
+        })
     }
 
     fn request(&self, method: reqwest::Method, path: &str) -> reqwest::RequestBuilder {
@@ -197,7 +295,7 @@ async fn referenced_tags(application: &Application, keep: usize) -> Result<Vec<S
 /// `apply = false` reports what would be deleted without calling the registry's
 /// delete endpoint.
 pub async fn prune(application: Option<&str>, keep: usize, apply: bool) -> Result<Value, String> {
-    let registry = Registry::connect();
+    let registry = Registry::connect()?;
     let applications = match application {
         Some(slug) => Application::query()
             .filter(Application::slug.eq(slug))
@@ -283,7 +381,36 @@ pub async fn prune(application: Option<&str>, keep: usize, apply: bool) -> Resul
 
 #[cfg(test)]
 mod tests {
-    use super::{parse_image, retention};
+    use super::{docker_config_json, image_uses_registry, parse_image, retention};
+    use base64::Engine;
+
+    #[test]
+    fn docker_config_encodes_credentials_for_the_registry() {
+        let config = docker_config_json("registry.example.com:5000", "robot", "s3cret");
+        let value: serde_json::Value = serde_json::from_str(&config).expect("docker config json");
+        let entry = value
+            .pointer("/auths/registry.example.com:5000")
+            .expect("registry auth entry");
+        assert_eq!(entry["username"], "robot");
+        assert_eq!(entry["password"], "s3cret");
+        assert_eq!(
+            entry["auth"],
+            base64::engine::general_purpose::STANDARD.encode("robot:s3cret")
+        );
+    }
+
+    #[test]
+    fn images_are_matched_by_exact_registry_host() {
+        assert!(image_uses_registry(
+            "registry.example.com:5000/siren:manual-1",
+            "registry.example.com:5000"
+        ));
+        assert!(!image_uses_registry(
+            "ghcr.io/flakolefluk/stratus/control-plane:0.1.0",
+            "registry.example.com:5000"
+        ));
+        assert!(!image_uses_registry("siren:manual-1", "registry.example.com:5000"));
+    }
 
     #[test]
     fn parses_registry_image_references() {

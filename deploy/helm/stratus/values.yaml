@@ -298,6 +298,18 @@ registry:
   enabled: true
   # Used when enabled=false (external OCI registry host:port).
   url: ""
+  # Registry API base URL for retention (defaults to https://<url>, or
+  # http://<url> when insecure=true).
+  apiUrl: ""
+  # Credentials for external registry pushes, retention, and generated
+  # environment pull secrets. Leave empty for an anonymous/bundled registry.
+  credentials:
+    username: ""
+    password: ""
+  # Plain HTTP / untrusted TLS for an external registry. Bundled Zot is HTTP.
+  insecure: false
+  # PEM CA bundle for a private external registry (build Jobs + retention).
+  caCert: ""
   image: ghcr.io/project-zot/zot:latest
   storage: 10Gi
 

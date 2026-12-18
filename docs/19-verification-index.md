@@ -484,6 +484,7 @@
 | 841 | Legacy GHCR tag cleanup tooling | 14222 |
 | 842 | Publishing workflow dispatch inputs | 14268 |
 | 843 | Base-image digest pinning from the release manifest | 14313 |
+| 844 | External application-registry hardening | 14402 |
 
 The handoff and live state are in `docs/08-current-state.md`; the fleet
 runbook is `docs/14-agent-fleet-operations.md` and the failure-recovery runbook

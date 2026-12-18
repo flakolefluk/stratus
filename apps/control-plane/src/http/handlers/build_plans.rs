@@ -49,12 +49,13 @@ pub async fn show(application: Application, Query(query): Query<BuildPlanQuery>)
     }
 
     let base_image = base_image_override(&application.runtime, |key| std::env::var(key).ok());
+    let registry = crate::services::registry::host();
     match plan_for_runtime_with_root(
         &application.runtime,
         &application.slug,
         "HEAD",
         &application.slug,
-        "stratus-registry:5000",
+        &registry,
         base_image.as_deref(),
         application.build_command_list(),
         (!variables.is_empty()).then_some(&variables),

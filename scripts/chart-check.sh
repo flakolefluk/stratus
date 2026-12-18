@@ -52,6 +52,56 @@ render external-dependencies \
     --set registry.url=registry.example.com:5000 \
     --set buildkit.enabled=false \
     --set buildkit.addr=tcp://buildkit.example.com:1234
+ruby - "$OUT/external-dependencies.yaml" <<'RUBY'
+require "yaml"
+docs = YAML.load_stream(File.read(ARGV[0])).compact
+names = docs.select { |d| d.is_a?(Hash) && %w[Deployment PersistentVolumeClaim].include?(d["kind"]) }
+  .map { |d| d.dig("metadata", "name") }
+raise "external registry still rendered bundled Zot: #{names.inspect}" if names.any? { |n| n.include?("registry") }
+raise "external BuildKit still rendered bundled BuildKit: #{names.inspect}" if names.any? { |n| n.include?("buildkit") }
+config = docs.select { |d| d.is_a?(Hash) && d["kind"] == "ConfigMap" }.find { |d| d["data"] && d["data"].key?("STRATUS_REGISTRY") }
+data = config.fetch("data")
+raise "external registry did not set STRATUS_REGISTRY: #{data["STRATUS_REGISTRY"].inspect}" unless data["STRATUS_REGISTRY"] == "registry.example.com:5000"
+raise "external HTTPS registry did not set insecure=false: #{data["STRATUS_REGISTRY_INSECURE"].inspect}" unless data["STRATUS_REGISTRY_INSECURE"] == "false"
+if data.key?("STRATUS_REGISTRY_URL")
+  raise "external registry should not set an API URL by default: #{data["STRATUS_REGISTRY_URL"].inspect}"
+end
+puts "    external registry values verified"
+RUBY
+render external-credentials \
+    --set registry.enabled=false \
+    --set registry.url=registry.example.com:5000 \
+    --set registry.apiUrl=http://registry.example.com:5000 \
+    --set registry.insecure=true \
+    --set registry.credentials.username=robot \
+    --set registry.credentials.password=s3cret \
+    --set registry.caCert="-----BEGIN CERTIFICATE-----"
+ruby - "$OUT/external-credentials.yaml" <<'RUBY'
+require "yaml"
+docs = YAML.load_stream(File.read(ARGV[0])).compact
+config = docs.select { |d| d.is_a?(Hash) && d["kind"] == "ConfigMap" }.find { |d| d["data"] && d["data"].key?("STRATUS_REGISTRY") }
+data = config.fetch("data")
+raise "external insecure registry wrong value: #{data["STRATUS_REGISTRY_INSECURE"].inspect}" unless data["STRATUS_REGISTRY_INSECURE"] == "true"
+raise "external registry API URL missing: #{data["STRATUS_REGISTRY_URL"].inspect}" unless data["STRATUS_REGISTRY_URL"] == "http://registry.example.com:5000"
+secret = docs.select { |d| d.is_a?(Hash) && d["kind"] == "Secret" }.find { |d| d["stringData"] && d["stringData"].key?("STRATUS_REGISTRY_USERNAME") }
+entries = secret.fetch("stringData")
+raise "registry username not wired" unless entries["STRATUS_REGISTRY_USERNAME"] == "robot"
+raise "registry password not wired" unless entries["STRATUS_REGISTRY_PASSWORD"] == "s3cret"
+raise "registry CA not wired" unless entries["STRATUS_REGISTRY_CA_CERT"] == "-----BEGIN CERTIFICATE-----"
+puts "    external registry credentials and CA verified"
+RUBY
+render bundled-registry-defaults
+ruby - "$OUT/bundled-registry-defaults.yaml" <<'RUBY'
+require "yaml"
+docs = YAML.load_stream(File.read(ARGV[0])).compact
+config = docs.select { |d| d.is_a?(Hash) && d["kind"] == "ConfigMap" }.find { |d| d["data"] && d["data"].key?("STRATUS_REGISTRY") }
+data = config.fetch("data")
+raise "bundled registry should use HTTP Zot: #{data["STRATUS_REGISTRY_INSECURE"].inspect}" unless data["STRATUS_REGISTRY_INSECURE"] == "true"
+raise "bundled registry default host wrong: #{data["STRATUS_REGISTRY"].inspect}" unless data["STRATUS_REGISTRY"] == "stratus-registry:5000"
+secret = docs.select { |d| d.is_a?(Hash) && d["kind"] == "Secret" }.find { |d| d["stringData"] && d["stringData"].key?("APP_KEY") }
+raise "registry credentials should be absent by default" if secret["stringData"].key?("STRATUS_REGISTRY_USERNAME")
+puts "    bundled registry defaults verified"
+RUBY
 render image-policy \
     --set isolation.imagePolicy.enabled=true \
     --set isolation.imagePolicy.requireDigest=true \

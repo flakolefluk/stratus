@@ -580,3 +580,18 @@ scripts/cosign-release.sh verify-sbom ghcr.io/flakolefluk/stratus/control-plane@
   `sha-9346012`/`sha-5a0a7a2` snapshots and chart `0.1.0`); runtime `0.1.0`
   tags still share protected `main` versions and need a follow-up cleanup
   after each image's next rebuild moves `main`.
+
+## Application registry vs platform images
+
+Published Stratus platform images and the OCI chart always come from GHCR.
+Tenant application images built from Git use the application registry chosen
+at install time (ADR-0012): bundled Zot (single-host default) or an external
+registry (`registry.enabled=false`, `registry.url`, optional
+`registry.credentials.*`, `registry.apiUrl`, `registry.insecure`,
+`registry.caCert`; external BuildKit via `buildkit.enabled=false` +
+`buildkit.addr`). The control plane writes per-Job BuildKit push credentials
+(`DOCKER_CONFIG` Secret), generates and attaches `stratus-registry-pull` for
+environment pulls, and the k3s installer exposes
+`STRATUS_REGISTRY_MODE=external` plus `STRATUS_BUILDKIT_ADDR`. Switching
+registries does not copy images; rebuild/redeploy existing environments. See
+docs/12 for the operator runbook and docs/08 for live verification status.

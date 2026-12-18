@@ -68,10 +68,13 @@ bash -n scripts/dev-check.sh
 bash -n scripts/dev.sh
 bash -n scripts/preflight.sh
 bash -n scripts/test-backup-control-plane.sh
+bash -n scripts/test-k3s-installer.sh
 bash -n scripts/rehearse-disaster-recovery.sh
 bash -n scripts/rehearse-ghcr-install.sh
 bash -n scripts/release-dry-run.sh
+bash -n scripts/test-k3s-installer.sh
 bash scripts/test-backup-control-plane.sh
+bash scripts/test-k3s-installer.sh
 python3 -m py_compile scripts/fleet-rehearsal.py scripts/test-fleet-rehearsal.py
 python3 scripts/test-fleet-rehearsal.py
 python3 -m py_compile scripts/capacity-plan.py scripts/test-capacity-plan.py

@@ -22,14 +22,19 @@
   release manifest via `STRATUS_BASE_IMAGE_MANIFEST` (runtime specs declare
   their manifest keys; malformed manifests fail closed and explicit registry
   overrides still win; loop 843).
-- [ ] **decision made (ADR-0012) — implementation hardening pending** Put
-  Zot/BuildKit in the install path: bundled Zot + rootless BuildKit is the
-  default for single-host/quickstart installs (single-cluster/non-HA), while
-  external registry/BuildKit is a first-class configurable mode
-  (`registry.enabled=false` + `registry.url`, `buildkit.enabled=false` +
-  `buildkit.addr`). Remaining: external push/pull credentials and automatic
-  pull-secret wiring, k3s installer flags, live validation with an external
-  registry, and runbook migration note.
+- [ ] **decision made (ADR-0012) — hardening shipped, live private-registry
+  proof pending** Put Zot/BuildKit in the install path: bundled Zot + rootless
+  BuildKit is the default for single-host/quickstart installs
+  (single-cluster/non-HA), while external registry/BuildKit is a first-class
+  configurable mode (`registry.enabled=false` + `registry.url`,
+  `buildkit.enabled=false` + `buildkit.addr`). Loop 844 wired chart
+  credentials/CA/insecure/API URL, control-plane build Job push credentials
+  (`DOCKER_CONFIG` config.json Secret), automatic `stratus-registry-pull`
+  pull secret attachment to environment CR/pods/command Jobs, buildkitd
+  HTTP/CA for push + base-image hosts, k3s installer
+  `STRATUS_REGISTRY_MODE=external`/`STRATUS_BUILDKIT_*` flags, and
+  chart/installer tests; live Job manifest + auth Secret verified, full
+  authenticated push/pull deploy still needs a clean live run.
 - [x] Keyless cosign signing and verification: the `Images` workflow signs
   every pushed image (runtime + base) and the published OCI chart keyless with
   GitHub Actions OIDC (Fulcio/Rekor), verifies each signature against the exact

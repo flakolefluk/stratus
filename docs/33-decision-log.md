@@ -27,7 +27,7 @@
 - 0009: `packages/terraform-provider/`.
 - 0010: `services/tokens`, `effects`, `approvals`, `api_usage`, MCP, docs 13/14/21/25.
 - 0011: `packages/runtime-specs/php-laravel.yaml`, `deploy/images/php/`, docs/37.
-- 0012: `deploy/helm/stratus/values.yaml` (`registry.*`, `buildkit.*`), `deploy/install/k3s.sh`, `docs/12`.
+- 0012: `deploy/helm/stratus/values.yaml` (`registry.*`, `buildkit.*`), `deploy/install/k3s.sh`, `docs/12`; loop 844 adds `registry.{credentials,apiUrl,insecure,caCert}`, build Job push auth + automatic `stratus-registry-pull`, installer external-mode flags, and chart/installer checks.
 
 ## Open decisions
 
@@ -47,9 +47,11 @@
   rootless BuildKit is the default for single-host/quickstart installs;
   external registry/BuildKit is a first-class configurable mode
   (`registry.enabled=false` + `registry.url`,
-  `buildkit.enabled=false` + `buildkit.addr`). Remaining implementation
-  hardening is tracked in docs/08 (external credentials/pull-secret wiring,
-  k3s installer flags, live validation).
+  `buildkit.enabled=false` + `buildkit.addr`). Hardening shipped in loop 844
+  (chart credentials/CA/insecure wiring, build Job `DOCKER_CONFIG` push
+  Secret, automatic `stratus-registry-pull` pull secret attachment, k3s
+  installer external-mode flags, chart/installer tests); remaining is the
+  full live authenticated external-registry build/push/pull proof in docs/08.
 - HA topology and Postgres HA operator choice.
 - DNS-01 provider and credential model.
 - Billing/invoice scope for v1.0 (usage attribution exists today).
