@@ -19,6 +19,9 @@ public/build
 *.log
 # Extracted taste canvases stay local (not published)
 taste/
+# Local-only taste tooling (MIT upstream; kept out of the Apache-2.0 repo)
+.agents/skills/extract-taste/
+.agents/skills/refine-taste/
 .idea
 .vscode
 
