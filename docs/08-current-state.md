@@ -5852,3 +5852,16 @@ diagnosing the stream stalls if they persist with CPU headroom.
 - `deploy/helm/stratus/crds/stratus.yaml`
 - `docs/07-m1-cluster-validation.md` — detailed validation record
 - `docs/06-m0-scaffold.md` — scaffold and remaining work
+## Pending follow-up tasks
+
+- **Upgrade GitHub Actions to Node 24-compatible releases (not part of the
+  loop-827 signing/chart work).** GitHub annotations report
+  `actions/checkout@v4` targeting deprecated Node.js 20 (forced onto Node 24),
+  and the same warning applies to `actions/upload-artifact@v4`,
+  `azure/setup-helm@v4`, `actions/setup-go@v5`, and the docker/cosign actions.
+  Upgrade every `uses:` action in `.github/workflows/{ci,images,provider-release}.yml`
+  to the latest Node 24-compatible major (verify each action's current major),
+  update workflow snapshot assertions in `scripts/test-php-image.py` and
+  `scripts/test-release-publishing.py` if they name action versions, run
+  `actionlint` + local `make ci`, and confirm the annotations disappear on the
+  next CI/Images run.
