@@ -17,9 +17,10 @@ Shipped and verified:
 - Multi-cluster routing, per-cluster gateways, local-image install smoke test.
 
 Still needed for v0.1 launch: a real host + domain, DNS-01 with real
-credentials, and a fresh-host acceptance run (published multi-arch images,
-OCI chart publishing, and keyless cosign signing shipped in loops 826/827).
-See `docs/23-launch-checklist.md`.
+credentials, a fresh-host acceptance run (published multi-arch images, OCI
+chart publishing, and keyless cosign signing shipped in loops 826/827), an
+owner-approved form-first UI redesign, and fresh-install remote MCP deployment
+plus end-to-end agent-first verification. See `docs/23-launch-checklist.md`.
 
 ## v0.2 — ship it to a stranger
 

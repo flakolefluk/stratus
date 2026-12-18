@@ -122,7 +122,17 @@
 
 ## 5. Agent fleet
 
-- [x] Remote MCP + profiles + client setup; `/llms.txt`.
+- [x] Remote MCP + profiles + client setup; `/llms.txt` (dev stack).
+- [ ] **fresh-install remote MCP** Deploy/publish the remote MCP server with
+  the chart and installer (Images target, Deployment/Service, route/proxy and
+  `STRATUS_MCP_URL` wiring — today it is a host process at
+  `/tmp/stratus-mcp --http` and control-plane `/mcp` is 404), refresh the
+  stale `docs/13` limits section, and verify end to end on the dev stack and
+  fresh host: agent token scopes/budgets/pins/`require_approval`, destructive
+  `428`/dry-run/`confirm`, `202` approval → human decision via dashboard and
+  signed no-login link → single-use `X-Stratus-Approval` retry, agent cannot
+  decide approvals or mint human tokens, usage attribution/spikes/webhooks,
+  and `read`/`deploy`/`admin` profiles.
 - [x] Effect gate, dry-run, action approvals, deployment approvals.
 - [x] Usage attribution/series/spikes/cost/CSV and dashboard/CLI/MCP surfaces.
 - [x] Retrying signed webhooks (approvals, budgets, spikes, expiry, audit),
@@ -169,6 +179,15 @@
 
 ## 8. Final acceptance
 
+- [ ] **UI redesign + owner approval** — replace the scaffold dashboard
+  (per-page inline headers, no app shell) with a designed, form-first product
+  UI (app shell/navigation, dashboard, applications/environments/deployments,
+  approvals inbox, tokens/usage, resources, audit; dense settings and
+  create/edit forms with validation, dirty/disabled/pending/error states,
+  multi-step sections, tables, empty/loading states, responsive, accessible,
+  dark/light). Use the `extract-taste` canvases in `taste/` (GitHub, Linear,
+  Spotify, Netflix, Shopify) for visual direction; present screenshots for
+  owner review and iterate until explicitly approved before tagging.
 - [ ] Fresh host, fresh cluster, published images, domain + TLS, Siren deploy,
   database, cache, queue, Reverb, preview, backup/restore, agent deploy with an
   approval, usage + webhook verification.

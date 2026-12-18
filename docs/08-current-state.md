@@ -5627,14 +5627,37 @@ vertical slice.
 > new starts, so a running loop finishes) and stops on a no-commit iteration.
 > See `docs/09-session-performance.md` → **Ralph mode**.
 >
-> **Next candidate:** none unblocked. Loop 845 finished the last unblocked
-> item (authenticated external/private-registry live validation, including the
-> pull-secret `string_data` and CR `imagePullSecrets` string-list fixes).
+> **Next candidates (unblocked, added 2026-12-18):**
+>
+> 1. **CI Go dependency CVE fix** — `main` CI `50338222743` fails the
+>    Vulnerability policy gate on HIGH CVEs in `packages/terraform-provider/go.mod`
+>    (`golang.org/x/crypto` 0.50.0 → 0.52/0.55, `x/net` 0.52.0 → 0.64.0,
+>    `x/text` 0.36.0 → 0.41.0, `x/mod` 0.35.0 → 0.40.0, `google.golang.org/grpc`
+>    1.79.3 → 1.83.2/1.85); bump deps, `go mod tidy`, run provider tests.
+> 2. **Agent-first fresh-install + end-to-end verification** — remote MCP is
+>    only a host process in dev (`/tmp/stratus-mcp --http 127.0.0.1:8081`);
+>    chart/k3s/Images do not deploy or publish it and control-plane `/mcp` is
+>    404 while `mcp-config`/`/llms.txt` advertise `<base>/mcp`. Package/publish
+>    the MCP image + chart Deployment/Service/route and `STRATUS_MCP_URL`,
+>    refresh stale `docs/13` limits, and live-verify agent token scopes/budgets/
+>    pins/`require_approval`, destructive gate (428/dry-run/confirm), 202
+>    approval → human decide via dashboard/signed link → single-use
+>    `X-Stratus-Approval` retry, agent cannot decide approvals/mint human
+>    tokens, usage attribution/spikes/webhooks, and MCP profiles.
+> 3. **UI redesign for owner approval** — current dashboard is a scaffold (37
+>    pages, 3 shared components, 10-line CSS, repeated inline headers/link
+>    lists, no app shell, form surfaces unpolished). `extract-taste` and
+>    `refine-taste` skills are installed in `.agents/skills/`; taste canvases
+>    for GitHub, Linear, Spotify, Netflix, Shopify are being built in `taste/`.
+>    Then build the form-first Stratus UI (dense settings/create/edit forms,
+>    validation/dirty/pending/error states, approvals, tables) and present
+>    screenshots for explicit owner approval before any `v0.1.0` tag.
+>
 > Remaining items are owner/environment-bound: first real `v0.1.0` tag push
 > (owner decision; legacy `0.1.0` GHCR cleanup follow-up after `main` moves),
 > real-host cold install/acceptance, multi-node/HA validation, public ACME/DNS
 > credentials, and shared Reverb presence. A fresh loop should exit with
-> `NO_UNBLOCKED_CANDIDATES` unless a new unblocked candidate is added above.
+> `NO_UNBLOCKED_CANDIDATES` only if no candidate above is wanted.
 >
 > **Shipped at loop 845:** authenticated external-registry push/pull deploy
 > proof — fixed `registry::ensure_pull_secret` to use `string_data` (no
