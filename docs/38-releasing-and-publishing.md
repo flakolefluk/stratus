@@ -400,6 +400,15 @@ tooled in `scripts/ghcr-legacy-cleanup.py` (offline-tested by
   `fetch-depth: 0` so release tags are visible and only `packages: write` +
   `contents: read` permissions. Any deletion run must be reviewed by the owner
   first; API errors abort non-zero.
+- **Execution record (owner-approved, 2026-12-18):** plan run
+  **50319525485** found 6 removable versions; guarded apply run
+  **50319640187** deleted them: `control-plane`, `operator`, `gateway`, and
+  `wake-proxy` short-tag versions `sha-9346012`, `wake-proxy`
+  `sha-5a0a7a2`, and the legacy chart version `charts/stratus:0.1.0`
+  (6 versions across 5 packages, 55 kept). Runtime `0.1.0`/`main` tags share
+  a protected `main` package version and therefore remain until the next
+  rebuild moves `main`; re-run plan/apply then to delete those legacy
+  versions. Base images and signature/attestation versions were untouched.
 
 Do not delete toolchain base-image tags (`rust:1.100-bookworm`,
 `php:*-bookworm`) or signed image versions that a release manifest references.
@@ -563,5 +572,8 @@ scripts/cosign-release.sh verify-sbom ghcr.io/flakolefluk/stratus/control-plane@
 - [ ] First release run on a real `vX.Y.Z` tag and GHCR rehearsal of its
   published digests recorded in `docs/07`.
 - [ ] Real-host cold-install acceptance recorded in `docs/07`.
-- [ ] Run the legacy `0.1.0` GHCR cleanup (owner go-ahead required) before the
-  first release.
+- [ ] Run the legacy `0.1.0` GHCR cleanup fully before the first release:
+  owner-approved apply run **50319640187** deleted 6 legacy versions (short
+  `sha-9346012`/`sha-5a0a7a2` snapshots and chart `0.1.0`); runtime `0.1.0`
+  tags still share protected `main` versions and need a follow-up cleanup
+  after each image's next rebuild moves `main`.

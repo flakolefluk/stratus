@@ -14376,3 +14376,25 @@ manifest:
   multi-node HA, public ACME/DNS, Zot/BuildKit install path, shared Reverb
   presence); a fresh loop should exit with `NO_UNBLOCKED_CANDIDATES` unless a
   decision unlocks one.
+
+## Legacy GHCR cleanup execution (owner-approved)
+
+Owner approved executing the loop-841 legacy GHCR cleanup on 2026-12-18.
+
+- **Plan:** `gh workflow run ghcr-cleanup.yml --ref main -f apply=false` →
+  run **50319525485** (7s, success); `plan: 6 versions to delete, 55 kept`.
+  Removable: `control-plane`/`operator`/`gateway`/`wake-proxy`
+  short-`sha-9346012`, `wake-proxy` `sha-5a0a7a2`, and
+  `charts/stratus:0.1.0`.
+- **Apply:** `gh workflow run ghcr-cleanup.yml --ref main -f apply=true -f
+  confirm=delete-legacy-ghcr-tags` → run **50319640187** (12s, success):
+  deleted 6 versions across 5 packages (`control-plane`,
+  `operator`, `gateway`, `wake-proxy` ×2, `charts/stratus`), 55 versions
+  kept. No base-image (`rust`/`php`), signature/attestation, or `main`/
+  full-SHA versions were touched.
+- **Remaining caveat:** runtime `0.1.0` tags are still attached to package
+  versions that also carry the protected `main` tag (the current main
+  manifest), so they were intentionally kept. Once the next Images rebuild
+  moves `main` to a newer manifest for each runtime image, rerun the
+  ghcr-cleanup plan/apply to delete the remaining legacy `0.1.0`/short-`sha`
+  versions before the first release. Chart `0.1.0` is already removed.

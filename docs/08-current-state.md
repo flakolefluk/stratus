@@ -5577,12 +5577,15 @@ vertical slice.
 > ergonomics, and base-image digest pinning from release manifests (loops
 > 831-843) are shipped locally. **No unblocked candidates remain.**
 >
-> **Blocked/owner-bound:** first real `v0.1.0` tag push and execution of the
-> legacy GHCR cleanup (tooling shipped loop 841; owner decision), real-host
-> cold install/acceptance, multi-node/HA validation, public ACME/DNS
+> **Blocked/owner-bound:** first real `v0.1.0` tag push (owner decision),
+> real-host cold install/acceptance, multi-node/HA validation, public ACME/DNS
 > credentials, Zot/BuildKit install-path decision, and shared Reverb presence.
-> A fresh loop should exit with `NO_UNBLOCKED_CANDIDATES` unless a decision
-> unlocks one.
+> Legacy GHCR cleanup execution was approved and run on 2026-12-18 (plan
+> **50319525485**, apply **50319640187**: deleted 6 legacy versions — short
+> `sha-9346012` / `sha-5a0a7a2` snapshots and chart `0.1.0`; runtime `0.1.0`
+> tags remain on protected `main` versions until the next rebuild moves
+> `main`, then rerun plan/apply). A fresh loop should exit with
+> `NO_UNBLOCKED_CANDIDATES` unless a decision unlocks one.
 >
 > **Shipped at loop 843:** base-image digest pinning from release manifests —
 > runtime-spec `base_image_manifest_key` declarations, fail-closed
