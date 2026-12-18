@@ -179,8 +179,8 @@
 
 ## 8. Final acceptance
 
-- [ ] **UI redesign + owner approval (all pages migrated, awaiting final
-  review)** — dark operator theme synthesized from local `extract-taste`
+- [x] **UI redesign + owner approval (owner-approved for v0.1, 2026-12-18)** —
+  dark operator theme synthesized from local `extract-taste`
   canvases (GitHub, Linear, Spotify, Netflix, Shopify; local-only/not
   committed), shared sidebar/topbar shell, form-first primitives, and all
   Inertia pages migrated (pass 1 loop 846: auth pages, Dashboard,
@@ -188,9 +188,9 @@
   loop 847: all 31 remaining pages + ResourceGrants). Every action is a pill
   button with consistent row/form alignment; dense settings/create forms have
   labels/hints/help/error states, switches, grouped panels, tables, empty
-  states, responsive sidebar drawer, accessible focus rings. Remaining before
-  checkbox: owner review/final sign-off; explicitly approve before tagging
-  `v0.1.0`.
+  states, responsive sidebar drawer, accessible focus rings. **Owner approved
+  the UI for v0.1 on 2026-12-18;** remaining `v0.1.0` gates are host/domain
+  acceptance and fresh-install remote MCP verification.
 - [ ] Fresh host, fresh cluster, published images, domain + TLS, Siren deploy,
   database, cache, queue, Reverb, preview, backup/restore, agent deploy with an
   approval, usage + webhook verification.

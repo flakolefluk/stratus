@@ -14499,7 +14499,7 @@ Owner approved executing the loop-841 legacy GHCR cleanup on 2026-12-18.
   decisions (first `v0.1.0` tag push/follow-up GHCR cleanup, real-host cold
   install, multi-node/HA, public ACME/DNS, shared Reverb presence).
 
-## Form-first operator UI pass 1 (awaiting owner approval)
+## Form-first operator UI pass 1 (owner-approved for v0.1)
 
 Taste references for GitHub, Linear, Spotify, Netflix, and Shopify were
 extracted locally with `extract-taste` into `taste/<slug>/` (canvases and
@@ -14542,10 +14542,10 @@ Verification (2026-12-18, live dev stack):
   no horizontal overflow at 1440 or 390; form field names and POST actions on
   rewritten pages match the previous files (checked via diff); `/organizations/local`
   and the new `/definitely-not-a-page` Error page verified.
-- Status: **awaiting owner approval** — `docs/23` UI checkbox remains
-  unchecked; no tag/release created.
+- Status: **approved by owner for v0.1** (2026-12-18) — `docs/23` UI gate
+  checked; no tag/release created yet.
 
-## Form-first operator UI pass 2 — all remaining pages migrated (awaiting owner approval)
+## Form-first operator UI pass 2 — all remaining pages migrated (owner-approved for v0.1)
 
 Migrated the remaining 31 Inertia scaffold pages plus the shared
 `ResourceGrants` component onto the shared dark operator shell/components:
@@ -14588,5 +14588,5 @@ Verification (2026-12-18, live dev stack):
   + mobile) refreshed locally under `/tmp/stratus-ui-shots/`.
 - `Route` row TLS actions aligned inline; `Platform` deliveries link moved to
   header action; environment/organization long-form sections visually reviewed.
-- Status: **awaiting final owner approval** — UI gate checkbox in `docs/23`
-  remains unchecked; local commits only, not pushed/tagged yet.
+- Status: **owner-approved for v0.1** (2026-12-18) — `docs/23` UI gate marked
+  complete; commits pushed to `main`; no release/tag created yet.

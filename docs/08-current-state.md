@@ -459,8 +459,8 @@
   `make ci` had drifted since the earlier loops (6 files unformatted plus 8
   clippy warnings in control-plane/operator code); this loop fixed them and
   `make ci` now passes end to end.
-- **Loop 847 shipped (UI pass 2 — all remaining pages migrated, awaiting
-  owner approval):** migrated all 31 remaining scaffold pages (Environments
+- **Loop 847 shipped (UI pass 2 — all remaining pages migrated, owner-approved
+  for v0.1):** migrated all 31 remaining scaffold pages (Environments
   Show + subpages, Organizations Show/Index, Invitations, Databases/Caches/
   Queues/Buckets + ResourceGrants, Applications Resources/Import/Notifications,
   Routes, Schedules, Audit, Usage, Search, Deployments/Previews/Notifications/
@@ -470,8 +470,9 @@
   `build`, restarted control plane, 25-route authenticated crawl 0 console
   errors/no overflow, field/action parity vs `HEAD` (0 missing across all 31
   files), refreshed screenshots in `/tmp/stratus-ui-shots/`, docs/07 note
-  added. Local commit only; UI approval gate still unchecked.
-- **Loop 846 shipped (UI pass 1 — awaiting owner approval):** form-first
+  added. **Owner approved the UI for v0.1 on 2026-12-18**; UI gate checked
+  in `docs/23` and commits pushed to `main`.
+- **Loop 846 shipped (UI pass 1 — owner-approved for v0.1):** form-first
   operator UI foundation and core pages. Local-only `extract-taste`/
   `refine-taste` skills (MIT, gitignored) + five local taste canvases
   (`taste/{github,linear,spotify,netflix,shopify}`) synthesized into a dark
@@ -486,7 +487,7 @@
   compatibility CSS. Verified: `npm run types:check`, `npm run build`, control
   plane restart on new manifest, headless Chrome screenshots desktop+mobile,
   21-route crawl 0 console errors/no overflow, form field/action parity.
-  **Awaiting owner approval before checking the docs/23 UI gate.**
+  **Owner approved the UI for v0.1 on 2026-12-18** (`docs/23` gate checked).
 - **Loop 844 shipped:** external application-registry hardening (ADR-0012).
   Control plane: `registry.rs` exposes `host()`/`insecure()`/credentials,
   scheme-aware API base URL (https unless insecure), optional
@@ -5657,11 +5658,10 @@ vertical slice.
 >
 > **Next candidates (status 2026-12-18):**
 >
-> 1. **Owner review of UI pass 1** — screenshots are local under
->    `/private/var/folders/m6/mldwxfvj3s95sh3wzr_35mm80000gn/T/stratus-ui-shots/`
->    and the live dashboard is at `http://127.0.0.1:8000/`; iterate on form
->    surfaces/legacy page migrations after owner review, then check the
->    `docs/23` UI gate. No v0.1.0 tag until explicitly approved.
+> 1. ~~**Owner review of UI pass 1**~~ **Done** — owner approved the
+>    form-first UI for v0.1 on 2026-12-18 (all 31 remaining pages migrated in
+>    loop 847; screenshots in `/tmp/stratus-ui-shots/`; `docs/23` UI gate
+>    checked; commits pushed to `main`). No v0.1.0 tag yet.
 > 2. **Agent-first fresh-install + end-to-end verification** — remote MCP is
 >    only a host process in dev (`/tmp/stratus-mcp --http 127.0.0.1:8081`);
 >    chart/k3s/Images do not deploy or publish it and control-plane `/mcp` is
