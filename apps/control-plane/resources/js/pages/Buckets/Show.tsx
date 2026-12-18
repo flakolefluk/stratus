@@ -1,5 +1,19 @@
+import { Link } from '@inertiajs/react';
 import { useState, type ChangeEvent } from 'react';
+
 import AuditTimeline, { type AuditEntry } from '../../components/AuditTimeline';
+import { Icon } from '../../components/icons';
+import {
+    Alert,
+    EmptyState,
+    Field,
+    Input,
+    Page,
+    PageHeader,
+    Panel,
+    PanelHeader,
+    Textarea,
+} from '../../components/ui';
 
 type Bucket = {
     id: number;
@@ -70,387 +84,472 @@ export default function BucketShow({
     }
 
     return (
-        <main className="mx-auto max-w-3xl p-8">
-            <a className="text-sm underline" href={`/applications/${application.slug}/resources`}>
-                {application.name} resources
-            </a>
+        <Page>
+            <div className="ui-crumbs">
+                <Link className="ui-link" href={`/applications/${application.slug}/resources`}>
+                    {application.name} resources
+                </Link>
+                <span>/</span>
+                <span className="text-[var(--ink-muted)]">{bucket.name}</span>
+            </div>
 
-            <h1 className="mt-4 text-3xl font-semibold">{bucket.name}</h1>
+            <PageHeader
+                eyebrow="Object storage"
+                title={bucket.name}
+                subtitle={
+                    <span className="ui-mono">
+                        {bucket.endpoint} · {bucket.bucket_name} · {bucket.region}
+                    </span>
+                }
+            />
+
             {!credentials_ready ? (
-                <p className="mt-2 rounded border border-red-300 bg-red-50 p-3 text-sm text-red-800">
+                <Alert tone="danger" className="mb-4">
                     Credentials are missing for this bucket. Set the access and secret keys under
                     Settings and credentials before using it.
-                </p>
+                </Alert>
             ) : null}
-            <p className="mt-1 text-sm text-neutral-500">
-                {bucket.endpoint} · {bucket.bucket_name} · {bucket.region}
-            </p>
 
             {error ? (
-                <p className="mt-4 rounded-lg border border-red-300 bg-red-50 p-3 text-sm text-red-800">
+                <Alert tone="danger" className="mb-4">
                     {error}
-                </p>
+                </Alert>
             ) : null}
 
-            <form method="get" action={`/buckets/${bucket.name}`} className="mt-6 flex items-end gap-3">
-                <label className="flex-1 text-sm">
-                    <span className="block text-neutral-500">Prefix</span>
-                    <input
-                        type="text"
-                        name="prefix"
-                        defaultValue={prefix}
-                        placeholder="images/"
-                        className="mt-1 w-full rounded border px-3 py-2 font-mono"
-                    />
-                </label>
-                <button type="submit" className="rounded-lg border px-3 py-2 text-sm font-medium">
-                    Filter
-                </button>
-            </form>
+            <div className="flex flex-col gap-5">
+                <Panel>
+                    <form method="get" action={`/buckets/${bucket.name}`}>
+                        <div className="ui-panel-body">
+                            <div className="flex flex-wrap items-end gap-3">
+                                <Field label="Prefix" className="min-w-[220px] flex-1">
+                                    <Input
+                                        type="text"
+                                        name="prefix"
+                                        defaultValue={prefix}
+                                        placeholder="images/"
+                                        className="ui-input-mono"
+                                    />
+                                </Field>
+                                <button type="submit" className="ui-btn ui-btn-secondary">
+                                    Filter
+                                </button>
+                            </div>
+                        </div>
+                    </form>
+                </Panel>
 
-            <table className="mt-6 w-full text-left text-sm">
-                <thead>
-                    <tr>
-                        <th className="border-b py-2">Key</th>
-                        <th className="border-b py-2">Size</th>
-                        <th className="border-b py-2">Modified</th>
-                        <th className="border-b py-2"></th>
-                    </tr>
-                </thead>
-                <tbody>
-                    {objects.map((object) => (
-                        <tr key={object.key}>
-                            <td className="border-b py-2 font-mono text-xs">{object.key}</td>
-                            <td className="border-b py-2">{object.size}</td>
-                            <td className="border-b py-2 font-mono text-xs">
-                                {object.last_modified ?? '-'}
-                            </td>
-                            <td className="border-b py-2 text-right">
-                                <div className="flex items-center justify-end gap-3">
-                                <a
-                                    className="text-xs underline"
-                                    target="_blank"
-                                    rel="noreferrer"
-                                    href={`/buckets/${bucket.name}/objects/preview?key=${encodeURIComponent(object.key)}`}
+                <Panel>
+                    <PanelHeader title="Objects" />
+                    <div className="ui-panel-body flex flex-col gap-4">
+                        {objects.length === 0 ? (
+                            <EmptyState
+                                title={`No objects${prefix ? ' for this prefix' : ''}.`}
+                            />
+                        ) : (
+                            <div className="ui-table-wrap">
+                                <table className="ui-table">
+                                    <thead>
+                                        <tr>
+                                            <th>Key</th>
+                                            <th>Size</th>
+                                            <th>Modified</th>
+                                            <th className="text-right">Actions</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {objects.map((object) => (
+                                            <tr key={object.key}>
+                                                <td className="ui-mono break-all">{object.key}</td>
+                                                <td>{object.size}</td>
+                                                <td className="ui-mono whitespace-nowrap">
+                                                    {object.last_modified ?? '-'}
+                                                </td>
+                                                <td className="text-right">
+                                                    <div className="flex items-center justify-end gap-2 whitespace-nowrap">
+                                                        <a
+                                                            className="ui-btn ui-btn-ghost ui-btn-sm"
+                                                            target="_blank"
+                                                            rel="noreferrer"
+                                                            href={`/buckets/${bucket.name}/objects/preview?key=${encodeURIComponent(object.key)}`}
+                                                        >
+                                                            View
+                                                        </a>
+                                                        <a
+                                                            className="ui-btn ui-btn-secondary ui-btn-sm"
+                                                            href={`/buckets/${bucket.name}/objects/download?key=${encodeURIComponent(object.key)}`}
+                                                        >
+                                                            Download
+                                                        </a>
+                                                        <a
+                                                            className="ui-btn ui-btn-ghost ui-btn-sm"
+                                                            target="_blank"
+                                                            rel="noreferrer"
+                                                            href={`/buckets/${bucket.name}/objects/presign?key=${encodeURIComponent(object.key)}`}
+                                                        >
+                                                            Link
+                                                        </a>
+                                                        <form
+                                                            method="post"
+                                                            action={`/buckets/${bucket.name}/objects/delete?key=${encodeURIComponent(object.key)}`}
+                                                            onSubmit={(event) => {
+                                                                if (
+                                                                    !window.confirm(`Delete ${object.key}?`)
+                                                                ) {
+                                                                    event.preventDefault();
+                                                                }
+                                                            }}
+                                                        >
+                                                            <input
+                                                                type="hidden"
+                                                                name="_token"
+                                                                value={csrf_token}
+                                                            />
+                                                            <button
+                                                                type="submit"
+                                                                className="ui-btn ui-btn-danger ui-btn-sm"
+                                                            >
+                                                                Delete
+                                                            </button>
+                                                        </form>
+                                                    </div>
+                                                </td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                            </div>
+                        )}
+                        {next_token ? (
+                            <div>
+                                <Link
+                                    className="ui-btn ui-btn-secondary ui-btn-sm"
+                                    href={`/buckets/${bucket.name}?prefix=${encodeURIComponent(prefix)}&continuation_token=${encodeURIComponent(next_token)}`}
                                 >
-                                    View
-                                </a>
-                                <a
-                                    className="text-xs underline"
-                                    href={`/buckets/${bucket.name}/objects/download?key=${encodeURIComponent(object.key)}`}
-                                >
-                                    Download
-                                </a>
-                                <a
-                                    className="ml-2 text-xs underline"
-                                    target="_blank"
-                                    rel="noreferrer"
-                                    href={`/buckets/${bucket.name}/objects/presign?key=${encodeURIComponent(object.key)}`}
-                                >
-                                    Link
-                                </a>
-                                <form
-                                    method="post"
-                                    action={`/buckets/${bucket.name}/objects/delete?key=${encodeURIComponent(object.key)}`}
-                                    onSubmit={(event) => {
-                                        if (!window.confirm(`Delete ${object.key}?`)) {
-                                            event.preventDefault();
-                                        }
-                                    }}
-                                >
-                                    <input type="hidden" name="_token" value={csrf_token} />
-                                    <button type="submit" className="text-xs text-red-700 underline">
-                                        Delete
-                                    </button>
-                                </form>
-                                </div>
-                            </td>
-                        </tr>
-                    ))}
-                </tbody>
-            </table>
-            {objects.length === 0 ? (
-                <p className="mt-3 text-sm text-neutral-500">No objects{prefix ? ' for this prefix' : ''}.</p>
-            ) : null}
-            {next_token ? (
-                <a
-                    className="mt-3 inline-block text-sm underline"
-                    href={`/buckets/${bucket.name}?prefix=${encodeURIComponent(prefix)}&continuation_token=${encodeURIComponent(next_token)}`}
-                >
-                    Next page
-                </a>
-            ) : null}
+                                    Next page
+                                    <Icon name="arrow-right" />
+                                </Link>
+                            </div>
+                        ) : null}
+                    </div>
+                </Panel>
 
-            <section className="mt-10">
-                <h2 className="text-xl font-semibold">Upload text</h2>
-                <form
-                    method="post"
-                    action={`/buckets/${bucket.name}/objects`}
-                    className="mt-3 space-y-3"
-                >
-                    <input type="hidden" name="_token" value={csrf_token} />
-                    <label className="block text-sm">
-                        <span className="block text-neutral-500">Key</span>
-                        <input
-                            type="text"
-                            name="key"
-                            required
-                            placeholder="notes/hello.txt"
-                            className="mt-1 w-full rounded border px-3 py-2 font-mono"
-                        />
-                    </label>
-                    <label className="block text-sm">
-                        <span className="block text-neutral-500">Content</span>
-                        <textarea
-                            name="content"
-                            required
-                            rows={4}
-                            className="mt-1 w-full rounded border px-3 py-2 font-mono"
-                        />
-                    </label>
-                    <label className="block text-sm">
-                        <span className="block text-neutral-500">Content type</span>
-                        <input
-                            type="text"
-                            name="content_type"
-                            placeholder="text/plain"
-                            className="mt-1 w-full rounded border px-3 py-2 font-mono"
-                        />
-                    </label>
-                    <button type="submit" className="rounded-lg border px-3 py-2 text-sm font-medium">
-                        Upload
-                    </button>
-                </form>
+                <Panel>
+                    <PanelHeader title="Upload text" />
+                    <form method="post" action={`/buckets/${bucket.name}/objects`}>
+                        <input type="hidden" name="_token" value={csrf_token} />
+                        <div className="ui-panel-body">
+                            <div className="ui-form-grid">
+                                <Field label="Key" hint="Required">
+                                    <Input
+                                        type="text"
+                                        name="key"
+                                        required
+                                        placeholder="notes/hello.txt"
+                                        className="ui-input-mono"
+                                    />
+                                </Field>
+                                <Field label="Content type">
+                                    <Input
+                                        type="text"
+                                        name="content_type"
+                                        placeholder="text/plain"
+                                        className="ui-input-mono"
+                                    />
+                                </Field>
+                                <Field label="Content" hint="Required" className="ui-field-span">
+                                    <Textarea
+                                        name="content"
+                                        required
+                                        rows={4}
+                                        className="ui-textarea-mono"
+                                    />
+                                </Field>
+                            </div>
+                        </div>
+                        <div className="ui-panel-footer">
+                            <span className="ui-help">Text objects are written under the current prefix.</span>
+                            <button type="submit" className="ui-btn ui-btn-primary">
+                                Upload
+                            </button>
+                        </div>
+                    </form>
+                </Panel>
 
-                <h2 className="mt-8 text-xl font-semibold">Copy or move</h2>
-                <form
-                    method="post"
-                    action={`/buckets/${bucket.name}/objects/copy`}
-                    className="mt-3 grid grid-cols-2 items-end gap-3"
-                >
-                    <input type="hidden" name="_token" value={csrf_token} />
-                    <label className="text-sm">
-                        <span className="block text-neutral-500">From key</span>
-                        <input
-                            type="text"
-                            name="from"
-                            required
-                            placeholder="notes/old.txt"
-                            className="mt-1 w-full rounded border px-3 py-2 font-mono"
-                        />
-                    </label>
-                    <label className="text-sm">
-                        <span className="block text-neutral-500">To key</span>
-                        <input
-                            type="text"
-                            name="to"
-                            required
-                            placeholder="notes/new.txt"
-                            className="mt-1 w-full rounded border px-3 py-2 font-mono"
-                        />
-                    </label>
-                    <label className="flex items-center gap-2 text-sm">
-                        <input type="checkbox" name="move_source" value="true" />
-                        Move (delete the source)
-                    </label>
-                    <button type="submit" className="w-fit rounded-lg border px-3 py-2 text-sm font-medium">
-                        Copy
-                    </button>
-                </form>
+                <Panel>
+                    <PanelHeader title="Copy or move" />
+                    <form method="post" action={`/buckets/${bucket.name}/objects/copy`}>
+                        <input type="hidden" name="_token" value={csrf_token} />
+                        <div className="ui-panel-body">
+                            <div className="ui-form-grid">
+                                <Field label="From key" hint="Required">
+                                    <Input
+                                        type="text"
+                                        name="from"
+                                        required
+                                        placeholder="notes/old.txt"
+                                        className="ui-input-mono"
+                                    />
+                                </Field>
+                                <Field label="To key" hint="Required">
+                                    <Input
+                                        type="text"
+                                        name="to"
+                                        required
+                                        placeholder="notes/new.txt"
+                                        className="ui-input-mono"
+                                    />
+                                </Field>
+                                <label className="ui-checkbox-row ui-field-span">
+                                    <input type="checkbox" name="move_source" value="true" />
+                                    <span>Move (delete the source)</span>
+                                </label>
+                            </div>
+                        </div>
+                        <div className="ui-panel-footer">
+                            <span className="ui-help">
+                                Copying creates a new object; moving deletes the source afterwards.
+                            </span>
+                            <button type="submit" className="ui-btn ui-btn-primary">
+                                Copy
+                            </button>
+                        </div>
+                    </form>
+                </Panel>
 
-                <h2 className="mt-8 text-xl font-semibold">Settings and credentials</h2>
-                <form
-                    method="post"
-                    action={`/buckets/${bucket.name}/update`}
-                    className="mt-3 grid grid-cols-2 items-end gap-3"
-                >
-                    <input type="hidden" name="_token" value={csrf_token} />
-                    <label className="text-sm">
-                        <span className="block text-neutral-500">Endpoint</span>
-                        <input
-                            type="text"
-                            name="endpoint"
-                            defaultValue={bucket.endpoint}
-                            className="mt-1 w-full rounded border px-3 py-2 font-mono"
-                        />
-                    </label>
-                    <label className="text-sm">
-                        <span className="block text-neutral-500">Bucket name</span>
-                        <input
-                            type="text"
-                            name="bucket_name"
-                            defaultValue={bucket.bucket_name}
-                            className="mt-1 w-full rounded border px-3 py-2 font-mono"
-                        />
-                    </label>
-                    <label className="text-sm">
-                        <span className="block text-neutral-500">Region</span>
-                        <input
-                            type="text"
-                            name="region"
-                            defaultValue={bucket.region}
-                            className="mt-1 w-full rounded border px-3 py-2 font-mono"
-                        />
-                    </label>
-                    <label className="flex items-center gap-2 pb-2 text-sm">
-                        <input
-                            type="checkbox"
-                            name="path_style"
-                            value="true"
-                            defaultChecked={bucket.path_style}
-                        />
-                        Path-style endpoint
-                    </label>
-                    <label className="text-sm">
-                        <span className="block text-neutral-500">New access key (optional)</span>
-                        <input
-                            type="password"
-                            name="access_key_id"
-                            autoComplete="off"
-                            className="mt-1 w-full rounded border px-3 py-2 font-mono"
-                        />
-                    </label>
-                    <label className="text-sm">
-                        <span className="block text-neutral-500">New secret key (optional)</span>
-                        <input
-                            type="password"
-                            name="secret_access_key"
-                            autoComplete="off"
-                            className="mt-1 w-full rounded border px-3 py-2 font-mono"
-                        />
-                    </label>
-                    <button
-                        type="submit"
-                        className="col-span-2 w-fit rounded-lg border px-3 py-2 text-sm font-medium"
+                <Panel>
+                    <PanelHeader title="Settings and credentials" />
+                    <form method="post" action={`/buckets/${bucket.name}/update`}>
+                        <input type="hidden" name="_token" value={csrf_token} />
+                        <div className="ui-panel-body">
+                            <div className="ui-form-grid">
+                                <Field label="Endpoint">
+                                    <Input
+                                        type="text"
+                                        name="endpoint"
+                                        defaultValue={bucket.endpoint}
+                                        className="ui-input-mono"
+                                    />
+                                </Field>
+                                <Field label="Bucket name">
+                                    <Input
+                                        type="text"
+                                        name="bucket_name"
+                                        defaultValue={bucket.bucket_name}
+                                        className="ui-input-mono"
+                                    />
+                                </Field>
+                                <Field label="Region">
+                                    <Input
+                                        type="text"
+                                        name="region"
+                                        defaultValue={bucket.region}
+                                        className="ui-input-mono"
+                                    />
+                                </Field>
+                                <Field label="New access key (optional)">
+                                    <Input
+                                        type="password"
+                                        name="access_key_id"
+                                        autoComplete="off"
+                                        className="ui-input-mono"
+                                    />
+                                </Field>
+                                <Field label="New secret key (optional)">
+                                    <Input
+                                        type="password"
+                                        name="secret_access_key"
+                                        autoComplete="off"
+                                        className="ui-input-mono"
+                                    />
+                                </Field>
+                                <label className="ui-checkbox-row ui-field-span">
+                                    <input
+                                        type="checkbox"
+                                        name="path_style"
+                                        value="true"
+                                        defaultChecked={bucket.path_style}
+                                    />
+                                    <span>Path-style endpoint</span>
+                                </label>
+                            </div>
+                        </div>
+                        <div className="ui-panel-footer">
+                            <span className="ui-help">
+                                Leave the access and secret keys blank to keep the current credentials.
+                            </span>
+                            <button type="submit" className="ui-btn ui-btn-primary">
+                                Save bucket
+                            </button>
+                        </div>
+                    </form>
+                </Panel>
+
+                <Panel>
+                    <PanelHeader title="Delete prefix" />
+                    <form
+                        method="post"
+                        action={`/buckets/${bucket.name}/objects/delete-prefix`}
+                        onSubmit={(event) => {
+                            if (!window.confirm('Delete every object under this prefix?')) {
+                                event.preventDefault();
+                            }
+                        }}
                     >
-                        Save bucket
-                    </button>
-                </form>
+                        <input type="hidden" name="_token" value={csrf_token} />
+                        <div className="ui-panel-body">
+                            <div className="flex flex-wrap items-end gap-3">
+                                <Field
+                                    label="Prefix"
+                                    hint="Required"
+                                    className="min-w-[220px] flex-1"
+                                >
+                                    <Input
+                                        type="text"
+                                        name="prefix"
+                                        required
+                                        placeholder="logs/2026/"
+                                        className="ui-input-mono"
+                                    />
+                                </Field>
+                                <label className="ui-checkbox-row pb-2">
+                                    <input
+                                        type="checkbox"
+                                        name="confirm"
+                                        value="true"
+                                        required
+                                    />
+                                    <span>Confirm</span>
+                                </label>
+                            </div>
+                        </div>
+                        <div className="ui-panel-footer">
+                            <span className="ui-help">
+                                Removes every object under the given prefix.
+                            </span>
+                            <button type="submit" className="ui-btn ui-btn-danger">
+                                Delete prefix
+                            </button>
+                        </div>
+                    </form>
+                </Panel>
 
-                <h2 className="mt-8 text-xl font-semibold">Delete prefix</h2>
-                <form
-                    method="post"
-                    action={`/buckets/${bucket.name}/objects/delete-prefix`}
-                    className="mt-3 flex items-end gap-3"
-                    onSubmit={(event) => {
-                        if (!window.confirm('Delete every object under this prefix?')) {
-                            event.preventDefault();
-                        }
-                    }}
-                >
-                    <input type="hidden" name="_token" value={csrf_token} />
-                    <label className="text-sm">
-                        <span className="block text-neutral-500">Prefix</span>
-                        <input
-                            type="text"
-                            name="prefix"
-                            required
-                            placeholder="logs/2026/"
-                            className="mt-1 rounded border px-3 py-2 font-mono"
-                        />
-                    </label>
-                    <label className="flex items-center gap-2 text-sm">
-                        <input type="checkbox" name="confirm" value="true" required />
-                        Confirm
-                    </label>
-                    <button type="submit" className="rounded-lg border px-3 py-2 text-sm font-medium text-red-700">
-                        Delete prefix
-                    </button>
-                </form>
+                <Panel>
+                    <PanelHeader title="Copy or move object" />
+                    <form method="post" action={`/buckets/${bucket.name}/objects/copy`}>
+                        <input type="hidden" name="_token" value={csrf_token} />
+                        <div className="ui-panel-body">
+                            <div className="ui-form-grid">
+                                <Field label="From key" hint="Required">
+                                    <Input
+                                        type="text"
+                                        name="from"
+                                        required
+                                        className="ui-input-mono"
+                                    />
+                                </Field>
+                                <Field label="To key" hint="Required">
+                                    <Input
+                                        type="text"
+                                        name="to"
+                                        required
+                                        className="ui-input-mono"
+                                    />
+                                </Field>
+                                <label className="ui-checkbox-row ui-field-span">
+                                    <input type="checkbox" name="move_source" value="true" />
+                                    <span>Move source</span>
+                                </label>
+                            </div>
+                        </div>
+                        <div className="ui-panel-footer">
+                            <span className="ui-help">
+                                Use full object keys, including any prefix.
+                            </span>
+                            <button type="submit" className="ui-btn ui-btn-primary">
+                                Copy
+                            </button>
+                        </div>
+                    </form>
+                </Panel>
 
-                <h2 className="mt-8 text-xl font-semibold">Copy or move object</h2>
-                <form
-                    method="post"
-                    action={`/buckets/${bucket.name}/objects/copy`}
-                    className="mt-3 flex flex-wrap items-end gap-3"
-                >
-                    <input type="hidden" name="_token" value={csrf_token} />
-                    <label className="text-sm">
-                        <span className="block text-neutral-500">From key</span>
-                        <input
-                            type="text"
-                            name="from"
-                            required
-                            className="mt-1 rounded border px-3 py-2 font-mono"
-                        />
-                    </label>
-                    <label className="text-sm">
-                        <span className="block text-neutral-500">To key</span>
-                        <input
-                            type="text"
-                            name="to"
-                            required
-                            className="mt-1 rounded border px-3 py-2 font-mono"
-                        />
-                    </label>
-                    <label className="flex items-center gap-2 pb-2 text-sm">
-                        <input type="checkbox" name="move_source" value="true" />
-                        Move source
-                    </label>
-                    <button type="submit" className="rounded-lg border px-3 py-2 text-sm font-medium">
-                        Copy
-                    </button>
-                </form>
+                <Panel>
+                    <PanelHeader
+                        title="Presigned upload"
+                        description="Open an upload URL to PUT a large object without credentials."
+                    />
+                    <form
+                        method="get"
+                        action={`/buckets/${bucket.name}/objects/presign-upload`}
+                        target="_blank"
+                    >
+                        <div className="ui-panel-body">
+                            <div className="flex flex-wrap items-end gap-3">
+                                <Field
+                                    label="Key"
+                                    hint="Required"
+                                    className="min-w-[200px] flex-1"
+                                >
+                                    <Input
+                                        type="text"
+                                        name="key"
+                                        required
+                                        className="ui-input-mono"
+                                    />
+                                </Field>
+                                <Field label="Expires (s)" className="w-32">
+                                    <Input
+                                        type="number"
+                                        name="expires"
+                                        min={1}
+                                        max={604800}
+                                        defaultValue={900}
+                                    />
+                                </Field>
+                                <Field
+                                    label="Content-Type (optional)"
+                                    className="min-w-[200px] flex-1"
+                                >
+                                    <Input
+                                        type="text"
+                                        name="content_type"
+                                        placeholder="image/png"
+                                        className="ui-input-mono"
+                                    />
+                                </Field>
+                            </div>
+                        </div>
+                        <div className="ui-panel-footer">
+                            <span className="ui-help">
+                                Opens in a new tab with a signed upload URL.
+                            </span>
+                            <button type="submit" className="ui-btn ui-btn-secondary">
+                                Open upload URL
+                            </button>
+                        </div>
+                    </form>
+                </Panel>
 
-                <h2 className="mt-8 text-xl font-semibold">Presigned upload</h2>
-                <p className="mt-1 text-sm text-neutral-500">
-                    Open an upload URL to PUT a large object without credentials.
-                </p>
-                <form
-                    method="get"
-                    action={`/buckets/${bucket.name}/objects/presign-upload`}
-                    target="_blank"
-                    className="mt-3 flex flex-wrap items-end gap-3"
-                >
-                    <label className="text-sm">
-                        <span className="block text-neutral-500">Key</span>
+                <Panel>
+                    <PanelHeader
+                        title="Upload file"
+                        description="Binary files up to 25 MB go under the current prefix."
+                    />
+                    <div className="ui-panel-body flex flex-col gap-3">
                         <input
-                            type="text"
-                            name="key"
-                            required
-                            className="mt-1 rounded border px-3 py-2 font-mono"
+                            type="file"
+                            onChange={uploadFile}
+                            className="block text-sm"
                         />
-                    </label>
-                    <label className="text-sm">
-                        <span className="block text-neutral-500">Expires (s)</span>
-                        <input
-                            type="number"
-                            name="expires"
-                            min={1}
-                            max={604800}
-                            defaultValue={900}
-                            className="mt-1 w-28 rounded border px-3 py-2"
-                        />
-                    </label>
-                    <label className="text-sm">
-                        <span className="block text-neutral-500">Content-Type (optional)</span>
-                        <input
-                            type="text"
-                            name="content_type"
-                            placeholder="image/png"
-                            className="mt-1 rounded border px-3 py-2 font-mono"
-                        />
-                    </label>
-                    <button type="submit" className="rounded-lg border px-3 py-2 text-sm font-medium">
-                        Open upload URL
-                    </button>
-                </form>
+                        {uploadState ? <p className="ui-help">{uploadState}</p> : null}
+                    </div>
+                </Panel>
+            </div>
 
-                <h2 className="mt-8 text-xl font-semibold">Upload file</h2>
-                <p className="mt-1 text-sm text-neutral-500">
-                    Binary files up to 25 MB go under the current prefix.
-                </p>
-                <input
-                    type="file"
-                    onChange={uploadFile}
-                    className="mt-3 block text-sm"
-                />
-                {uploadState ? (
-                    <p className="mt-2 text-sm text-neutral-600">{uploadState}</p>
-                ) : null}
-            </section>
-
-            <AuditTimeline entries={audit} csvHref={`/buckets/${bucket.name}/activity.csv`} auditHref={`/audit?subject_id=${encodeURIComponent(bucket.name)}`} />
-        </main>
+            <AuditTimeline
+                entries={audit}
+                csvHref={`/buckets/${bucket.name}/activity.csv`}
+                auditHref={`/audit?subject_id=${encodeURIComponent(bucket.name)}`}
+            />
+        </Page>
     );
 }

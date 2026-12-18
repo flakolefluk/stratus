@@ -1,3 +1,8 @@
+import { Link } from '@inertiajs/react';
+
+import { Icon } from '../../components/icons';
+import { EmptyState, Page, PageHeader } from '../../components/ui';
+
 type Quotas = {
     applications: number | null;
     environments: number | null;
@@ -25,66 +30,76 @@ export default function OrganizationsIndex({
     organizations: Organization[];
 }) {
     return (
-        <main className="mx-auto max-w-4xl p-8">
-            <a className="text-sm underline" href="/">
-                Applications
-            </a>
+        <Page>
+            <div className="ui-crumbs">
+                <Link className="ui-link" href="/">
+                    Applications
+                </Link>
+                <span>/</span>
+                <span className="text-[var(--ink-muted)]">Organizations</span>
+            </div>
 
-            <h1 className="mt-4 text-3xl font-semibold">Organizations</h1>
-            <a className="mt-1 inline-block text-sm underline" href="/organizations/export">
-                Download organizations CSV
-            </a>
-            <p className="mt-1 text-sm text-neutral-500">
-                Application counts and per-organization quotas.
-            </p>
+            <PageHeader
+                eyebrow="Manage"
+                title="Organizations"
+                subtitle="Application counts and per-organization quotas."
+                actions={
+                    <Link href="/organizations/export" className="ui-btn ui-btn-secondary">
+                        <Icon name="download" />
+                        Download organizations CSV
+                    </Link>
+                }
+            />
 
-            <table className="mt-6 w-full text-left text-sm">
-                <thead>
-                    <tr>
-                        <th className="border-b py-2">Organization</th>
-                        <th className="border-b py-2">Apps</th>
-                        <th className="border-b py-2">Applications</th>
-                        <th className="border-b py-2">Environments</th>
-                        <th className="border-b py-2">Databases</th>
-                        <th className="border-b py-2">Caches</th>
-                        <th className="border-b py-2">Queues</th>
-                        <th className="border-b py-2">Previews</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    {organizations.map((organization) => (
-                        <tr key={organization.id}>
-                            <td className="border-b py-2">
-                                <a className="font-medium underline" href={`/organizations/${organization.slug}`}>
-                                    {organization.name}
-                                </a>
-                                <span className="ml-2 font-mono text-xs text-neutral-500">
-                                    {organization.slug}
-                                </span>
-                            </td>
-                            <td className="border-b py-2">{organization.applications}</td>
-                            <td className="border-b py-2">
-                                {quota(organization.quotas.applications)}
-                            </td>
-                            <td className="border-b py-2">
-                                {quota(organization.quotas.environments)}
-                            </td>
-                            <td className="border-b py-2">
-                                {quota(organization.quotas.databases)}
-                            </td>
-                            <td className="border-b py-2">
-                                {quota(organization.quotas.caches)}
-                            </td>
-                            <td className="border-b py-2">
-                                {quota(organization.quotas.queues)}
-                            </td>
-                            <td className="border-b py-2">
-                                {quota(organization.quotas.previews)}
-                            </td>
-                        </tr>
-                    ))}
-                </tbody>
-            </table>
-        </main>
+            {organizations.length === 0 ? (
+                <EmptyState
+                    title="No organizations yet"
+                    description="Organizations group applications, members, quotas, and audit webhooks on this control plane."
+                />
+            ) : (
+                <div className="ui-table-wrap">
+                    <table className="ui-table">
+                        <thead>
+                            <tr>
+                                <th>Organization</th>
+                                <th>Apps</th>
+                                <th>Applications</th>
+                                <th>Environments</th>
+                                <th>Databases</th>
+                                <th>Caches</th>
+                                <th>Queues</th>
+                                <th>Previews</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {organizations.map((organization) => (
+                                <tr key={organization.id}>
+                                    <td>
+                                        <div className="flex flex-wrap items-center gap-2">
+                                            <Link
+                                                href={`/organizations/${organization.slug}`}
+                                                className="ui-link text-[13px] font-[560]"
+                                            >
+                                                {organization.name}
+                                            </Link>
+                                            <span className="ui-mono text-[var(--ink-muted)]">
+                                                {organization.slug}
+                                            </span>
+                                        </div>
+                                    </td>
+                                    <td>{organization.applications}</td>
+                                    <td>{quota(organization.quotas.applications)}</td>
+                                    <td>{quota(organization.quotas.environments)}</td>
+                                    <td>{quota(organization.quotas.databases)}</td>
+                                    <td>{quota(organization.quotas.caches)}</td>
+                                    <td>{quota(organization.quotas.queues)}</td>
+                                    <td>{quota(organization.quotas.previews)}</td>
+                                </tr>
+                            ))}
+                        </tbody>
+                    </table>
+                </div>
+            )}
+        </Page>
     );
 }

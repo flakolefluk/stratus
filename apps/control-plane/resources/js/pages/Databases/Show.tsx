@@ -1,5 +1,17 @@
-import AuditTimeline, { type AuditEntry } from "../../components/AuditTimeline";
-import ResourceGrants from "../../components/ResourceGrants";
+import { Link } from '@inertiajs/react';
+
+import AuditTimeline, { type AuditEntry } from '../../components/AuditTimeline';
+import ResourceGrants from '../../components/ResourceGrants';
+import { Icon } from '../../components/icons';
+import {
+    Badge,
+    Field,
+    Input,
+    Page,
+    Panel,
+    PanelHeader,
+    Select,
+} from '../../components/ui';
 
 type Resource = {
     name: string;
@@ -94,547 +106,696 @@ export default function DatabaseShow({
     const { spec, status } = resource;
 
     return (
-        <main className="mx-auto max-w-3xl p-8">
-            <a className="text-sm underline" href="/">
-                Applications
-            </a>
-
-            <h1 className="mt-4 text-3xl font-semibold">{resource.name}</h1>
-            <p className="mt-1 text-sm text-neutral-500">
-                {spec.engine} {spec.version} ·{' '}
-                {status?.sleeping ? 'asleep' : status?.ready ? 'ready' : 'provisioning'}
-                {status?.host ? ` · ${status.host}:${status.port}` : ''}
-            </p>
-
-            <div className="mt-4 flex gap-4 text-sm">
-                <a className="underline" href={`/databases/${resource.name}/backups`}>
-                    Backups
-                </a>
-                <form method="post" action={`/databases/${resource.name}/${spec.paused ? 'resume' : 'pause'}`}>
-                    <input type="hidden" name="_token" value={csrf_token} />
-                    <button type="submit" className="underline">
-                        {spec.paused ? 'Resume' : 'Pause'}
-                    </button>
-                </form>
-                <form
-                    method="post"
-                    action={`/databases/${resource.name}/restart`}
-                    onSubmit={(event) => {
-                        if (!window.confirm(`Restart ${resource.name}?`)) {
-                            event.preventDefault();
-                        }
-                    }}
-                >
-                    <input type="hidden" name="_token" value={csrf_token} />
-                    <button type="submit" className="underline">
-                        Restart
-                    </button>
-                </form>
+        <Page>
+            <div className="ui-crumbs">
+                <Link className="ui-link" href="/">
+                    Applications
+                </Link>
+                <span>/</span>
+                <span className="text-[var(--ink-muted)]">{resource.name}</span>
             </div>
 
-            <dl className="mt-8 grid grid-cols-2 gap-4 text-sm">
-                <dt className="text-neutral-500">Storage</dt>
-                <dd>{spec.storageGb} GB</dd>
-                <dt className="text-neutral-500">Extensions</dt>
-                <dd className="font-mono text-xs">
-                    {(spec.extensions ?? []).join(', ') || 'none'}
-                </dd>
-                <dt className="text-neutral-500">Backup retention</dt>
-                <dd>{spec.retention ?? 'platform default'}</dd>
-                <dt className="text-neutral-500">Backup schedule</dt>
-                <dd className="font-mono text-xs">{spec.backupSchedule ?? 'not scheduled'}</dd>
-                <dt className="text-neutral-500">Paused</dt>
-                <dd>{spec.paused ? 'yes' : 'no'}</dd>
-                <dt className="text-neutral-500">Read replicas</dt>
-                <dd>
-                    {status?.readReplicasReady ?? 0}/{spec.readReplicas ?? 0} ready
-                </dd>
-                {spec.promotedReplica !== undefined && spec.promotedReplica !== null && (
-                    <>
-                        <dt className="text-neutral-500">Promoted replica</dt>
-                        <dd>
-                            #{spec.promotedReplica} · {status?.promotionPhase ?? 'pending'}
-                        </dd>
-                    </>
-                )}
-            </dl>
-
-            <section className="mt-10">
-                <h2 className="text-xl font-semibold">Live stats</h2>
-                {stats ? (
-                    <dl className="mt-3 grid grid-cols-3 gap-4 text-sm">
-                        <dt className="text-neutral-500">Size</dt>
-                        <dd>{(stats.size_bytes / 1024 / 1024).toFixed(1)} MB</dd>
-                        <dt className="text-neutral-500">Connections</dt>
-                        <dd>
-                            {stats.connections} ({stats.active_connections} active)
-                        </dd>
-                        <dt className="text-neutral-500">Tables</dt>
-                        <dd>{stats.tables}</dd>
-                        <dt className="text-neutral-500">Cache hit</dt>
-                        <dd>{stats.cache_hit_percent}%</dd>
-                        <dt className="text-neutral-500">Uptime</dt>
-                        <dd>{stats.uptime_seconds}s</dd>
-                        <dt className="text-neutral-500">Replicas</dt>
-                        <dd>
-                            {stats.replicas}
-                            {stats.replicas > 0
-                                ? ` (${stats.replica_lag_bytes} bytes lag)`
-                                : ''}
-                        </dd>
-                    </dl>
-                ) : (
-                    <p className="mt-2 text-sm text-neutral-500">
-                        Unavailable (the database may be asleep).
+            <div className="ui-page-header">
+                <div className="ui-page-header-copy">
+                    <p className="ui-eyebrow">Database</p>
+                    <h1 className="ui-title">{resource.name}</h1>
+                    <p className="ui-subtitle">
+                        {spec.engine} {spec.version} ·{' '}
+                        {status?.sleeping ? 'asleep' : status?.ready ? 'ready' : 'provisioning'}
+                        {status?.host ? ` · ${status.host}:${status.port}` : ''}
                     </p>
-                )}
-            </section>
-
-            <section className="mt-10">
-                <h2 className="text-xl font-semibold">Slow queries</h2>
-                <a
-                    className="mt-1 inline-block text-sm underline"
-                    href={`/databases/${resource.name}/slow-queries/export?limit=20`}
-                >
-                    Download slow queries CSV
-                </a>
-                <p className="mt-1 text-sm text-neutral-500">
-                    Top statements by total execution time (`pg_stat_statements`).
-                </p>
-                <form
-                    method="post"
-                    action={`/databases/${resource.name}/slow-queries/reset`}
-                    className="mt-3"
-                    onSubmit={(event) => {
-                        if (!window.confirm('Clear all collected statement statistics?')) {
-                            event.preventDefault();
-                        }
-                    }}
-                >
-                    <input type="hidden" name="_token" value={csrf_token} />
-                    <input type="hidden" name="confirm" value="true" />
-                    <button type="submit" className="text-xs underline">
-                        Reset slow-query stats
-                    </button>
-                </form>
-                {!slow_queries || slow_queries.queries.length === 0 ? (
-                    <p className="mt-2 text-sm text-neutral-500">
-                        No statements recorded yet (the database may be asleep).
-                    </p>
-                ) : (
-                    <table className="mt-3 w-full text-left text-sm">
-                        <thead className="text-neutral-500">
-                            <tr>
-                                <th className="border-b py-2">Statement</th>
-                                <th className="border-b py-2">Calls</th>
-                                <th className="border-b py-2">Total ms</th>
-                                <th className="border-b py-2">Mean ms</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {slow_queries.queries.map((item, index) => (
-                                <tr key={item.queryid ?? index}>
-                                    <td className="border-b py-2 font-mono text-xs">
-                                        {item.query?.slice(0, 180)}
-                                    </td>
-                                    <td className="border-b py-2">{item.calls ?? 0}</td>
-                                    <td className="border-b py-2">{item.total_ms ?? 0}</td>
-                                    <td className="border-b py-2">{item.mean_ms ?? 0}</td>
-                                </tr>
-                            ))}
-                        </tbody>
-                    </table>
-                )}
-            </section>
-
-            <section className="mt-10">
-                <h2 className="text-xl font-semibold">Tables</h2>
-                {tables.length === 0 ? (
-                    <p className="mt-2 text-sm text-neutral-500">
-                        No tables yet (or the database is asleep).
-                    </p>
-                ) : (
-                    <table className="mt-3 w-full text-left text-sm">
-                        <thead className="text-neutral-500">
-                            <tr>
-                                <th className="py-2">Table</th>
-                                <th>Rows</th>
-                                <th>Size</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {tables.map((entry) => (
-                                <tr key={`${entry.schema}.${entry.table}`} className="border-b">
-                                    <td className="py-2 font-mono text-xs">
-                                        {entry.schema}.{entry.table}
-                                    </td>
-                                    <td>{entry.rows}</td>
-                                    <td>{entry.size}</td>
-                                </tr>
-                            ))}
-                        </tbody>
-                    </table>
-                )}
-            </section>
-
-            <section className="mt-10">
-                <h2 className="text-xl font-semibold">Extensions</h2>
-                {extensions.length === 0 ? (
-                    <p className="mt-2 text-sm text-neutral-500">
-                        No extensions reported (or the database is asleep).
-                    </p>
-                ) : (
-                    <table className="mt-3 w-full text-left text-sm">
-                        <thead className="text-neutral-500">
-                            <tr>
-                                <th className="py-2">Extension</th>
-                                <th>Version</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {extensions.map((extension) => (
-                                <tr key={extension.name} className="border-b">
-                                    <td className="py-2 font-mono text-xs">{extension.name}</td>
-                                    <td>{extension.version}</td>
-                                </tr>
-                            ))}
-                        </tbody>
-                    </table>
-                )}
-            </section>
-
-            <section className="mt-10">
-                <h2 className="text-xl font-semibold">Parameters</h2>
-                {parameters.length === 0 ? (
-                    <p className="mt-2 text-sm text-neutral-500">
-                        No parameters reported (or the database is asleep).
-                    </p>
-                ) : (
-                    <table className="mt-3 w-full text-left text-sm">
-                        <thead className="text-neutral-500">
-                            <tr>
-                                <th className="py-2">Setting</th>
-                                <th>Value</th>
-                                <th>Source</th>
-                                <th>Restart</th>
-                                {can_manage_users ? <th></th> : null}
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {parameters.map((parameter) => (
-                                <tr key={parameter.name} className="border-b align-middle">
-                                    <td className="py-2 font-mono text-xs">{parameter.name}</td>
-                                    <td className="font-mono text-xs">
-                                        {parameter.setting}
-                                        {parameter.unit ? ` ${parameter.unit}` : ''}
-                                    </td>
-                                    <td className="text-xs">{parameter.source ?? '-'}</td>
-                                    <td className="text-xs">
-                                        {parameter.pending_restart ? (
-                                            <span className="text-amber-700">restart pending</span>
-                                        ) : parameter.requires_restart ? (
-                                            <span className="text-neutral-500">requires restart</span>
-                                        ) : (
-                                            'reload'
-                                        )}
-                                    </td>
-                                    {can_manage_users ? (
-                                        <td className="py-2">
-                                            <form
-                                                method="post"
-                                                action={`/databases/${resource.name}/parameters/${parameter.name}`}
-                                                className="flex items-center gap-2"
-                                            >
-                                                <input type="hidden" name="_token" value={csrf_token} />
-                                                <input
-                                                    type="text"
-                                                    name="value"
-                                                    defaultValue={parameter.setting}
-                                                    className="w-28 rounded border px-2 py-1 font-mono text-xs"
-                                                />
-                                                <button type="submit" className="text-xs underline">
-                                                    Save
-                                                </button>
-                                            </form>
-                                        </td>
-                                    ) : null}
-                                </tr>
-                            ))}
-                        </tbody>
-                    </table>
-                )}
-            </section>
-
-            {parameter_changes.length > 0 ? (
-                <section className="mt-10">
-                    <h2 className="text-xl font-semibold">Recent parameter changes</h2>
-                    <table className="mt-3 w-full text-left text-sm">
-                        <thead className="text-neutral-500">
-                            <tr>
-                                <th className="py-2">When</th>
-                                <th>Actor</th>
-                                <th>Change</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {parameter_changes.map((change, index) => (
-                                <tr key={index} className="border-b">
-                                    <td className="py-2 text-xs">{change.created_at}</td>
-                                    <td className="text-xs">{change.actor}</td>
-                                    <td className="font-mono text-xs">
-                                        {change.metadata?.parameter ?? '-'} = {change.metadata?.value ?? '-'}
-                                    </td>
-                                </tr>
-                            ))}
-                        </tbody>
-                    </table>
-                </section>
-            ) : null}
-
-            {can_manage_users ? (
-                <section className="mt-10">
-                    <h2 className="text-xl font-semibold">Active queries</h2>
-                    {activity.length === 0 ? (
-                        <p className="mt-2 text-sm text-neutral-500">
-                            No active queries (or the database is asleep).
-                        </p>
-                    ) : (
-                        <table className="mt-3 w-full text-left text-sm">
-                            <thead className="text-neutral-500">
-                                <tr>
-                                    <th className="py-2">Client</th>
-                                    <th>State</th>
-                                    <th>Wait</th>
-                                    <th>Seconds</th>
-                                    <th>Query</th>
-                                    <th />
-                                </tr>
-                            </thead>
-                            <tbody>
-                                {activity.map((row, index) => (
-                                    <tr key={`${row.client}-${index}`} className="border-b">
-                                        <td className="py-2 font-mono text-xs">{row.client}</td>
-                                        <td>{row.state}</td>
-                                        <td>{row.wait_event || '-'}</td>
-                                        <td>{row.seconds}</td>
-                                        <td className="max-w-md truncate font-mono text-xs" title={row.query}>
-                                            {row.query || '-'}
-                                        </td>
-                                        <td className="text-right">
-                                            {row.pid ? (
-                                                <form
-                                                    method="post"
-                                                    action={`/databases/${resource.name}/activity/${row.pid}/terminate`}
-                                                    onSubmit={(event) => {
-                                                        if (
-                                                            !window.confirm(
-                                                                `Terminate backend ${row.pid}? Its transaction will roll back.`,
-                                                            )
-                                                        ) {
-                                                            event.preventDefault();
-                                                        }
-                                                    }}
-                                                >
-                                                    <input type="hidden" name="_token" value={csrf_token} />
-                                                    <input type="hidden" name="confirm" value="true" />
-                                                    <button type="submit" className="text-xs underline text-red-700">
-                                                        Terminate
-                                                    </button>
-                                                </form>
-                                            ) : null}
-                                        </td>
-                                    </tr>
-                                ))}
-                            </tbody>
-                        </table>
-                    )}
-                </section>
-            ) : null}
-
-            <form
-                method="post"
-                action={`/databases/${resource.name}/delete`}
-                className="mt-10"
-                onSubmit={(event) => {
-                    if (!window.confirm(`Delete ${resource.name}?`)) {
-                        event.preventDefault();
-                    }
-                }}
-            >
-                <input type="hidden" name="_token" value={csrf_token} />
-                <button type="submit" className="text-xs underline text-red-700">
-                    Delete database
-                </button>
-            </form>
-
-            <section className="mt-10">
-                <h2 className="text-xl font-semibold">Edit</h2>
-                <form
-                    method="post"
-                    action={`/databases/${resource.name}/update`}
-                    className="mt-3 grid grid-cols-2 items-end gap-3"
-                >
-                    <input type="hidden" name="_token" value={csrf_token} />
-                    <label className="text-sm">
-                        <span className="block text-neutral-500">Storage (GB)</span>
-                        <input
-                            type="number"
-                            name="storage_gb"
-                            min={1}
-                            defaultValue={spec.storageGb}
-                            className="mt-1 w-full rounded border px-3 py-2"
-                        />
-                    </label>
-                    <label className="text-sm">
-                        <span className="block text-neutral-500">Backup retention</span>
-                        <input
-                            type="number"
-                            name="retention"
-                            min={1}
-                            max={100}
-                            defaultValue={spec.retention ?? ''}
-                            className="mt-1 w-full rounded border px-3 py-2"
-                        />
-                    </label>
-                    <label className="col-span-2 text-sm">
-                        <span className="block text-neutral-500">Backup schedule (cron)</span>
-                        <input
-                            type="text"
-                            name="backup_schedule"
-                            defaultValue={spec.backupSchedule ?? ''}
-                            placeholder="0 2 * * *"
-                            className="mt-1 w-full rounded border px-3 py-2 font-mono"
-                        />
-                    </label>
-                    <label className="col-span-2 text-sm">
-                        <span className="block text-neutral-500">
-                            Sleep after idle (seconds, 0 to disable)
-                        </span>
-                        <input
-                            type="number"
-                            name="sleep_after_seconds"
-                            min={0}
-                            defaultValue={spec.sleepAfterSeconds ?? 0}
-                            className="mt-1 w-full rounded border px-3 py-2"
-                        />
-                    </label>
-                    <label className="col-span-2 text-sm">
-                        <span className="block text-neutral-500">
-                            Read replicas (0–5, streaming copies behind{' '}
-                            <code className="font-mono text-xs">{resource.name}-replica</code>)
-                        </span>
-                        <input
-                            type="number"
-                            name="read_replicas"
-                            min={0}
-                            max={5}
-                            defaultValue={spec.readReplicas ?? 0}
-                            className="mt-1 w-full rounded border px-3 py-2"
-                        />
-                    </label>
-                    <button
-                        type="submit"
-                        className="col-span-2 w-fit rounded-lg border px-3 py-2 text-sm font-medium"
+                </div>
+                <div className="ui-actions">
+                    <Link
+                        href={`/databases/${resource.name}/backups`}
+                        className="ui-btn ui-btn-secondary"
                     >
-                        Save
-                    </button>
-                </form>
+                        Backups
+                    </Link>
+                    <form
+                        method="post"
+                        action={`/databases/${resource.name}/${spec.paused ? 'resume' : 'pause'}`}
+                    >
+                        <input type="hidden" name="_token" value={csrf_token} />
+                        <button type="submit" className="ui-btn ui-btn-secondary">
+                            {spec.paused ? 'Resume' : 'Pause'}
+                        </button>
+                    </form>
+                    <form
+                        method="post"
+                        action={`/databases/${resource.name}/restart`}
+                        onSubmit={(event) => {
+                            if (!window.confirm(`Restart ${resource.name}?`)) {
+                                event.preventDefault();
+                            }
+                        }}
+                    >
+                        <input type="hidden" name="_token" value={csrf_token} />
+                        <button type="submit" className="ui-btn ui-btn-secondary">
+                            Restart
+                        </button>
+                    </form>
+                </div>
+            </div>
+
+            <div className="flex flex-col gap-5">
+                <Panel>
+                    <PanelHeader
+                        title="Configuration"
+                        description="Provisioned storage, backups, sleep, and replicas."
+                    />
+                    <div className="ui-panel-body">
+                        <dl className="ui-kv">
+                            <dt>Storage</dt>
+                            <dd>{spec.storageGb} GB</dd>
+                            <dt>Extensions</dt>
+                            <dd className="ui-mono">
+                                {(spec.extensions ?? []).join(', ') || 'none'}
+                            </dd>
+                            <dt>Backup retention</dt>
+                            <dd>{spec.retention ?? 'platform default'}</dd>
+                            <dt>Backup schedule</dt>
+                            <dd className="ui-mono">{spec.backupSchedule ?? 'not scheduled'}</dd>
+                            <dt>Paused</dt>
+                            <dd>{spec.paused ? 'yes' : 'no'}</dd>
+                            <dt>Read replicas</dt>
+                            <dd>
+                                {status?.readReplicasReady ?? 0}/{spec.readReplicas ?? 0} ready
+                            </dd>
+                            {spec.promotedReplica !== undefined &&
+                                spec.promotedReplica !== null && (
+                                    <>
+                                        <dt>Promoted replica</dt>
+                                        <dd>
+                                            #{spec.promotedReplica} ·{' '}
+                                            {status?.promotionPhase ?? 'pending'}
+                                        </dd>
+                                    </>
+                                )}
+                        </dl>
+                    </div>
+                </Panel>
+
+                <Panel>
+                    <PanelHeader title="Live stats" />
+                    <div className="ui-panel-body">
+                        {stats ? (
+                            <dl className="ui-kv">
+                                <dt>Size</dt>
+                                <dd>{(stats.size_bytes / 1024 / 1024).toFixed(1)} MB</dd>
+                                <dt>Connections</dt>
+                                <dd>
+                                    {stats.connections} ({stats.active_connections} active)
+                                </dd>
+                                <dt>Tables</dt>
+                                <dd>{stats.tables}</dd>
+                                <dt>Cache hit</dt>
+                                <dd>{stats.cache_hit_percent}%</dd>
+                                <dt>Uptime</dt>
+                                <dd>{stats.uptime_seconds}s</dd>
+                                <dt>Replicas</dt>
+                                <dd>
+                                    {stats.replicas}
+                                    {stats.replicas > 0
+                                        ? ` (${stats.replica_lag_bytes} bytes lag)`
+                                        : ''}
+                                </dd>
+                            </dl>
+                        ) : (
+                            <p className="ui-help">
+                                Unavailable (the database may be asleep).
+                            </p>
+                        )}
+                    </div>
+                </Panel>
+
+                <Panel>
+                    <PanelHeader
+                        title="Slow queries"
+                        description="Top statements by total execution time (`pg_stat_statements`)."
+                        actions={
+                            <>
+                                <a
+                                    href={`/databases/${resource.name}/slow-queries/export?limit=20`}
+                                    className="ui-btn ui-btn-secondary ui-btn-sm"
+                                >
+                                    <Icon name="download" />
+                                    Download slow queries CSV
+                                </a>
+                                <form
+                                    method="post"
+                                    action={`/databases/${resource.name}/slow-queries/reset`}
+                                    onSubmit={(event) => {
+                                        if (
+                                            !window.confirm(
+                                                'Clear all collected statement statistics?',
+                                            )
+                                        ) {
+                                            event.preventDefault();
+                                        }
+                                    }}
+                                >
+                                    <input type="hidden" name="_token" value={csrf_token} />
+                                    <input type="hidden" name="confirm" value="true" />
+                                    <button
+                                        type="submit"
+                                        className="ui-btn ui-btn-danger ui-btn-sm"
+                                    >
+                                        Reset slow-query stats
+                                    </button>
+                                </form>
+                            </>
+                        }
+                    />
+                    <div className="ui-panel-body">
+                        {!slow_queries || slow_queries.queries.length === 0 ? (
+                            <p className="ui-help">
+                                No statements recorded yet (the database may be asleep).
+                            </p>
+                        ) : (
+                            <div className="ui-table-wrap">
+                                <table className="ui-table">
+                                    <thead>
+                                        <tr>
+                                            <th>Statement</th>
+                                            <th>Calls</th>
+                                            <th>Total ms</th>
+                                            <th>Mean ms</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {slow_queries.queries.map((item, index) => (
+                                            <tr key={item.queryid ?? index}>
+                                                <td className="ui-mono max-w-md">
+                                                    {item.query?.slice(0, 180)}
+                                                </td>
+                                                <td>{item.calls ?? 0}</td>
+                                                <td>{item.total_ms ?? 0}</td>
+                                                <td>{item.mean_ms ?? 0}</td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                            </div>
+                        )}
+                    </div>
+                </Panel>
+
+                <Panel>
+                    <PanelHeader title="Tables" />
+                    <div className="ui-panel-body">
+                        {tables.length === 0 ? (
+                            <p className="ui-help">
+                                No tables yet (or the database is asleep).
+                            </p>
+                        ) : (
+                            <div className="ui-table-wrap">
+                                <table className="ui-table">
+                                    <thead>
+                                        <tr>
+                                            <th>Table</th>
+                                            <th>Rows</th>
+                                            <th>Size</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {tables.map((entry) => (
+                                            <tr key={`${entry.schema}.${entry.table}`}>
+                                                <td className="ui-mono">
+                                                    {entry.schema}.{entry.table}
+                                                </td>
+                                                <td>{entry.rows}</td>
+                                                <td>{entry.size}</td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                            </div>
+                        )}
+                    </div>
+                </Panel>
+
+                <Panel>
+                    <PanelHeader title="Extensions" />
+                    <div className="ui-panel-body">
+                        {extensions.length === 0 ? (
+                            <p className="ui-help">
+                                No extensions reported (or the database is asleep).
+                            </p>
+                        ) : (
+                            <div className="ui-table-wrap">
+                                <table className="ui-table">
+                                    <thead>
+                                        <tr>
+                                            <th>Extension</th>
+                                            <th>Version</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {extensions.map((extension) => (
+                                            <tr key={extension.name}>
+                                                <td className="ui-mono">{extension.name}</td>
+                                                <td>{extension.version}</td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                            </div>
+                        )}
+                    </div>
+                </Panel>
+
+                <Panel>
+                    <PanelHeader title="Parameters" />
+                    <div className="ui-panel-body">
+                        {parameters.length === 0 ? (
+                            <p className="ui-help">
+                                No parameters reported (or the database is asleep).
+                            </p>
+                        ) : (
+                            <div className="ui-table-wrap">
+                                <table className="ui-table">
+                                    <thead>
+                                        <tr>
+                                            <th>Setting</th>
+                                            <th>Value</th>
+                                            <th>Source</th>
+                                            <th>Restart</th>
+                                            {can_manage_users ? <th></th> : null}
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {parameters.map((parameter) => (
+                                            <tr key={parameter.name}>
+                                                <td className="ui-mono">{parameter.name}</td>
+                                                <td className="ui-mono">
+                                                    {parameter.setting}
+                                                    {parameter.unit ? ` ${parameter.unit}` : ''}
+                                                </td>
+                                                <td className="text-xs">
+                                                    {parameter.source ?? '-'}
+                                                </td>
+                                                <td className="whitespace-nowrap text-xs">
+                                                    {parameter.pending_restart ? (
+                                                        <Badge tone="warning">
+                                                            restart pending
+                                                        </Badge>
+                                                    ) : parameter.requires_restart ? (
+                                                        <span className="text-[var(--ink-muted)]">
+                                                            requires restart
+                                                        </span>
+                                                    ) : (
+                                                        'reload'
+                                                    )}
+                                                </td>
+                                                {can_manage_users ? (
+                                                    <td className="text-right">
+                                                        <form
+                                                            method="post"
+                                                            action={`/databases/${resource.name}/parameters/${parameter.name}`}
+                                                            className="flex items-center justify-end gap-2 whitespace-nowrap"
+                                                        >
+                                                            <input
+                                                                type="hidden"
+                                                                name="_token"
+                                                                value={csrf_token}
+                                                            />
+                                                            <input
+                                                                type="text"
+                                                                name="value"
+                                                                defaultValue={parameter.setting}
+                                                                className="ui-input ui-input-mono"
+                                                                style={{
+                                                                    width: 112,
+                                                                    height: 30,
+                                                                    minHeight: 30,
+                                                                    padding: '0 9px',
+                                                                }}
+                                                            />
+                                                            <button
+                                                                type="submit"
+                                                                className="ui-btn ui-btn-secondary ui-btn-sm"
+                                                            >
+                                                                Save
+                                                            </button>
+                                                        </form>
+                                                    </td>
+                                                ) : null}
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                            </div>
+                        )}
+                    </div>
+                </Panel>
+
+                {parameter_changes.length > 0 ? (
+                    <Panel>
+                        <PanelHeader title="Recent parameter changes" />
+                        <div className="ui-panel-body">
+                            <div className="ui-table-wrap">
+                                <table className="ui-table">
+                                    <thead>
+                                        <tr>
+                                            <th>When</th>
+                                            <th>Actor</th>
+                                            <th>Change</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {parameter_changes.map((change, index) => (
+                                            <tr key={index}>
+                                                <td className="whitespace-nowrap text-xs">
+                                                    {change.created_at}
+                                                </td>
+                                                <td className="text-xs">{change.actor}</td>
+                                                <td className="ui-mono">
+                                                    {change.metadata?.parameter ?? '-'} ={' '}
+                                                    {change.metadata?.value ?? '-'}
+                                                </td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </Panel>
+                ) : null}
+
+                {can_manage_users ? (
+                    <Panel>
+                        <PanelHeader title="Active queries" />
+                        <div className="ui-panel-body">
+                            {activity.length === 0 ? (
+                                <p className="ui-help">
+                                    No active queries (or the database is asleep).
+                                </p>
+                            ) : (
+                                <div className="ui-table-wrap">
+                                    <table className="ui-table">
+                                        <thead>
+                                            <tr>
+                                                <th>Client</th>
+                                                <th>State</th>
+                                                <th>Wait</th>
+                                                <th>Seconds</th>
+                                                <th>Query</th>
+                                                <th />
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            {activity.map((row, index) => (
+                                                <tr key={`${row.client}-${index}`}>
+                                                    <td className="ui-mono">{row.client}</td>
+                                                    <td>{row.state}</td>
+                                                    <td>{row.wait_event || '-'}</td>
+                                                    <td>{row.seconds}</td>
+                                                    <td
+                                                        className="ui-mono max-w-md truncate"
+                                                        title={row.query}
+                                                    >
+                                                        {row.query || '-'}
+                                                    </td>
+                                                    <td className="text-right">
+                                                        {row.pid ? (
+                                                            <form
+                                                                method="post"
+                                                                action={`/databases/${resource.name}/activity/${row.pid}/terminate`}
+                                                                className="inline-flex items-center justify-end gap-2 whitespace-nowrap"
+                                                                onSubmit={(event) => {
+                                                                    if (
+                                                                        !window.confirm(
+                                                                            `Terminate backend ${row.pid}? Its transaction will roll back.`,
+                                                                        )
+                                                                    ) {
+                                                                        event.preventDefault();
+                                                                    }
+                                                                }}
+                                                            >
+                                                                <input
+                                                                    type="hidden"
+                                                                    name="_token"
+                                                                    value={csrf_token}
+                                                                />
+                                                                <input
+                                                                    type="hidden"
+                                                                    name="confirm"
+                                                                    value="true"
+                                                                />
+                                                                <button
+                                                                    type="submit"
+                                                                    className="ui-btn ui-btn-danger ui-btn-sm"
+                                                                >
+                                                                    Terminate
+                                                                </button>
+                                                            </form>
+                                                        ) : null}
+                                                    </td>
+                                                </tr>
+                                            ))}
+                                        </tbody>
+                                    </table>
+                                </div>
+                            )}
+                        </div>
+                    </Panel>
+                ) : null}
+
+                <Panel style={{ borderColor: 'rgba(255,107,107,.22)' }}>
+                    <PanelHeader
+                        title="Danger zone"
+                        description="Deleting this database removes its data, users, and backups."
+                    />
+                    <form
+                        method="post"
+                        action={`/databases/${resource.name}/delete`}
+                        onSubmit={(event) => {
+                            if (!window.confirm(`Delete ${resource.name}?`)) {
+                                event.preventDefault();
+                            }
+                        }}
+                    >
+                        <input type="hidden" name="_token" value={csrf_token} />
+                        <div className="ui-panel-footer">
+                            <span className="ui-help">This cannot be undone.</span>
+                            <button type="submit" className="ui-btn ui-btn-danger">
+                                Delete database
+                            </button>
+                        </div>
+                    </form>
+                </Panel>
+
+                <Panel>
+                    <PanelHeader
+                        title="Edit"
+                        description="Resize storage, configure backups, sleep after idle, and set read replicas."
+                    />
+                    <form method="post" action={`/databases/${resource.name}/update`}>
+                        <input type="hidden" name="_token" value={csrf_token} />
+                        <div className="ui-panel-body">
+                            <div className="ui-form-grid">
+                                <Field label="Storage (GB)">
+                                    <Input
+                                        type="number"
+                                        name="storage_gb"
+                                        min={1}
+                                        defaultValue={spec.storageGb}
+                                    />
+                                </Field>
+                                <Field label="Backup retention">
+                                    <Input
+                                        type="number"
+                                        name="retention"
+                                        min={1}
+                                        max={100}
+                                        defaultValue={spec.retention ?? ''}
+                                    />
+                                </Field>
+                                <Field
+                                    label="Backup schedule (cron)"
+                                    className="ui-field-span"
+                                >
+                                    <Input
+                                        type="text"
+                                        name="backup_schedule"
+                                        defaultValue={spec.backupSchedule ?? ''}
+                                        placeholder="0 2 * * *"
+                                        className="ui-input-mono"
+                                    />
+                                </Field>
+                                <Field
+                                    label="Sleep after idle (seconds, 0 to disable)"
+                                    className="ui-field-span"
+                                >
+                                    <Input
+                                        type="number"
+                                        name="sleep_after_seconds"
+                                        min={0}
+                                        defaultValue={spec.sleepAfterSeconds ?? 0}
+                                    />
+                                </Field>
+                                <Field
+                                    label={
+                                        <>
+                                            Read replicas (0–5, streaming copies behind{' '}
+                                            <code className="ui-mono">
+                                                {resource.name}-replica
+                                            </code>
+                                            )
+                                        </>
+                                    }
+                                    className="ui-field-span"
+                                >
+                                    <Input
+                                        type="number"
+                                        name="read_replicas"
+                                        min={0}
+                                        max={5}
+                                        defaultValue={spec.readReplicas ?? 0}
+                                    />
+                                </Field>
+                            </div>
+                        </div>
+                        <div className="ui-panel-footer">
+                            <span className="ui-help">
+                                Changes apply to the database resource on save.
+                            </span>
+                            <button type="submit" className="ui-btn ui-btn-primary">
+                                Save
+                            </button>
+                        </div>
+                    </form>
+                </Panel>
 
                 {(spec.readReplicas ?? 0) > 0 &&
                     (spec.promotedReplica === undefined || spec.promotedReplica === null) && (
-                        <form
-                            method="post"
-                            action={`/databases/${resource.name}/promote-replica`}
-                            className="mt-6 flex items-end gap-3"
-                            onSubmit={(event) => {
-                                if (
-                                    !window.confirm(
-                                        'Promote this replica and stop the current primary? This cannot be undone from the dashboard.',
-                                    )
-                                ) {
-                                    event.preventDefault();
-                                }
-                            }}
-                        >
-                            <input type="hidden" name="_token" value={csrf_token} />
-                            <label className="text-sm">
-                                <span className="block text-neutral-500">Promote replica</span>
-                                <input
-                                    type="number"
-                                    name="replica"
-                                    min={0}
-                                    max={Math.max(0, (spec.readReplicas ?? 1) - 1)}
-                                    defaultValue={0}
-                                    className="mt-1 rounded border px-3 py-2"
-                                />
-                            </label>
-                            <label className="flex items-center gap-2 text-sm">
-                                <input type="checkbox" name="confirm" value="true" required />
-                                Confirm
-                            </label>
-                            <button
-                                type="submit"
-                                className="rounded-lg border px-3 py-2 text-sm font-medium text-red-700"
+                        <Panel>
+                            <PanelHeader
+                                title="Promote replica"
+                                description="Promote a streaming replica and stop the current primary."
+                            />
+                            <form
+                                method="post"
+                                action={`/databases/${resource.name}/promote-replica`}
+                                onSubmit={(event) => {
+                                    if (
+                                        !window.confirm(
+                                            'Promote this replica and stop the current primary? This cannot be undone from the dashboard.',
+                                        )
+                                    ) {
+                                        event.preventDefault();
+                                    }
+                                }}
                             >
-                                Promote replica
-                            </button>
-                        </form>
+                                <input type="hidden" name="_token" value={csrf_token} />
+                                <div className="ui-panel-body">
+                                    <div className="ui-form-grid">
+                                        <Field label="Promote replica">
+                                            <Input
+                                                type="number"
+                                                name="replica"
+                                                min={0}
+                                                max={Math.max(0, (spec.readReplicas ?? 1) - 1)}
+                                                defaultValue={0}
+                                            />
+                                        </Field>
+                                        <div className="flex items-end">
+                                            <label className="ui-checkbox-row pb-2">
+                                                <input
+                                                    type="checkbox"
+                                                    name="confirm"
+                                                    value="true"
+                                                    required
+                                                />
+                                                <span>Confirm</span>
+                                            </label>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div className="ui-panel-footer">
+                                    <span className="ui-help">
+                                        This cannot be undone from the dashboard.
+                                    </span>
+                                    <button type="submit" className="ui-btn ui-btn-danger">
+                                        Promote replica
+                                    </button>
+                                </div>
+                            </form>
+                        </Panel>
                     )}
 
-                <form
-                    method="post"
-                    action={`/databases/${resource.name}/maintenance`}
-                    className="mt-6 flex items-end gap-3"
-                >
-                    <input type="hidden" name="_token" value={csrf_token} />
-                    <label className="text-sm">
-                        <span className="block text-neutral-500">Operation</span>
-                        <select name="operation" className="mt-1 rounded border px-3 py-2">
-                            <option value="vacuum">VACUUM (ANALYZE)</option>
-                            <option value="analyze">ANALYZE</option>
-                        </select>
-                    </label>
-                    <label className="text-sm">
-                        <span className="block text-neutral-500">Table (optional)</span>
-                        <input
-                            type="text"
-                            name="table"
-                            placeholder="public.users"
-                            className="mt-1 rounded border px-3 py-2 font-mono"
-                        />
-                    </label>
-                    <button type="submit" className="rounded-lg border px-3 py-2 text-sm font-medium">
-                        Run maintenance
-                    </button>
-                </form>
+                <Panel>
+                    <PanelHeader
+                        title="Maintenance"
+                        description="Run VACUUM or ANALYZE against the database or a single table."
+                    />
+                    <form method="post" action={`/databases/${resource.name}/maintenance`}>
+                        <input type="hidden" name="_token" value={csrf_token} />
+                        <div className="ui-panel-body">
+                            <div className="ui-form-grid">
+                                <Field label="Operation">
+                                    <Select name="operation">
+                                        <option value="vacuum">VACUUM (ANALYZE)</option>
+                                        <option value="analyze">ANALYZE</option>
+                                    </Select>
+                                </Field>
+                                <Field label="Table (optional)">
+                                    <Input
+                                        type="text"
+                                        name="table"
+                                        placeholder="public.users"
+                                        className="ui-input-mono"
+                                    />
+                                </Field>
+                            </div>
+                        </div>
+                        <div className="ui-panel-footer">
+                            <span className="ui-help">
+                                Leave the table blank to run against the whole database.
+                            </span>
+                            <button type="submit" className="ui-btn ui-btn-secondary">
+                                Run maintenance
+                            </button>
+                        </div>
+                    </form>
+                </Panel>
 
-                <form
-                    method="post"
-                    action={`/databases/${resource.name}/extensions`}
-                    className="mt-6 flex items-end gap-3"
-                >
-                    <input type="hidden" name="_token" value={csrf_token} />
-                    <label className="text-sm">
-                        <span className="block text-neutral-500">
-                            Extensions (comma-separated)
-                        </span>
-                        <input
-                            type="text"
-                            name="extensions"
-                            defaultValue={(spec.extensions ?? []).join(', ')}
-                            placeholder="vector, pgcrypto"
-                            className="mt-1 rounded border px-3 py-2 font-mono"
-                        />
-                    </label>
-                    <button
-                        type="submit"
-                        className="rounded-lg border px-3 py-2 text-sm font-medium"
-                    >
-                        Save extensions
-                    </button>
-                </form>
-            </section>
-            <AuditTimeline entries={audit} csvHref={`/databases/${resource.name}/activity.csv`} auditHref={`/audit?subject_id=${encodeURIComponent(resource.name)}`} />
+                <Panel>
+                    <PanelHeader
+                        title="Extensions"
+                        description="Comma-separated PostgreSQL extensions to enable."
+                    />
+                    <form method="post" action={`/databases/${resource.name}/extensions`}>
+                        <input type="hidden" name="_token" value={csrf_token} />
+                        <div className="ui-panel-body">
+                            <Field label="Extensions (comma-separated)">
+                                <Input
+                                    type="text"
+                                    name="extensions"
+                                    defaultValue={(spec.extensions ?? []).join(', ')}
+                                    placeholder="vector, pgcrypto"
+                                    className="ui-input-mono"
+                                />
+                            </Field>
+                        </div>
+                        <div className="ui-panel-footer">
+                            <span className="ui-help">
+                                Extensions are installed when the database reconciles.
+                            </span>
+                            <button type="submit" className="ui-btn ui-btn-primary">
+                                Save extensions
+                            </button>
+                        </div>
+                    </form>
+                </Panel>
+            </div>
+
+            <AuditTimeline
+                entries={audit}
+                csvHref={`/databases/${resource.name}/activity.csv`}
+                auditHref={`/audit?subject_id=${encodeURIComponent(resource.name)}`}
+            />
             <ResourceGrants
                 kind="database"
                 name={resource.name}
@@ -644,103 +805,120 @@ export default function DatabaseShow({
             />
 
             {can_manage_users ? (
-                <section className="mt-10">
-                    <h2 className="text-xl font-semibold">Database users</h2>
-                    <p className="mt-1 text-sm text-neutral-500">
-                        Extra logins with their own credentials. The URL contains the password, so
-                        treat it as a secret.
-                    </p>
-                    <form
-                        method="post"
-                        action={`/databases/${resource.name}/users`}
-                        className="mt-3 flex items-end gap-3"
-                    >
-                        <input type="hidden" name="_token" value={csrf_token} />
-                        <label className="text-sm">
-                            <span className="block text-neutral-500">Name</span>
-                            <input
-                                type="text"
-                                name="name"
-                                required
-                                placeholder="reader"
-                                className="mt-1 rounded border px-3 py-2 font-mono"
-                            />
-                        </label>
-                        <label className="text-sm">
-                            <span className="block text-neutral-500">Privileges</span>
-                            <select name="privileges" defaultValue="read-only" className="mt-1 rounded border px-3 py-2">
-                                <option value="read-only">read-only</option>
-                                <option value="read-write">read-write</option>
-                            </select>
-                        </label>
-                        <button type="submit" className="rounded-lg border px-3 py-2 text-sm font-medium">
-                            Create user
-                        </button>
-                    </form>
+                <Panel className="mt-10">
+                    <PanelHeader
+                        title="Database users"
+                        description="Extra logins with their own credentials. The URL contains the password, so treat it as a secret."
+                    />
+                    <div className="ui-panel-body flex flex-col gap-4">
+                        <form
+                            method="post"
+                            action={`/databases/${resource.name}/users`}
+                            className="flex flex-wrap items-end gap-3"
+                        >
+                            <input type="hidden" name="_token" value={csrf_token} />
+                            <Field label="Name" className="min-w-[180px] flex-1">
+                                <Input
+                                    type="text"
+                                    name="name"
+                                    required
+                                    placeholder="reader"
+                                    className="ui-input-mono"
+                                />
+                            </Field>
+                            <Field label="Privileges" className="w-44">
+                                <Select name="privileges" defaultValue="read-only">
+                                    <option value="read-only">read-only</option>
+                                    <option value="read-write">read-write</option>
+                                </Select>
+                            </Field>
+                            <button type="submit" className="ui-btn ui-btn-primary">
+                                Create user
+                            </button>
+                        </form>
 
-                    {users.length === 0 ? (
-                        <p className="mt-3 text-sm text-neutral-500">No extra users.</p>
-                    ) : (
-                        <table className="mt-4 w-full text-left text-sm">
-                            <thead>
-                                <tr>
-                                    <th className="border-b py-2">Name</th>
-                                    <th className="border-b py-2">Privileges</th>
-                                    <th className="border-b py-2">URL</th>
-                                    <th className="border-b py-2"></th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                {users.map((user) => (
-                                    <tr key={user.name}>
-                                        <td className="border-b py-2 font-mono text-xs">{user.name}</td>
-                                        <td className="border-b py-2">{user.privileges}</td>
-                                        <td className="border-b py-2 font-mono text-xs break-all">
-                                            {user.url}
-                                        </td>
-                                        <td className="border-b py-2 text-right">
-                                            <span className="inline-flex gap-3">
-                                            <form
-                                                method="post"
-                                                action={`/databases/${resource.name}/users/${user.name}/rotate`}
-                                                onSubmit={(event) => {
-                                                    if (
-                                                        !window.confirm(
-                                                            `Rotate the password for ${user.name}? The old URL stops working.`,
-                                                        )
-                                                    ) {
-                                                        event.preventDefault();
-                                                    }
-                                                }}
-                                            >
-                                                <input type="hidden" name="_token" value={csrf_token} />
-                                                <button type="submit" className="text-xs underline">
-                                                    Rotate
-                                                </button>
-                                            </form>
-                                            <form
-                                                method="post"
-                                                action={`/databases/${resource.name}/users/${user.name}/delete`}
-                                                onSubmit={(event) => {
-                                                    if (!window.confirm(`Drop user ${user.name}?`)) {
-                                                        event.preventDefault();
-                                                    }
-                                                }}
-                                            >
-                                                <input type="hidden" name="_token" value={csrf_token} />
-                                                <button type="submit" className="text-xs text-red-700 underline">
-                                                    Drop
-                                                </button>
-                                            </form>
-                                            </span>
-                                        </td>
-                                    </tr>
-                                ))}
-                            </tbody>
-                        </table>
-                    )}
-                </section>
+                        {users.length === 0 ? (
+                            <p className="ui-help">No extra users.</p>
+                        ) : (
+                            <div className="ui-table-wrap">
+                                <table className="ui-table">
+                                    <thead>
+                                        <tr>
+                                            <th>Name</th>
+                                            <th>Privileges</th>
+                                            <th>URL</th>
+                                            <th></th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {users.map((user) => (
+                                            <tr key={user.name}>
+                                                <td className="ui-mono">{user.name}</td>
+                                                <td>{user.privileges}</td>
+                                                <td className="ui-mono break-all">{user.url}</td>
+                                                <td className="text-right">
+                                                    <div className="flex items-center justify-end gap-2 whitespace-nowrap">
+                                                        <form
+                                                            method="post"
+                                                            action={`/databases/${resource.name}/users/${user.name}/rotate`}
+                                                            onSubmit={(event) => {
+                                                                if (
+                                                                    !window.confirm(
+                                                                        `Rotate the password for ${user.name}? The old URL stops working.`,
+                                                                    )
+                                                                ) {
+                                                                    event.preventDefault();
+                                                                }
+                                                            }}
+                                                        >
+                                                            <input
+                                                                type="hidden"
+                                                                name="_token"
+                                                                value={csrf_token}
+                                                            />
+                                                            <button
+                                                                type="submit"
+                                                                className="ui-btn ui-btn-secondary ui-btn-sm"
+                                                            >
+                                                                Rotate
+                                                            </button>
+                                                        </form>
+                                                        <form
+                                                            method="post"
+                                                            action={`/databases/${resource.name}/users/${user.name}/delete`}
+                                                            onSubmit={(event) => {
+                                                                if (
+                                                                    !window.confirm(
+                                                                        `Drop user ${user.name}?`,
+                                                                    )
+                                                                ) {
+                                                                    event.preventDefault();
+                                                                }
+                                                            }}
+                                                        >
+                                                            <input
+                                                                type="hidden"
+                                                                name="_token"
+                                                                value={csrf_token}
+                                                            />
+                                                            <button
+                                                                type="submit"
+                                                                className="ui-btn ui-btn-danger ui-btn-sm"
+                                                            >
+                                                                Drop
+                                                            </button>
+                                                        </form>
+                                                    </div>
+                                                </td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                            </div>
+                        )}
+                    </div>
+                </Panel>
             ) : null}
-        </main>
+        </Page>
     );
 }

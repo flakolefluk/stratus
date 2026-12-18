@@ -1,3 +1,5 @@
+import { Field, Input, Panel, PanelHeader, Select } from './ui';
+
 type Grant = {
     id: number;
     user_id: number;
@@ -21,68 +23,76 @@ export default function ResourceGrants({
     const base = `/resources/${kind}/${name}/grants`;
 
     return (
-        <section className="mt-10">
-            <h2 className="text-xl font-semibold">Access</h2>
-            <p className="mt-1 text-sm text-neutral-500">
-                Optional grants for this resource. A grant lets a user work with it even when the
-                application access list would deny them.
-            </p>
-            {canManage ? (
-                <>
-                    <ul className="mt-3 divide-y rounded border">
-                        {grants.map((grant) => (
-                            <li
-                                key={grant.id}
-                                className="flex items-center justify-between gap-3 px-3 py-2 text-sm"
+        <section className="mt-6" aria-labelledby="resource-grants-heading">
+            <Panel>
+                <PanelHeader
+                    title={<span id="resource-grants-heading">Access</span>}
+                    description="Optional grants for this resource. A grant lets a user work with it even when the application access list would deny them."
+                />
+                <div className="ui-panel-body">
+                    {canManage ? (
+                        <>
+                            {grants.length === 0 ? (
+                                <p className="text-xs text-[var(--ink-muted)]">No resource grants.</p>
+                            ) : (
+                                <div className="ui-list mb-4">
+                                    {grants.map((grant) => (
+                                        <div key={grant.id} className="ui-list-row">
+                                            <div className="flex min-w-0 items-center gap-3">
+                                                <span className="app-brand-mark !h-8 !w-8 !rounded-full !text-[11px]">
+                                                    {(grant.user?.name ?? `U${grant.user_id}`)
+                                                        .slice(0, 2)
+                                                        .toUpperCase()}
+                                                </span>
+                                                <div className="min-w-0">
+                                                    <p className="text-[13px] font-[530] text-[var(--ink)]">
+                                                        {grant.user?.name ?? `user ${grant.user_id}`}
+                                                    </p>
+                                                    <p className="ui-mono text-[var(--ink-muted)]">
+                                                        {grant.user?.email ?? '—'}
+                                                    </p>
+                                                </div>
+                                                <span className="ui-badge">{grant.role}</span>
+                                            </div>
+                                            <form method="post" action={`${base}/${grant.id}/delete`}>
+                                                <input type="hidden" name="_token" value={csrfToken} />
+                                                <button type="submit" className="ui-btn ui-btn-danger ui-btn-sm">
+                                                    Remove
+                                                </button>
+                                            </form>
+                                        </div>
+                                    ))}
+                                </div>
+                            )}
+
+                            <form
+                                method="post"
+                                action={base}
+                                className="flex flex-wrap items-end gap-3 border-t border-white/8 pt-4"
                             >
-                                <span>
-                                    {grant.user?.name ?? `user ${grant.user_id}`}
-                                    <span className="ml-2 font-mono text-xs text-neutral-500">
-                                        {grant.user?.email}
-                                    </span>
-                                    <span className="ml-2 text-neutral-500">{grant.role}</span>
-                                </span>
-                                <form method="post" action={`${base}/${grant.id}/delete`}>
-                                    <input type="hidden" name="_token" value={csrfToken} />
-                                    <button type="submit" className="text-red-700 underline">
-                                        Remove
-                                    </button>
-                                </form>
-                            </li>
-                        ))}
-                    </ul>
-                    {grants.length === 0 && (
-                        <p className="mt-2 text-sm text-neutral-500">No resource grants.</p>
+                                <input type="hidden" name="_token" value={csrfToken} />
+                                <Field label="User" hint="email or id" className="min-w-[220px] flex-1">
+                                    <Input type="text" name="user" placeholder="bob@example.test" />
+                                </Field>
+                                <Field label="Role" className="w-40">
+                                    <Select name="role" defaultValue="viewer">
+                                        <option value="viewer">viewer</option>
+                                        <option value="developer">developer</option>
+                                        <option value="admin">admin</option>
+                                    </Select>
+                                </Field>
+                                <button type="submit" className="ui-btn ui-btn-primary">
+                                    Save grant
+                                </button>
+                            </form>
+                        </>
+                    ) : (
+                        <p className="text-xs text-[var(--ink-muted)]">
+                            Only application or resource admins can change grants.
+                        </p>
                     )}
-                    <form method="post" action={base} className="mt-3 flex items-end gap-3">
-                        <input type="hidden" name="_token" value={csrfToken} />
-                        <label className="text-sm">
-                            <span className="block text-neutral-500">User (email or id)</span>
-                            <input
-                                type="text"
-                                name="user"
-                                placeholder="bob@example.test"
-                                className="mt-1 rounded border px-3 py-2"
-                            />
-                        </label>
-                        <label className="text-sm">
-                            <span className="block text-neutral-500">Role</span>
-                            <select name="role" className="mt-1 rounded border px-3 py-2">
-                                <option value="viewer">viewer</option>
-                                <option value="developer">developer</option>
-                                <option value="admin">admin</option>
-                            </select>
-                        </label>
-                        <button type="submit" className="rounded-lg border px-3 py-2 text-sm font-medium">
-                            Save grant
-                        </button>
-                    </form>
-                </>
-            ) : (
-                <p className="mt-2 text-sm text-neutral-500">
-                    Only application or resource admins can change grants.
-                </p>
-            )}
+                </div>
+            </Panel>
         </section>
     );
 }

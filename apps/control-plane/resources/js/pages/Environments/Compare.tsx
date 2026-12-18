@@ -1,3 +1,13 @@
+import { Link } from '@inertiajs/react';
+
+import {
+    Badge,
+    Page,
+    PageHeader,
+    Panel,
+    PanelHeader,
+} from '../../components/ui';
+
 type Deployment = {
     id: number;
     status: string;
@@ -38,71 +48,101 @@ export default function EnvironmentCompare({
     ];
 
     return (
-        <main className="mx-auto max-w-4xl p-8">
-            <a className="text-sm underline" href={`/environments/${environment.slug}/deployments`}>
-                {environment.name} deployments
-            </a>
-            <h1 className="mt-4 text-3xl font-semibold">
-                Compare #{from.id} → #{to.id}
-            </h1>
-            <p className="mt-1 text-sm text-neutral-500">
-                {from.status} → {to.status} ·{' '}
-                {comparison.same_environment ? 'same environment' : 'different environments'}
-            </p>
+        <Page narrow>
+            <div className="ui-crumbs">
+                <Link
+                    className="ui-link"
+                    href={`/environments/${environment.slug}/deployments`}
+                >
+                    {environment.name} deployments
+                </Link>
+                <span>/</span>
+                <span className="text-[var(--ink-muted)]">Compare</span>
+            </div>
 
-            <table className="mt-6 w-full text-left text-sm">
-                <thead>
-                    <tr>
-                        <th className="border-b py-2">Field</th>
-                        <th className="border-b py-2">#{from.id}</th>
-                        <th className="border-b py-2">#{to.id}</th>
-                        <th className="border-b py-2"></th>
-                    </tr>
-                </thead>
-                <tbody>
-                    {rows.map((row) => (
-                        <tr key={row.label}>
-                            <td className="border-b py-2 text-neutral-500">{row.label}</td>
-                            <td className="border-b py-2 font-mono text-xs">{row.left}</td>
-                            <td className="border-b py-2 font-mono text-xs">{row.right}</td>
-                            <td className="border-b py-2 text-right">
-                                {row.same ? (
-                                    <span className="text-neutral-500">same</span>
-                                ) : (
-                                    <span className="font-medium text-amber-700">changed</span>
-                                )}
-                            </td>
+            <PageHeader
+                eyebrow="Environment"
+                title={
+                    <>
+                        Compare #{from.id} → #{to.id}
+                    </>
+                }
+                subtitle={
+                    <>
+                        {from.status} → {to.status} ·{' '}
+                        {comparison.same_environment
+                            ? 'same environment'
+                            : 'different environments'}
+                    </>
+                }
+            />
+
+            <div className="ui-table-wrap">
+                <table className="ui-table">
+                    <thead>
+                        <tr>
+                            <th>Field</th>
+                            <th>#{from.id}</th>
+                            <th>#{to.id}</th>
+                            <th className="text-right">Status</th>
                         </tr>
-                    ))}
-                </tbody>
-            </table>
+                    </thead>
+                    <tbody>
+                        {rows.map((row) => (
+                            <tr key={row.label}>
+                                <td className="text-[var(--ink-muted)]">{row.label}</td>
+                                <td className="ui-mono">{row.left}</td>
+                                <td className="ui-mono">{row.right}</td>
+                                <td className="text-right">
+                                    <Badge tone={row.same ? 'neutral' : 'warning'}>
+                                        {row.same ? 'same' : 'changed'}
+                                    </Badge>
+                                </td>
+                            </tr>
+                        ))}
+                    </tbody>
+                </table>
+            </div>
 
             <section className="mt-10">
-                <h2 className="text-xl font-semibold">Configuration</h2>
-                {!comparison.config.available ? (
-                    <p className="mt-2 text-sm text-neutral-500">
-                        One of these releases has no configuration snapshot; snapshots were
-                        added after these releases were created.
-                    </p>
-                ) : comparison.config.same ? (
-                    <p className="mt-2 text-sm text-neutral-500">No configuration changes.</p>
-                ) : (
-                    <ul className="mt-2 space-y-1 text-sm">
-                        {comparison.config.changes.map((change) => (
-                            <li key={change.key} className="flex flex-wrap gap-2">
-                                <span className="font-mono text-xs">{change.key}</span>
-                                <span className="font-mono text-xs text-neutral-500">
-                                    {change.from === null ? '(unset)' : JSON.stringify(change.from)}
-                                </span>
-                                <span className="text-neutral-400">→</span>
-                                <span className="font-mono text-xs">
-                                    {change.to === null ? '(unset)' : JSON.stringify(change.to)}
-                                </span>
-                            </li>
-                        ))}
-                    </ul>
-                )}
+                <Panel>
+                    <PanelHeader title="Configuration" />
+                    <div className="ui-panel-body">
+                        {!comparison.config.available ? (
+                            <p className="ui-help">
+                                One of these releases has no configuration snapshot; snapshots were
+                                added after these releases were created.
+                            </p>
+                        ) : comparison.config.same ? (
+                            <p className="ui-help">No configuration changes.</p>
+                        ) : (
+                            <div className="ui-list">
+                                {comparison.config.changes.map((change) => (
+                                    <div
+                                        key={change.key}
+                                        className="ui-list-row ui-list-row-start"
+                                    >
+                                        <span className="ui-mono">{change.key}</span>
+                                        <span className="flex flex-wrap items-center gap-2">
+                                            <span className="ui-mono text-[var(--ink-muted)]">
+                                                {change.from === null
+                                                    ? '(unset)'
+                                                    : JSON.stringify(change.from)}
+                                            </span>
+                                            <span className="text-[var(--ink-faint)]">→</span>
+                                            <span className="ui-mono">
+                                                {change.to === null
+                                                    ? '(unset)'
+                                                    : JSON.stringify(change.to)}
+                                            </span>
+                                        </span>
+                                    </div>
+                                ))}
+                            </div>
+                        )}
+                    </div>
+                </Panel>
             </section>
-        </main>
+        </Page>
     );
 }

@@ -1,3 +1,13 @@
+import { Link } from '@inertiajs/react';
+
+import {
+    Page,
+    PageHeader,
+    Panel,
+    PanelHeader,
+    StatCard,
+} from '../../components/ui';
+
 type Checkpoint = {
     id: number;
     up_to_id: number;
@@ -39,109 +49,137 @@ export default function PlatformIndex({
     queues: QueueSample[];
     rate_limit: number;
 }) {
+    const deploymentEntries = Object.entries(deployments);
+
     return (
-        <main className="mx-auto max-w-5xl p-8">
-            <a className="text-sm underline" href="/">
-                Applications
-            </a>
+        <Page>
+            <div className="ui-crumbs">
+                <Link className="ui-link" href="/">
+                    Applications
+                </Link>
+                <span>/</span>
+                <span className="text-[var(--ink-muted)]">Platform</span>
+            </div>
 
-            <h1 className="mt-4 text-3xl font-semibold">Platform metrics</h1>
-            <p className="mt-1 text-sm text-neutral-500">
-                The same gauges Prometheus scrapes from <code className="font-mono">/metrics</code>.{' '}
-                <a className="underline" href="/notifications">
-                    Notification deliveries
-                </a>
-            </p>
+            <PageHeader
+                eyebrow="Observe"
+                title="Platform metrics"
+                subtitle={
+                    <>
+                        The same gauges Prometheus scrapes from <code className="ui-mono">/metrics</code>.
+                    </>
+                }
+                actions={
+                    <Link href="/notifications" className="ui-btn ui-btn-secondary ui-btn-sm">
+                        Notification deliveries
+                    </Link>
+                }
+            />
 
-            <section className="mt-6 grid grid-cols-2 gap-3 text-sm md:grid-cols-4">
+            <section className="ui-stat-grid mb-5" aria-label="Platform metrics">
                 {[
                     ['Applications', applications],
                     ['Environments', environments],
                     ['Previews', previews],
                     ['API rate limit/min', rate_limit],
                 ].map(([label, value]) => (
-                    <div key={String(label)} className="rounded-lg border p-4">
-                        <p className="text-neutral-500">{label}</p>
-                        <p className="mt-1 text-2xl font-semibold">{value}</p>
-                    </div>
+                    <StatCard key={String(label)} label={label} value={value} />
                 ))}
             </section>
 
-            <section className="mt-6 rounded-lg border p-4 text-sm">
-                <h2 className="font-medium">Audit integrity</h2>
-                {checkpoint ? (
-                    <p className="mt-1 text-neutral-500">
-                        Checkpoint #{checkpoint.id} covers rows up to {checkpoint.up_to_id} ({checkpoint.row_count}{' '}
-                        rows), created {checkpoint.created_at} ({checkpoint.age_seconds}s ago).{' '}
-                        <a className="underline" href="/audit?verify=1">
-                            Verify
-                        </a>
-                    </p>
-                ) : (
-                    <p className="mt-1 text-neutral-500">No checkpoint has been created yet.</p>
-                )}
+            <section className="mb-5">
+                <Panel>
+                    <PanelHeader title="Audit integrity" />
+                    <div className="ui-panel-body">
+                        {checkpoint ? (
+                            <p className="text-[var(--ink-muted)]">
+                                Checkpoint #{checkpoint.id} covers rows up to {checkpoint.up_to_id} (
+                                {checkpoint.row_count}
+                                {' '}rows), created {checkpoint.created_at} ({checkpoint.age_seconds}s ago).{' '}
+                                <Link className="ui-link" href="/audit?verify=1">
+                                    Verify
+                                </Link>
+                            </p>
+                        ) : (
+                            <p className="text-[var(--ink-muted)]">No checkpoint has been created yet.</p>
+                        )}
+                    </div>
+                </Panel>
             </section>
 
-            <section className="mt-6 grid gap-4 md:grid-cols-2">
-                <div className="rounded-lg border p-4 text-sm">
-                    <h2 className="font-medium">Deployments by status</h2>
-                    <ul className="mt-2 divide-y">
-                        {Object.entries(deployments).map(([status, count]) => (
-                            <li key={status} className="flex justify-between py-1">
-                                <span className="font-mono text-xs">{status}</span>
-                                <span>{count}</span>
-                            </li>
-                        ))}
-                    </ul>
-                    <p className="mt-2 text-neutral-500">
-                        Last success: {last_success ? new Date(last_success * 1000).toISOString() : 'never'}
-                    </p>
-                </div>
+            <section className="mb-5 grid gap-4 md:grid-cols-2">
+                <Panel>
+                    <PanelHeader title="Deployments by status" />
+                    <div className="ui-panel-body">
+                        {deploymentEntries.length > 0 ? (
+                            <div className="ui-list mb-3">
+                                {deploymentEntries.map(([status, count]) => (
+                                    <div key={status} className="ui-list-row">
+                                        <span className="ui-mono">{status}</span>
+                                        <span>{count}</span>
+                                    </div>
+                                ))}
+                            </div>
+                        ) : null}
+                        <p className="ui-help">
+                            Last success:{' '}
+                            {last_success ? new Date(last_success * 1000).toISOString() : 'never'}
+                        </p>
+                    </div>
+                </Panel>
 
-                <div className="rounded-lg border p-4 text-sm">
-                    <h2 className="font-medium">Queues</h2>
-                    {queues.length === 0 ? (
-                        <p className="mt-2 text-neutral-500">No queue samples yet.</p>
+                <Panel>
+                    <PanelHeader title="Queues" />
+                    <div className="ui-panel-body">
+                        {queues.length === 0 ? (
+                            <p className="text-[var(--ink-muted)]">No queue samples yet.</p>
+                        ) : (
+                            <div className="ui-list">
+                                {queues.map((queue) => (
+                                    <div key={queue.queue} className="ui-list-row">
+                                        <span className="ui-mono">{queue.queue}</span>
+                                        <span>{queue.depth}</span>
+                                    </div>
+                                ))}
+                            </div>
+                        )}
+                    </div>
+                </Panel>
+            </section>
+
+            <Panel>
+                <PanelHeader title="Caches" />
+                <div className="ui-panel-body">
+                    {caches.length === 0 ? (
+                        <p className="text-[var(--ink-muted)]">No cache samples yet.</p>
                     ) : (
-                        <ul className="mt-2 divide-y">
-                            {queues.map((queue) => (
-                                <li key={queue.queue} className="flex justify-between py-1">
-                                    <span className="font-mono text-xs">{queue.queue}</span>
-                                    <span>{queue.depth}</span>
-                                </li>
-                            ))}
-                        </ul>
+                        <div className="ui-table-wrap">
+                            <table className="ui-table">
+                                <thead>
+                                    <tr>
+                                        <th>Cache</th>
+                                        <th>Memory</th>
+                                        <th>Keys</th>
+                                        <th>Clients</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {caches.map((cache) => (
+                                        <tr key={cache.cache}>
+                                            <td className="ui-mono whitespace-nowrap">{cache.cache}</td>
+                                            <td>
+                                                {Math.round(cache.memory_bytes / 1024 / 1024)} MiB
+                                            </td>
+                                            <td>{cache.keys}</td>
+                                            <td>{cache.connected_clients}</td>
+                                        </tr>
+                                    ))}
+                                </tbody>
+                            </table>
+                        </div>
                     )}
                 </div>
-            </section>
-
-            <section className="mt-6 rounded-lg border p-4 text-sm">
-                <h2 className="font-medium">Caches</h2>
-                {caches.length === 0 ? (
-                    <p className="mt-2 text-neutral-500">No cache samples yet.</p>
-                ) : (
-                    <table className="mt-2 w-full text-left">
-                        <thead>
-                            <tr>
-                                <th className="border-b py-2">Cache</th>
-                                <th className="border-b py-2">Memory</th>
-                                <th className="border-b py-2">Keys</th>
-                                <th className="border-b py-2">Clients</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {caches.map((cache) => (
-                                <tr key={cache.cache}>
-                                    <td className="border-b py-2 font-mono text-xs">{cache.cache}</td>
-                                    <td className="border-b py-2">{Math.round(cache.memory_bytes / 1024 / 1024)} MiB</td>
-                                    <td className="border-b py-2">{cache.keys}</td>
-                                    <td className="border-b py-2">{cache.connected_clients}</td>
-                                </tr>
-                            ))}
-                        </tbody>
-                    </table>
-                )}
-            </section>
-        </main>
+            </Panel>
+        </Page>
     );
 }

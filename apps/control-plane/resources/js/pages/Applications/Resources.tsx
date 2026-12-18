@@ -1,3 +1,17 @@
+import { Link } from '@inertiajs/react';
+
+import { Icon } from '../../components/icons';
+import {
+    EmptyState,
+    Field,
+    Input,
+    Page,
+    PageHeader,
+    Panel,
+    PanelHeader,
+    StatusBadge,
+} from '../../components/ui';
+
 type Resource = {
     name: string;
     spec: Record<string, any>;
@@ -55,95 +69,132 @@ function ResourceTable({
     csrf_token: string;
 }) {
     return (
-        <section className="mt-8">
-            <h2 className="text-xl font-semibold">{title}</h2>
-
-            {rows.length === 0 ? (
-                <p className="mt-2 text-sm text-neutral-500">None yet.</p>
-            ) : (
-                <table className="mt-2 w-full text-left text-sm">
-                    <thead>
-                        <tr>
-                            <th className="border-b py-2">Name</th>
-                            <th className="border-b py-2">Details</th>
-                            <th className="border-b py-2">Preview</th>
-                            <th className="border-b py-2">Status</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {rows.map((row) => (
-                            <tr key={row.name}>
-                                <td className="border-b py-2 font-mono">
-                                    {resource === 'database' ? (
-                                        <a className="underline" href={`/databases/${row.name}`}>
-                                            {row.name}
-                                        </a>
-                                    ) : resource === 'cache' ? (
-                                        <a className="underline" href={`/caches/${row.name}`}>
-                                            {row.name}
-                                        </a>
-                                    ) : (
-                                        <a className="underline" href={`/queues/${row.name}`}>
-                                            {row.name}
-                                        </a>
-                                    )}
-                                    {backups ? (
-                                        <a
-                                            className="ml-2 text-xs underline"
-                                            href={`/databases/${row.name}/backups`}
-                                        >
-                                            Backups
-                                        </a>
-                                    ) : null}
-                                    {resource ? (
-                                        <form
-                                            method="post"
-                                            action={`/${resource}s/${row.name}/${row.spec.paused ? 'resume' : 'pause'}`}
-                                            className="ml-2 inline"
-                                        >
-                                            <input type="hidden" name="_token" value={csrf_token} />
-                                            <button type="submit" className="text-xs underline">
-                                                {row.spec.paused ? 'Resume' : 'Pause'}
-                                            </button>
-                                        </form>
-                                    ) : null}
-                                </td>
-                                <td className="border-b py-2">{details(row)}</td>
-                                <td className="border-b py-2">
-                                    {resource ? (
-                                        <form
-                                            method="post"
-                                            action={`/applications/${application}/resources/${
-                                                resource === 'database'
-                                                    ? 'databases'
-                                                    : resource === 'cache'
-                                                      ? 'caches'
-                                                      : 'queues'
-                                            }/${row.name}/preview`}
-                                        >
-                                            <input type="hidden" name="_token" value={csrf_token} />
-                                            <input
-                                                type="hidden"
-                                                name="preview"
-                                                value={row.spec.preview === false ? 'true' : 'false'}
+        <Panel>
+            <PanelHeader title={title} />
+            <div className="ui-panel-body">
+                {rows.length === 0 ? (
+                    <EmptyState title="None yet." />
+                ) : (
+                    <div className="ui-table-wrap">
+                        <table className="ui-table">
+                            <thead>
+                                <tr>
+                                    <th>Name</th>
+                                    <th>Details</th>
+                                    <th className="text-right">Preview</th>
+                                    <th>Status</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {rows.map((row) => (
+                                    <tr key={row.name}>
+                                        <td>
+                                            <div className="flex flex-wrap items-center gap-2">
+                                                {resource === 'database' ? (
+                                                    <Link
+                                                        className="ui-link ui-mono"
+                                                        href={`/databases/${row.name}`}
+                                                    >
+                                                        {row.name}
+                                                    </Link>
+                                                ) : resource === 'cache' ? (
+                                                    <Link
+                                                        className="ui-link ui-mono"
+                                                        href={`/caches/${row.name}`}
+                                                    >
+                                                        {row.name}
+                                                    </Link>
+                                                ) : (
+                                                    <Link
+                                                        className="ui-link ui-mono"
+                                                        href={`/queues/${row.name}`}
+                                                    >
+                                                        {row.name}
+                                                    </Link>
+                                                )}
+                                                {backups ? (
+                                                    <Link
+                                                        className="ui-btn ui-btn-secondary ui-btn-sm"
+                                                        href={`/databases/${row.name}/backups`}
+                                                    >
+                                                        Backups
+                                                    </Link>
+                                                ) : null}
+                                                {resource ? (
+                                                    <form
+                                                        method="post"
+                                                        action={`/${resource}s/${row.name}/${row.spec.paused ? 'resume' : 'pause'}`}
+                                                    >
+                                                        <input
+                                                            type="hidden"
+                                                            name="_token"
+                                                            value={csrf_token}
+                                                        />
+                                                        <button
+                                                            type="submit"
+                                                            className="ui-btn ui-btn-secondary ui-btn-sm"
+                                                        >
+                                                            {row.spec.paused ? 'Resume' : 'Pause'}
+                                                        </button>
+                                                    </form>
+                                                ) : null}
+                                            </div>
+                                        </td>
+                                        <td>{details(row)}</td>
+                                        <td className="text-right">
+                                            {resource ? (
+                                                <form
+                                                    method="post"
+                                                    action={`/applications/${application}/resources/${
+                                                        resource === 'database'
+                                                            ? 'databases'
+                                                            : resource === 'cache'
+                                                              ? 'caches'
+                                                              : 'queues'
+                                                    }/${row.name}/preview`}
+                                                    className="inline-flex justify-end"
+                                                >
+                                                    <input
+                                                        type="hidden"
+                                                        name="_token"
+                                                        value={csrf_token}
+                                                    />
+                                                    <input
+                                                        type="hidden"
+                                                        name="preview"
+                                                        value={
+                                                            row.spec.preview === false
+                                                                ? 'true'
+                                                                : 'false'
+                                                        }
+                                                    />
+                                                    <button
+                                                        type="submit"
+                                                        className="ui-btn ui-btn-secondary ui-btn-sm"
+                                                    >
+                                                        {row.spec.preview === false
+                                                            ? 'attach'
+                                                            : 'skip'}
+                                                    </button>
+                                                </form>
+                                            ) : (
+                                                '—'
+                                            )}
+                                        </td>
+                                        <td>
+                                            <StatusBadge
+                                                status={row.status?.ready ? 'ready' : 'provisioning'}
+                                                label={row.status?.ready ? 'Ready' : 'Provisioning'}
                                             />
-                                            <button type="submit" className="text-xs underline">
-                                                {row.spec.preview === false ? 'attach' : 'skip'}
-                                            </button>
-                                        </form>
-                                    ) : (
-                                        '—'
-                                    )}
-                                </td>
-                                <td className="border-b py-2">
-                                    {row.status?.ready ? 'Ready' : 'Provisioning'}
-                                </td>
-                            </tr>
-                        ))}
-                    </tbody>
-                </table>
-            )}
-        </section>
+                                        </td>
+                                    </tr>
+                                ))}
+                            </tbody>
+                        </table>
+                    </div>
+                )}
+            </div>
+        </Panel>
     );
 }
 
@@ -179,297 +230,384 @@ export default function ApplicationResources({
     csrf_token: string;
 }) {
     return (
-        <main className="mx-auto max-w-3xl p-8">
-            <a className="text-sm underline" href="/">
-                Applications
-            </a>
+        <Page>
+            <div className="ui-crumbs">
+                <Link className="ui-link" href="/">
+                    Applications
+                </Link>
+                <span>/</span>
+                <span className="text-[var(--ink-muted)]">{application.name}</span>
+            </div>
 
-            <h1 className="mt-4 text-3xl font-semibold">
-                {application.name} resources
-            </h1>
-            <p className="mt-1 text-sm text-neutral-500">
-                Managed databases, caches, and queue workers.
-            </p>
-
-            <form
-                method="post"
-                action={`/applications/${application.slug}/databases`}
-                className="mt-8 flex items-end gap-3"
-            >
-                <input type="hidden" name="_token" value={csrf_token} />
-                <label className="text-sm">
-                    <span className="block text-neutral-500">New database</span>
-                    <input
-                        type="text"
-                        name="name"
-                        placeholder="my-app-db"
-                        required
-                        className="mt-1 rounded border px-3 py-2"
-                    />
-                </label>
-                <button type="submit" className="rounded-lg border px-3 py-2 text-sm font-medium">
-                    Create
-                </button>
-            </form>
-
-            <form
-                method="post"
-                action={`/applications/${application.slug}/databases`}
-                className="mt-3 flex items-end gap-3"
-            >
-                <input type="hidden" name="_token" value={csrf_token} />
-                <input type="hidden" name="external" value="true" />
-                <label className="text-sm">
-                    <span className="block text-neutral-500">Attach existing database</span>
-                    <input
-                        type="text"
-                        name="name"
-                        placeholder="shared-db"
-                        required
-                        className="mt-1 rounded border px-3 py-2"
-                    />
-                </label>
-                <label className="text-sm">
-                    <span className="block text-neutral-500">Connection URL</span>
-                    <input
-                        type="text"
-                        name="url"
-                        placeholder="postgres://user:pass@host:5432/db"
-                        required
-                        className="mt-1 w-96 rounded border px-3 py-2 font-mono"
-                    />
-                </label>
-                <button type="submit" className="rounded-lg border px-3 py-2 text-sm font-medium">
-                    Attach
-                </button>
-            </form>
-
-            <ResourceTable
-                title="Databases"
-                rows={databases}
-                backups
-                resource="database"
-                application={application.slug}
-                csrf_token={csrf_token}
-            />
-            <form
-                method="post"
-                action={`/applications/${application.slug}/caches`}
-                className="mt-8 flex items-end gap-3"
-            >
-                <input type="hidden" name="_token" value={csrf_token} />
-                <label className="text-sm">
-                    <span className="block text-neutral-500">New cache</span>
-                    <input
-                        type="text"
-                        name="name"
-                        placeholder="my-app-cache"
-                        required
-                        className="mt-1 rounded border px-3 py-2"
-                    />
-                </label>
-                <label className="text-sm">
-                    <span className="block text-neutral-500">Size (MB)</span>
-                    <input
-                        type="number"
-                        name="size_mb"
-                        min={250}
-                        defaultValue={256}
-                        className="mt-1 w-28 rounded border px-3 py-2"
-                    />
-                </label>
-                <button type="submit" className="rounded-lg border px-3 py-2 text-sm font-medium">
-                    Create
-                </button>
-            </form>
-
-            <form
-                method="post"
-                action={`/applications/${application.slug}/caches`}
-                className="mt-3 flex items-end gap-3"
-            >
-                <input type="hidden" name="_token" value={csrf_token} />
-                <input type="hidden" name="external" value="true" />
-                <label className="text-sm">
-                    <span className="block text-neutral-500">Attach existing cache</span>
-                    <input
-                        type="text"
-                        name="name"
-                        placeholder="shared-cache"
-                        required
-                        className="mt-1 rounded border px-3 py-2"
-                    />
-                </label>
-                <label className="text-sm">
-                    <span className="block text-neutral-500">Connection URL</span>
-                    <input
-                        type="text"
-                        name="url"
-                        placeholder="rediss://user:pass@host:6379/0"
-                        required
-                        className="mt-1 w-96 rounded border px-3 py-2 font-mono"
-                    />
-                </label>
-                <button type="submit" className="rounded-lg border px-3 py-2 text-sm font-medium">
-                    Attach
-                </button>
-            </form>
-
-            <ResourceTable
-                title="Caches"
-                rows={caches}
-                resource="cache"
-                application={application.slug}
-                csrf_token={csrf_token}
-            />
-            <form
-                method="post"
-                action={`/applications/${application.slug}/queues`}
-                className="mt-8 flex items-end gap-3"
-            >
-                <input type="hidden" name="_token" value={csrf_token} />
-                <label className="text-sm">
-                    <span className="block text-neutral-500">New worker</span>
-                    <input
-                        type="text"
-                        name="name"
-                        placeholder="my-app-worker"
-                        required
-                        className="mt-1 rounded border px-3 py-2"
-                    />
-                </label>
-                <label className="text-sm">
-                    <span className="block text-neutral-500">Environment</span>
-                    <input
-                        type="text"
-                        name="environment"
-                        defaultValue="production"
-                        required
-                        className="mt-1 rounded border px-3 py-2"
-                    />
-                </label>
-                <label className="text-sm">
-                    <span className="block text-neutral-500">Queue</span>
-                    <input
-                        type="text"
-                        name="queue_name"
-                        defaultValue="default"
-                        className="mt-1 w-28 rounded border px-3 py-2"
-                    />
-                </label>
-                <button type="submit" className="rounded-lg border px-3 py-2 text-sm font-medium">
-                    Create
-                </button>
-            </form>
-
-            <form
-                method="post"
-                action="/queues/autoscale"
-                className="mt-6"
-            >
-                <input type="hidden" name="_token" value={csrf_token} />
-                <button
-                    type="submit"
-                    className="rounded-lg border px-3 py-2 text-sm font-medium"
-                >
-                    Scale queues from backlog
-                </button>
-            </form>
-
-            <ResourceTable
-                title="Queues"
-                rows={queues}
-                resource="queue"
-                application={application.slug}
-                csrf_token={csrf_token}
+            <PageHeader
+                eyebrow="Managed resources"
+                title={`${application.name} resources`}
+                subtitle="Managed databases, caches, and queue workers."
             />
 
-            <section className="mt-10">
-                <h2 className="text-xl font-semibold">Object storage buckets</h2>
-                <a
-                    className="mt-1 inline-block text-sm underline"
-                    href={`/applications/${application.slug}/buckets/export`}
-                >
-                    Download buckets CSV
-                </a>
-                <p className="mt-1 text-sm text-neutral-500">
-                    External S3-compatible buckets. Create one, then link it to an
-                    environment with <span className="font-mono">env-update --resource &lt;name&gt;</span>.
-                </p>
-                <ul className="mt-3 divide-y rounded border text-sm">
-                    {buckets.map((bucket) => (
-                        <li key={bucket.id} className="flex items-center justify-between gap-3 px-3 py-2">
-                            <span>
-                                <a className="font-mono underline" href={`/buckets/${bucket.name}`}>
-                                    {bucket.name}
-                                </a>
-                                <span className="ml-2 text-neutral-500">
-                                    {bucket.endpoint} · {bucket.bucket_name} · {bucket.region}
-                                </span>
-                                {bucket.credentials_ready === false ? (
-                                    <a
-                                        href={`/buckets/${bucket.name}`}
-                                        className="ml-2 text-xs font-medium text-red-700 underline"
-                                    >
-                                        credentials missing
-                                    </a>
-                                ) : null}
-                            </span>
-                            <form method="post" action={`/buckets/${bucket.name}/delete`}>
-                                <input type="hidden" name="_token" value={csrf_token} />
-                                <button type="submit" className="text-red-700 underline">
-                                    Remove
+            <div className="flex flex-col gap-5">
+                <Panel>
+                    <PanelHeader
+                        title="Add database"
+                        description="Create a managed database or attach an existing connection URL."
+                    />
+                    <div className="ui-panel-body flex flex-col gap-5">
+                        <form method="post" action={`/applications/${application.slug}/databases`}>
+                            <input type="hidden" name="_token" value={csrf_token} />
+                            <div className="flex flex-wrap items-end gap-3">
+                                <Field label="New database" className="min-w-[220px] flex-1">
+                                    <Input
+                                        type="text"
+                                        name="name"
+                                        placeholder="my-app-db"
+                                        required
+                                    />
+                                </Field>
+                                <button type="submit" className="ui-btn ui-btn-primary">
+                                    Create
                                 </button>
-                            </form>
-                        </li>
-                    ))}
-                </ul>
-                {buckets.length === 0 && (
-                    <p className="mt-2 text-sm text-neutral-500">No buckets attached.</p>
-                )}
-                <form
-                    method="post"
-                    action={`/applications/${application.slug}/buckets`}
-                    className="mt-4 grid grid-cols-2 items-end gap-3"
-                >
-                    <input type="hidden" name="_token" value={csrf_token} />
-                    <label className="text-sm">
-                        <span className="block text-neutral-500">Name</span>
-                        <input name="name" placeholder="siren-uploads" required className="mt-1 w-full rounded border px-3 py-2" />
-                    </label>
-                    <label className="text-sm">
-                        <span className="block text-neutral-500">S3 bucket</span>
-                        <input name="bucket_name" placeholder="siren-uploads" required className="mt-1 w-full rounded border px-3 py-2" />
-                    </label>
-                    <label className="text-sm">
-                        <span className="block text-neutral-500">Endpoint</span>
-                        <input
-                            name="endpoint"
-                            placeholder="https://s3.example.com (or leave blank for bundled)"
-                            className="mt-1 w-full rounded border px-3 py-2"
-                        />
-                    </label>
-                    <label className="text-sm">
-                        <span className="block text-neutral-500">Region</span>
-                        <input name="region" defaultValue="us-east-1" className="mt-1 w-full rounded border px-3 py-2" />
-                    </label>
-                    <label className="text-sm">
-                        <span className="block text-neutral-500">Access key ID</span>
-                        <input name="access_key_id" required className="mt-1 w-full rounded border px-3 py-2" />
-                    </label>
-                    <label className="text-sm">
-                        <span className="block text-neutral-500">Secret access key</span>
-                        <input type="password" name="secret_access_key" required className="mt-1 w-full rounded border px-3 py-2" />
-                    </label>
-                    <label className="flex items-center gap-2 text-sm">
-                        <input type="checkbox" name="path_style" value="true" />
-                        Path-style endpoint
-                    </label>
-                    <button type="submit" className="w-fit rounded-lg border px-3 py-2 text-sm font-medium">
-                        Attach bucket
-                    </button>
-                </form>
-            </section>
-        </main>
+                            </div>
+                        </form>
+                        <form
+                            method="post"
+                            action={`/applications/${application.slug}/databases`}
+                            className="border-t border-white/8 pt-5"
+                        >
+                            <input type="hidden" name="_token" value={csrf_token} />
+                            <input type="hidden" name="external" value="true" />
+                            <div className="flex flex-wrap items-end gap-3">
+                                <Field
+                                    label="Attach existing database"
+                                    className="min-w-[200px] flex-1"
+                                >
+                                    <Input
+                                        type="text"
+                                        name="name"
+                                        placeholder="shared-db"
+                                        required
+                                    />
+                                </Field>
+                                <Field
+                                    label="Connection URL"
+                                    className="min-w-[260px] flex-[2]"
+                                >
+                                    <Input
+                                        type="text"
+                                        name="url"
+                                        placeholder="postgres://user:pass@host:5432/db"
+                                        required
+                                        className="ui-input-mono"
+                                    />
+                                </Field>
+                                <button type="submit" className="ui-btn ui-btn-secondary">
+                                    Attach
+                                </button>
+                            </div>
+                        </form>
+                    </div>
+                </Panel>
+
+                <ResourceTable
+                    title="Databases"
+                    rows={databases}
+                    backups
+                    resource="database"
+                    application={application.slug}
+                    csrf_token={csrf_token}
+                />
+
+                <Panel>
+                    <PanelHeader
+                        title="Add cache"
+                        description="Provision a managed cache or attach an existing connection URL."
+                    />
+                    <div className="ui-panel-body flex flex-col gap-5">
+                        <form method="post" action={`/applications/${application.slug}/caches`}>
+                            <input type="hidden" name="_token" value={csrf_token} />
+                            <div className="flex flex-wrap items-end gap-3">
+                                <Field
+                                    label="New cache"
+                                    className="min-w-[200px] flex-1"
+                                >
+                                    <Input
+                                        type="text"
+                                        name="name"
+                                        placeholder="my-app-cache"
+                                        required
+                                    />
+                                </Field>
+                                <Field label="Size (MB)" className="w-32">
+                                    <Input
+                                        type="number"
+                                        name="size_mb"
+                                        min={250}
+                                        defaultValue={256}
+                                    />
+                                </Field>
+                                <button type="submit" className="ui-btn ui-btn-primary">
+                                    Create
+                                </button>
+                            </div>
+                        </form>
+                        <form
+                            method="post"
+                            action={`/applications/${application.slug}/caches`}
+                            className="border-t border-white/8 pt-5"
+                        >
+                            <input type="hidden" name="_token" value={csrf_token} />
+                            <input type="hidden" name="external" value="true" />
+                            <div className="flex flex-wrap items-end gap-3">
+                                <Field
+                                    label="Attach existing cache"
+                                    className="min-w-[200px] flex-1"
+                                >
+                                    <Input
+                                        type="text"
+                                        name="name"
+                                        placeholder="shared-cache"
+                                        required
+                                    />
+                                </Field>
+                                <Field
+                                    label="Connection URL"
+                                    className="min-w-[260px] flex-[2]"
+                                >
+                                    <Input
+                                        type="text"
+                                        name="url"
+                                        placeholder="rediss://user:pass@host:6379/0"
+                                        required
+                                        className="ui-input-mono"
+                                    />
+                                </Field>
+                                <button type="submit" className="ui-btn ui-btn-secondary">
+                                    Attach
+                                </button>
+                            </div>
+                        </form>
+                    </div>
+                </Panel>
+
+                <ResourceTable
+                    title="Caches"
+                    rows={caches}
+                    resource="cache"
+                    application={application.slug}
+                    csrf_token={csrf_token}
+                />
+
+                <Panel>
+                    <PanelHeader
+                        title="Add queue worker"
+                        description="Create a worker or scale queues from their backlog."
+                    />
+                    <div className="ui-panel-body flex flex-col gap-5">
+                        <form method="post" action={`/applications/${application.slug}/queues`}>
+                            <input type="hidden" name="_token" value={csrf_token} />
+                            <div className="flex flex-wrap items-end gap-3">
+                                <Field
+                                    label="New worker"
+                                    className="min-w-[200px] flex-1"
+                                >
+                                    <Input
+                                        type="text"
+                                        name="name"
+                                        placeholder="my-app-worker"
+                                        required
+                                    />
+                                </Field>
+                                <Field
+                                    label="Environment"
+                                    className="min-w-[160px] flex-1"
+                                >
+                                    <Input
+                                        type="text"
+                                        name="environment"
+                                        defaultValue="production"
+                                        required
+                                    />
+                                </Field>
+                                <Field label="Queue" className="w-36">
+                                    <Input
+                                        type="text"
+                                        name="queue_name"
+                                        defaultValue="default"
+                                    />
+                                </Field>
+                                <button type="submit" className="ui-btn ui-btn-primary">
+                                    Create
+                                </button>
+                            </div>
+                        </form>
+                        <form
+                            method="post"
+                            action="/queues/autoscale"
+                            className="border-t border-white/8 pt-5"
+                        >
+                            <input type="hidden" name="_token" value={csrf_token} />
+                            <div className="flex flex-wrap items-end justify-end gap-3">
+                                <button type="submit" className="ui-btn ui-btn-secondary">
+                                    <Icon name="refresh" />
+                                    Scale queues from backlog
+                                </button>
+                            </div>
+                        </form>
+                    </div>
+                </Panel>
+
+                <ResourceTable
+                    title="Queues"
+                    rows={queues}
+                    resource="queue"
+                    application={application.slug}
+                    csrf_token={csrf_token}
+                />
+
+                <Panel>
+                    <PanelHeader
+                        title="Object storage buckets"
+                        description={
+                            <>
+                                External S3-compatible buckets. Create one, then link it to an
+                                environment with{' '}
+                                <span className="ui-mono">
+                                    env-update --resource &lt;name&gt;
+                                </span>
+                                .
+                            </>
+                        }
+                        actions={
+                            <a
+                                className="ui-btn ui-btn-secondary ui-btn-sm"
+                                href={`/applications/${application.slug}/buckets/export`}
+                            >
+                                <Icon name="download" />
+                                Download buckets CSV
+                            </a>
+                        }
+                    />
+                    <div className="ui-panel-body flex flex-col gap-5">
+                        {buckets.length === 0 ? (
+                            <EmptyState title="No buckets attached." />
+                        ) : (
+                            <div className="ui-table-wrap">
+                                <table className="ui-table">
+                                    <thead>
+                                        <tr>
+                                            <th>Bucket</th>
+                                            <th>Connection</th>
+                                            <th>Credentials</th>
+                                            <th className="text-right">Actions</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {buckets.map((bucket) => (
+                                            <tr key={bucket.id}>
+                                                <td>
+                                                    <Link
+                                                        className="ui-link ui-mono"
+                                                        href={`/buckets/${bucket.name}`}
+                                                    >
+                                                        {bucket.name}
+                                                    </Link>
+                                                </td>
+                                                <td className="ui-mono text-[var(--ink-muted)]">
+                                                    {bucket.endpoint} · {bucket.bucket_name} ·{' '}
+                                                    {bucket.region}
+                                                </td>
+                                                <td>
+                                                    {bucket.credentials_ready === false ? (
+                                                        <Link
+                                                            href={`/buckets/${bucket.name}`}
+                                                            className="ui-btn ui-btn-danger ui-btn-sm"
+                                                        >
+                                                            credentials missing
+                                                        </Link>
+                                                    ) : (
+                                                        <span className="text-[var(--ink-faint)]">
+                                                            —
+                                                        </span>
+                                                    )}
+                                                </td>
+                                                <td className="text-right">
+                                                    <div className="flex items-center justify-end gap-2 whitespace-nowrap">
+                                                        <form
+                                                            method="post"
+                                                            action={`/buckets/${bucket.name}/delete`}
+                                                        >
+                                                            <input
+                                                                type="hidden"
+                                                                name="_token"
+                                                                value={csrf_token}
+                                                            />
+                                                            <button
+                                                                type="submit"
+                                                                className="ui-btn ui-btn-danger ui-btn-sm"
+                                                            >
+                                                                Remove
+                                                            </button>
+                                                        </form>
+                                                    </div>
+                                                </td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                            </div>
+                        )}
+                        <form
+                            method="post"
+                            action={`/applications/${application.slug}/buckets`}
+                            className="border-t border-white/8 pt-5"
+                        >
+                            <input type="hidden" name="_token" value={csrf_token} />
+                            <div className="ui-form-grid">
+                                <Field label="Name" hint="Required">
+                                    <Input name="name" placeholder="siren-uploads" required />
+                                </Field>
+                                <Field label="S3 bucket" hint="Required">
+                                    <Input
+                                        name="bucket_name"
+                                        placeholder="siren-uploads"
+                                        required
+                                    />
+                                </Field>
+                                <Field label="Endpoint">
+                                    <Input
+                                        name="endpoint"
+                                        placeholder="https://s3.example.com (or leave blank for bundled)"
+                                    />
+                                </Field>
+                                <Field label="Region">
+                                    <Input name="region" defaultValue="us-east-1" />
+                                </Field>
+                                <Field label="Access key ID" hint="Required">
+                                    <Input name="access_key_id" required />
+                                </Field>
+                                <Field label="Secret access key" hint="Required">
+                                    <Input
+                                        type="password"
+                                        name="secret_access_key"
+                                        required
+                                    />
+                                </Field>
+                                <label className="ui-checkbox-row ui-field-span">
+                                    <input type="checkbox" name="path_style" value="true" />
+                                    <span>Path-style endpoint</span>
+                                </label>
+                            </div>
+                            <div className="ui-form-footer">
+                                <span className="ui-help">
+                                    Attach an external S3-compatible bucket to this application.
+                                </span>
+                                <button type="submit" className="ui-btn ui-btn-primary">
+                                    Attach bucket
+                                </button>
+                            </div>
+                        </form>
+                    </div>
+                </Panel>
+            </div>
+        </Page>
     );
 }

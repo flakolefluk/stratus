@@ -1,3 +1,17 @@
+import { Link } from '@inertiajs/react';
+
+import { Icon } from '../../components/icons';
+import {
+    Alert,
+    EmptyState,
+    Field,
+    Input,
+    Page,
+    PageHeader,
+    Panel,
+    PanelHeader,
+} from '../../components/ui';
+
 type Checkpoint = {
     id: number;
     up_to_id: number;
@@ -52,194 +66,185 @@ export default function AuditIndex({
     csrf_token: string;
 }) {
     return (
-        <main className="mx-auto max-w-5xl p-8">
-            <a className="text-sm underline" href="/">
-                Applications
-            </a>
-
-            <h1 className="mt-4 text-3xl font-semibold">Audit log</h1>
-            <p className="mt-1 text-sm text-neutral-500">
-                {before_id ? 'Older events, newest first.' : 'The 200 most recent events, newest first.'}
-            </p>
-
-            <section className="mt-6 rounded-lg border p-4 text-sm">
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                    <div>
-                        <h2 className="font-medium">Integrity checkpoint</h2>
-                        {checkpoint ? (
-                            <p className="mt-1 text-neutral-500">
-                                #{checkpoint.id} covers rows up to {checkpoint.up_to_id} ({checkpoint.row_count} rows), created{' '}
-                                {checkpoint.created_at} ({checkpoint.age_seconds}s ago).
-                            </p>
-                        ) : (
-                            <p className="mt-1 text-neutral-500">No checkpoint has been created yet.</p>
-                        )}
-                    </div>
-                    <div className="flex items-center gap-2">
-                        <form method="post" action="/audit/checkpoint">
-                            <input type="hidden" name="_token" value={csrf_token} />
-                            <button type="submit" className="rounded-lg border px-3 py-2 font-medium">
-                                Create checkpoint
-                            </button>
-                        </form>
-                        <a className="rounded-lg border px-3 py-2 font-medium" href="/audit?verify=1">
-                            Verify newest
-                        </a>
-                    </div>
-                </div>
-                {verify ? (
-                    <p
-                        className={
-                            verify.ok
-                                ? 'mt-3 rounded border border-green-300 bg-green-50 p-3'
-                                : 'mt-3 rounded border border-amber-300 bg-amber-50 p-3'
-                        }
-                    >
-                        {verify.ok
-                            ? `Verified ${verify.actual_rows ?? 0} rows; ${verify.uncheckpointed} uncheckpointed.`
-                            : `Verification failed: ${verify.reason ?? 'digest or row count mismatch'} (expected ${verify.expected_rows ?? '?'} rows, found ${verify.actual_rows ?? '?'}).`}
-                    </p>
-                ) : null}
-            </section>
-
-            <form method="get" action="/audit" className="mt-6 flex items-end gap-3">
-                <label className="text-sm">
-                    <span className="block text-neutral-500">Action</span>
-                    <input
-                        type="text"
-                        name="action"
-                        defaultValue={action}
-                        placeholder="deployment.succeeded or deployment.*"
-                        className="mt-1 rounded border px-3 py-2"
-                    />
-                </label>
-                <label className="text-sm">
-                    <span className="block text-neutral-500">Actor</span>
-                    <input
-                        type="text"
-                        name="actor"
-                        defaultValue={actor}
-                        placeholder="system:*"
-                        className="mt-1 rounded border px-3 py-2"
-                    />
-                </label>
-                    <label className="text-sm">
-                        <span className="block text-neutral-500">Client IP</span>
-                        <input
-                            name="ip"
-                            placeholder="203.0.113.7"
-                            className="mt-1 w-full rounded border px-3 py-2 font-mono"
-                        />
-                    </label>
-                    <label className="text-sm">
-                        <span className="block text-neutral-500">User agent</span>
-                        <input
-                            name="user_agent"
-                            placeholder="curl/8"
-                            className="mt-1 w-full rounded border px-3 py-2 font-mono"
-                        />
-                    </label>
-                    <label className="text-sm">
-                        <span className="block text-neutral-500">Client</span>
-                        <input
-                            name="client"
-                            placeholder="stratus-mcp/*"
-                            className="mt-1 w-full rounded border px-3 py-2 font-mono"
-                        />
-                    </label>
-                <label className="text-sm">
-                    <span className="block text-neutral-500">Subject type</span>
-                    <input
-                        type="text"
-                        name="subject_type"
-                        defaultValue={subject_type}
-                        placeholder="environment or domain*"
-                        className="mt-1 rounded border px-3 py-2"
-                    />
-                </label>
-                <label className="text-sm">
-                    <span className="block text-neutral-500">Subject id</span>
-                    <input
-                        type="text"
-                        name="subject_id"
-                        defaultValue={subject_id}
-                        placeholder="staging or siren*"
-                        className="mt-1 rounded border px-3 py-2"
-                    />
-                </label>
-                <label className="text-sm">
-                    <span className="block text-neutral-500">Days</span>
-                    <input
-                        type="number"
-                        name="days"
-                        min={1}
-                        max={3650}
-                        defaultValue={days || ''}
-                        className="mt-1 w-24 rounded border px-3 py-2"
-                    />
-                </label>
-                <button type="submit" className="rounded-lg border px-3 py-2 text-sm font-medium">
-                    Filter
-                </button>
-                <a
-                    className="rounded-lg border px-3 py-2 text-sm font-medium"
-                    href={`/api/audit-logs/export?limit=5000${action ? `&action=${encodeURIComponent(action)}` : ''}${actor ? `&actor=${encodeURIComponent(actor)}` : ''}${subject_type ? `&subject_type=${encodeURIComponent(subject_type)}` : ''}${subject_id ? `&subject_id=${encodeURIComponent(subject_id)}` : ''}${days ? `&days=${days}` : ''}`}
-                >
-                    Download CSV
-                </a>
-            </form>
-
-            {events.length === 0 ? (
-                <p className="mt-6 rounded-lg border border-dashed p-8 text-neutral-500">
-                    No events match.
-                </p>
-            ) : (
-                <>
-                <div className="mt-4 flex items-center gap-4 text-sm">
-                {before_id ? (
-                    <a
-                        className="underline"
-                        href={`/audit?action=${encodeURIComponent(action)}&actor=${encodeURIComponent(actor)}&subject_type=${encodeURIComponent(subject_type)}&subject_id=${encodeURIComponent(subject_id)}${days ? `&days=${days}` : ''}`}
-                    >
-                        Back to newest
-                    </a>
-                ) : null}
-                {next_before ? (
-                    <a
-                        className="underline"
-                        href={`/audit?action=${encodeURIComponent(action)}&actor=${encodeURIComponent(actor)}&subject_type=${encodeURIComponent(subject_type)}&subject_id=${encodeURIComponent(subject_id)}${days ? `&days=${days}` : ''}&before_id=${next_before}`}
-                    >
-                        Older events
-                    </a>
-                ) : null}
+        <Page>
+            <div className="ui-crumbs">
+                <Link className="ui-link" href="/">
+                    Applications
+                </Link>
+                <span>/</span>
+                <span className="text-[var(--ink-muted)]">Audit log</span>
             </div>
 
-            <table className="mt-6 w-full text-left text-sm">
-                    <thead>
-                        <tr>
-                            <th className="border-b py-2">When</th>
-                            <th className="border-b py-2">Action</th>
-                            <th className="border-b py-2">Actor</th>
-                            <th className="border-b py-2">Subject</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {events.map((event) => (
-                            <tr key={event.id}>
-                                <td className="border-b py-2 text-xs text-neutral-500">
-                                    {event.created_at}
-                                </td>
-                                <td className="border-b py-2 font-mono text-xs">{event.action}</td>
-                                <td className="border-b py-2">{event.actor}</td>
-                                <td className="border-b py-2 text-xs">
-                                    {event.subject_type}/{event.subject_id}
-                                </td>
-                            </tr>
-                        ))}
-                    </tbody>
-                </table>
+            <PageHeader
+                eyebrow="Governance"
+                title="Audit log"
+                subtitle={
+                    before_id ? 'Older events, newest first.' : 'The 200 most recent events, newest first.'
+                }
+            />
+
+            <Panel className="mt-6">
+                <PanelHeader
+                    title="Integrity checkpoint"
+                    description={
+                        checkpoint ? (
+                            <>
+                                #{checkpoint.id} covers rows up to {checkpoint.up_to_id} ({checkpoint.row_count}{' '}
+                                rows), created {checkpoint.created_at} ({checkpoint.age_seconds}s ago).
+                            </>
+                        ) : (
+                            'No checkpoint has been created yet.'
+                        )
+                    }
+                    actions={
+                        <>
+                            <form method="post" action="/audit/checkpoint">
+                                <input type="hidden" name="_token" value={csrf_token} />
+                                <button type="submit" className="ui-btn ui-btn-secondary">
+                                    Create checkpoint
+                                </button>
+                            </form>
+                            <Link href="/audit?verify=1" className="ui-btn ui-btn-secondary">
+                                Verify newest
+                            </Link>
+                        </>
+                    }
+                />
+                {verify ? (
+                    <div className="ui-panel-body">
+                        <Alert tone={verify.ok ? 'success' : 'warning'}>
+                            {verify.ok
+                                ? `Verified ${verify.actual_rows ?? 0} rows; ${verify.uncheckpointed} uncheckpointed.`
+                                : `Verification failed: ${verify.reason ?? 'digest or row count mismatch'} (expected ${verify.expected_rows ?? '?'} rows, found ${verify.actual_rows ?? '?'}).`}
+                        </Alert>
+                    </div>
+                ) : null}
+            </Panel>
+
+            <Panel className="mt-6">
+                <form method="get" action="/audit">
+                    <div className="ui-panel-body">
+                        <div className="ui-form-grid-3">
+                            <Field label="Action">
+                                <Input
+                                    type="text"
+                                    name="action"
+                                    defaultValue={action}
+                                    placeholder="deployment.succeeded or deployment.*"
+                                />
+                            </Field>
+                            <Field label="Actor">
+                                <Input
+                                    type="text"
+                                    name="actor"
+                                    defaultValue={actor}
+                                    placeholder="system:*"
+                                />
+                            </Field>
+                            <Field label="Client IP">
+                                <Input name="ip" placeholder="203.0.113.7" className="ui-input-mono" />
+                            </Field>
+                            <Field label="User agent">
+                                <Input name="user_agent" placeholder="curl/8" className="ui-input-mono" />
+                            </Field>
+                            <Field label="Client">
+                                <Input name="client" placeholder="stratus-mcp/*" className="ui-input-mono" />
+                            </Field>
+                            <Field label="Subject type">
+                                <Input
+                                    type="text"
+                                    name="subject_type"
+                                    defaultValue={subject_type}
+                                    placeholder="environment or domain*"
+                                />
+                            </Field>
+                            <Field label="Subject id">
+                                <Input
+                                    type="text"
+                                    name="subject_id"
+                                    defaultValue={subject_id}
+                                    placeholder="staging or siren*"
+                                />
+                            </Field>
+                            <Field label="Days">
+                                <Input
+                                    type="number"
+                                    name="days"
+                                    min={1}
+                                    max={3650}
+                                    defaultValue={days || ''}
+                                />
+                            </Field>
+                        </div>
+                        <div className="ui-actions mt-4">
+                            <button type="submit" className="ui-btn ui-btn-primary">
+                                Filter
+                            </button>
+                            <a
+                                className="ui-btn ui-btn-secondary"
+                                href={`/api/audit-logs/export?limit=5000${action ? `&action=${encodeURIComponent(action)}` : ''}${actor ? `&actor=${encodeURIComponent(actor)}` : ''}${subject_type ? `&subject_type=${encodeURIComponent(subject_type)}` : ''}${subject_id ? `&subject_id=${encodeURIComponent(subject_id)}` : ''}${days ? `&days=${days}` : ''}`}
+                            >
+                                <Icon name="download" />
+                                Download CSV
+                            </a>
+                        </div>
+                    </div>
+                </form>
+            </Panel>
+
+            {events.length === 0 ? (
+                <div className="mt-6">
+                    <EmptyState title="No events match." />
+                </div>
+            ) : (
+                <>
+                    <div className="ui-actions mt-4">
+                        {before_id ? (
+                            <Link
+                                className="ui-btn ui-btn-secondary ui-btn-sm"
+                                href={`/audit?action=${encodeURIComponent(action)}&actor=${encodeURIComponent(actor)}&subject_type=${encodeURIComponent(subject_type)}&subject_id=${encodeURIComponent(subject_id)}${days ? `&days=${days}` : ''}`}
+                            >
+                                Back to newest
+                            </Link>
+                        ) : null}
+                        {next_before ? (
+                            <Link
+                                className="ui-btn ui-btn-secondary ui-btn-sm"
+                                href={`/audit?action=${encodeURIComponent(action)}&actor=${encodeURIComponent(actor)}&subject_type=${encodeURIComponent(subject_type)}&subject_id=${encodeURIComponent(subject_id)}${days ? `&days=${days}` : ''}&before_id=${next_before}`}
+                            >
+                                Older events
+                            </Link>
+                        ) : null}
+                    </div>
+
+                    <div className="ui-table-wrap mt-4">
+                        <table className="ui-table">
+                            <thead>
+                                <tr>
+                                    <th>When</th>
+                                    <th>Action</th>
+                                    <th>Actor</th>
+                                    <th>Subject</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {events.map((event) => (
+                                    <tr key={event.id}>
+                                        <td className="ui-mono whitespace-nowrap text-[var(--ink-muted)]">
+                                            {event.created_at}
+                                        </td>
+                                        <td className="ui-mono text-[var(--ink)]">{event.action}</td>
+                                        <td>{event.actor}</td>
+                                        <td className="ui-mono text-xs">
+                                            {event.subject_type}/{event.subject_id}
+                                        </td>
+                                    </tr>
+                                ))}
+                            </tbody>
+                        </table>
+                    </div>
                 </>
             )}
-        </main>
+        </Page>
     );
 }

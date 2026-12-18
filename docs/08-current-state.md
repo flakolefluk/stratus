@@ -459,6 +459,18 @@
   `make ci` had drifted since the earlier loops (6 files unformatted plus 8
   clippy warnings in control-plane/operator code); this loop fixed them and
   `make ci` now passes end to end.
+- **Loop 847 shipped (UI pass 2 — all remaining pages migrated, awaiting
+  owner approval):** migrated all 31 remaining scaffold pages (Environments
+  Show + subpages, Organizations Show/Index, Invitations, Databases/Caches/
+  Queues/Buckets + ResourceGrants, Applications Resources/Import/Notifications,
+  Routes, Schedules, Audit, Usage, Search, Deployments/Previews/Notifications/
+  Platform/Profile) onto the shared shell/components. Every action is a pill
+  button (no underlined text buttons), forms/fields/panels align, legacy
+  wrappers/colour utilities/raw buttons removed. Verified `types:check`,
+  `build`, restarted control plane, 25-route authenticated crawl 0 console
+  errors/no overflow, field/action parity vs `HEAD` (0 missing across all 31
+  files), refreshed screenshots in `/tmp/stratus-ui-shots/`, docs/07 note
+  added. Local commit only; UI approval gate still unchecked.
 - **Loop 846 shipped (UI pass 1 — awaiting owner approval):** form-first
   operator UI foundation and core pages. Local-only `extract-taste`/
   `refine-taste` skills (MIT, gitignored) + five local taste canvases

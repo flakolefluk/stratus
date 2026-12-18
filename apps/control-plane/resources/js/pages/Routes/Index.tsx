@@ -1,3 +1,18 @@
+import { Link } from '@inertiajs/react';
+
+import AuditTimeline, { type AuditEntry } from '../../components/AuditTimeline';
+import { Icon } from '../../components/icons';
+import {
+    Badge,
+    EmptyState,
+    Field,
+    Input,
+    Page,
+    PageHeader,
+    Panel,
+    Select,
+} from '../../components/ui';
+
 type Route = {
     host: string;
     application: string;
@@ -28,7 +43,7 @@ function TrafficSparkline({ samples }: { samples: { requests: number }[] }) {
         .join(' ');
 
     return (
-        <svg viewBox="0 0 100 24" preserveAspectRatio="none" className="mt-1 h-5 w-24 text-neutral-400">
+        <svg viewBox="0 0 100 24" preserveAspectRatio="none" className="mt-1 h-5 w-24 text-[var(--ink-faint)]">
             <polyline fill="none" stroke="currentColor" strokeWidth="1.5" points={points} />
         </svg>
     );
@@ -42,8 +57,6 @@ function ago(timestamp?: string | null) {
     if (seconds < 86400) return `${Math.floor(seconds / 3600)}h ago`;
     return `${Math.floor(seconds / 86400)}d ago`;
 }
-
-import AuditTimeline, { type AuditEntry } from '../../components/AuditTimeline';
 
 export default function RoutesIndex({
     routes,
@@ -110,298 +123,345 @@ export default function RoutesIndex({
     };
 
     return (
-        <main className="mx-auto max-w-5xl p-8">
-            <a className="text-sm underline" href="/">
-                Applications
-            </a>
-            <h1 className="mt-4 text-3xl font-semibold">Gateway routes</h1>
-            <p className="mt-1 text-sm text-neutral-500">
-                Every host the gateway routes from Environment CRs across your organizations.
-            </p>
+        <Page wide>
+            <div className="ui-crumbs">
+                <Link className="ui-link" href="/">
+                    Applications
+                </Link>
+                <span>/</span>
+                <span className="text-[var(--ink-muted)]">Routes</span>
+            </div>
 
-            <form method="get" action="/routes" className="mt-4 flex items-end gap-3">
-                <label className="text-sm">
-                    <span className="block text-neutral-500">Application</span>
-                    <input
-                        type="text"
-                        name="application"
-                        defaultValue={application ?? ''}
-                        className="mt-1 rounded border px-3 py-2 font-mono"
-                    />
-                </label>
-                <label className="text-sm">
-                    <span className="block text-neutral-500">State</span>
-                    <select name="state" defaultValue={state ?? ''} className="mt-1 rounded border px-3 py-2">
-                        <option value="">Any</option>
-                        <option value="active">Active</option>
-                        <option value="paused">Paused</option>
-                        <option value="scale_to_zero">Scale to zero</option>
-                    </select>
-                </label>
-                <label className="text-sm">
-                    <span className="block text-neutral-500">TLS</span>
-                    <select name="tls" defaultValue={tls ?? ''} className="mt-1 rounded border px-3 py-2">
-                        <option value="">Any</option>
-                        <option value="ok">OK</option>
-                        <option value="due">Due</option>
-                        <option value="expired">Expired</option>
-                        <option value="missing">Missing</option>
-                    </select>
-                </label>
-                <button type="submit" className="rounded-lg border px-3 py-2 text-sm font-medium">
-                    Filter
-                </button>
-                <a className="text-sm underline" href="/routes">
-                    Clear
-                </a>
-                <a className="text-sm underline" href="/routes/traffic/export?hours=24">
-                    Export traffic CSV
-                </a>
-            </form>
+            <PageHeader
+                eyebrow="Gateway"
+                title="Gateway routes"
+                subtitle="Every host the gateway routes from Environment CRs across your organizations."
+            />
+
+            <Panel className="mb-6">
+                <form method="get" action="/routes">
+                    <div className="ui-panel-body">
+                        <div className="flex flex-wrap items-end gap-3">
+                            <Field label="Application" className="w-52">
+                                <Input
+                                    type="text"
+                                    name="application"
+                                    defaultValue={application ?? ''}
+                                    className="ui-input-mono"
+                                />
+                            </Field>
+                            <Field label="State" className="w-44">
+                                <Select name="state" defaultValue={state ?? ''}>
+                                    <option value="">Any</option>
+                                    <option value="active">Active</option>
+                                    <option value="paused">Paused</option>
+                                    <option value="scale_to_zero">Scale to zero</option>
+                                </Select>
+                            </Field>
+                            <Field label="TLS" className="w-36">
+                                <Select name="tls" defaultValue={tls ?? ''}>
+                                    <option value="">Any</option>
+                                    <option value="ok">OK</option>
+                                    <option value="due">Due</option>
+                                    <option value="expired">Expired</option>
+                                    <option value="missing">Missing</option>
+                                </Select>
+                            </Field>
+                            <div className="ui-actions">
+                                <button type="submit" className="ui-btn ui-btn-primary">
+                                    Filter
+                                </button>
+                                <Link href="/routes" className="ui-btn ui-btn-secondary">
+                                    Clear
+                                </Link>
+                                <a
+                                    href="/routes/traffic/export?hours=24"
+                                    className="ui-btn ui-btn-secondary"
+                                >
+                                    <Icon name="download" />
+                                    Export traffic CSV
+                                </a>
+                            </div>
+                        </div>
+                    </div>
+                </form>
+            </Panel>
 
             {routes.length === 0 ? (
-                <p className="mt-6 rounded-lg border border-dashed p-8 text-neutral-500">
-                    No routes yet.
-                </p>
+                <EmptyState
+                    title="No routes yet."
+                    description="Gateway routes appear after an environment exposes a host."
+                />
             ) : (
-                <table className="mt-6 w-full text-left text-sm">
-                    <thead className="text-neutral-500">
-                        <tr>
-                            <th className="border-b py-2">Host</th>
-                            <th className="border-b py-2">Application</th>
-                            <th className="border-b py-2">Environment</th>
-                            <th className="border-b py-2">Ready</th>
-                            <th className="border-b py-2">State</th>
-                            <th className="border-b py-2">TLS</th>
-                            <th className="border-b py-2">Traffic</th>
-                            <th className="border-b py-2">Domain</th>
-                            <th className="border-b py-2"></th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {routes.map((route) => (
-                            <tr key={route.host}>
-                                <td className="border-b py-2 font-mono text-xs">
-                                    {route.host}
-                                    <a
-                                        className="ml-2 underline"
-                                        href={`/routes?host=${encodeURIComponent(route.host)}`}
-                                    >
-                                        Activity
-                                    </a>
-                                </td>
-                                <td className="border-b py-2">{route.application}</td>
-                                <td className="border-b py-2">
-                                    <a className="underline" href={`/environments/${route.environment}`}>
-                                        {route.environment}
-                                    </a>
-                                </td>
-                                <td className="border-b py-2">{route.ready_replicas}</td>
-                                <td className="border-b py-2">
-                                    {route.paused
-                                        ? 'paused'
-                                        : route.scale_to_zero
-                                          ? 'scale to zero'
-                                          : 'active'}
-                                </td>
-                                <td className="border-b py-2 text-xs">
-                                    {route.tls?.state === 'missing' ? (
-                                        <span className="text-neutral-400">none</span>
-                                    ) : (
-                                        <span
-                                            className={
-                                                route.tls?.state === 'expired'
-                                                    ? 'text-red-700'
-                                                    : route.tls?.state === 'due'
-                                                      ? 'text-amber-700'
-                                                      : 'text-green-700'
-                                            }
-                                        >
-                                            {route.tls?.state} · {route.tls?.days_remaining} days
-                                        </span>
-                                    )}
-                                </td>
-                                <td className="border-b py-2 text-xs">
-                                    {route.requests} req · {ago(route.last_request_at)}
-                                    {route.wake_ms ? (
-                                        <span className="block text-neutral-500">
-                                            woke in {(route.wake_ms / 1000).toFixed(1)}s
-                                        </span>
-                                    ) : null}
-                                    {route.errors_5xx > 0 ? (
-                                        <span className="block text-red-700">{route.errors_5xx} 5xx</span>
-                                    ) : null}
-                                    <TrafficSparkline samples={traffic_history[route.host] ?? []} />
-                                </td>
-                                <td className="border-b py-2 text-xs">
-                                    {route.domain_status ?? 'built-in'}
-                                </td>
-                                <td className="border-b py-2 text-right">
-                                    <div className="flex items-center justify-end gap-3">
-                                        <form method="post" action={`/routes/${encodeURIComponent(route.host)}/issue`}>
-                                            <input type="hidden" name="_token" value={csrf_token} />
-                                            <button type="submit" className="text-xs underline">
-                                                {route.tls?.state === 'missing' ? 'Issue TLS' : 'Renew TLS'}
-                                            </button>
-                                        </form>
-                                        {route.tls?.state !== 'missing' && (
-                                            <form
-                                                method="post"
-                                                action={`/routes/${encodeURIComponent(route.host)}/certificate/remove`}
-                                            >
-                                                <input type="hidden" name="_token" value={csrf_token} />
-                                                <button type="submit" className="text-xs text-red-700 underline">
-                                                    Remove TLS
-                                                </button>
-                                            </form>
-                                        )}
-                                    </div>
-                                </td>
-                            </tr>
-                        ))}
-                    </tbody>
-                </table>
-            )}
-
-            {wakes.length > 0 ? (
-                <section className="mt-8">
-                    <h2 className="text-xl font-semibold">Recent wakes</h2>
-                    <table className="mt-2 w-full text-left text-sm">
-                        <thead className="text-neutral-500">
+                <div className="ui-table-wrap">
+                    <table className="ui-table">
+                        <thead>
                             <tr>
-                                <th className="border-b py-2">Host</th>
-                                <th className="border-b py-2">Wake</th>
-                                <th className="border-b py-2">When</th>
+                                <th>Host</th>
+                                <th>Application</th>
+                                <th>Environment</th>
+                                <th>Ready</th>
+                                <th>State</th>
+                                <th>TLS</th>
+                                <th>Traffic</th>
+                                <th>Domain</th>
+                                <th />
                             </tr>
                         </thead>
                         <tbody>
-                            {wakes.map((wake, index) => (
-                                <tr key={`${wake.host}-${index}`}>
-                                    <td className="border-b py-2 font-mono text-xs">{wake.host}</td>
-                                    <td className="border-b py-2 text-xs">
-                                        {wake.wake_ms != null ? `${(wake.wake_ms / 1000).toFixed(1)}s` : '-'}
+                            {routes.map((route) => (
+                                <tr key={route.host}>
+                                    <td className="ui-mono whitespace-nowrap text-[var(--ink)]">
+                                        {route.host}
+                                        <Link
+                                            className="ui-link ml-2 text-[11px]"
+                                            href={`/routes?host=${encodeURIComponent(route.host)}`}
+                                        >
+                                            Activity
+                                        </Link>
                                     </td>
-                                    <td className="border-b py-2 text-xs">{ago(wake.sampled_at)}</td>
+                                    <td>{route.application}</td>
+                                    <td>
+                                        <Link className="ui-link" href={`/environments/${route.environment}`}>
+                                            {route.environment}
+                                        </Link>
+                                    </td>
+                                    <td>{route.ready_replicas}</td>
+                                    <td>
+                                        {route.paused ? (
+                                            <Badge>paused</Badge>
+                                        ) : route.scale_to_zero ? (
+                                            <Badge tone="accent">scale to zero</Badge>
+                                        ) : (
+                                            <Badge tone="success" dot>
+                                                active
+                                            </Badge>
+                                        )}
+                                    </td>
+                                    <td className="text-xs">
+                                        {route.tls?.state === 'missing' ? (
+                                            <span className="text-[var(--ink-muted)]">none</span>
+                                        ) : (
+                                            <Badge
+                                                tone={
+                                                    route.tls?.state === 'expired'
+                                                        ? 'danger'
+                                                        : route.tls?.state === 'due'
+                                                          ? 'warning'
+                                                          : 'success'
+                                                }
+                                                dot
+                                            >
+                                                {route.tls?.state} · {route.tls?.days_remaining} days
+                                            </Badge>
+                                        )}
+                                    </td>
+                                    <td className="text-xs">
+                                        {route.requests} req · {ago(route.last_request_at)}
+                                        {route.wake_ms ? (
+                                            <span className="block text-[var(--ink-muted)]">
+                                                woke in {(route.wake_ms / 1000).toFixed(1)}s
+                                            </span>
+                                        ) : null}
+                                        {route.errors_5xx > 0 ? (
+                                            <span className="block text-[#ffb1b1]">
+                                                {route.errors_5xx} 5xx
+                                            </span>
+                                        ) : null}
+                                        <TrafficSparkline samples={traffic_history[route.host] ?? []} />
+                                    </td>
+                                    <td className="text-xs">{route.domain_status ?? 'built-in'}</td>
+                                    <td className="min-w-[200px] whitespace-nowrap text-right">
+                                        <div className="flex items-center justify-end gap-2 whitespace-nowrap">
+                                            <form
+                                                method="post"
+                                                action={`/routes/${encodeURIComponent(route.host)}/issue`}
+                                            >
+                                                <input type="hidden" name="_token" value={csrf_token} />
+                                                <button
+                                                    type="submit"
+                                                    className="ui-btn ui-btn-secondary ui-btn-sm"
+                                                >
+                                                    {route.tls?.state === 'missing' ? 'Issue TLS' : 'Renew TLS'}
+                                                </button>
+                                            </form>
+                                            {route.tls?.state !== 'missing' && (
+                                                <form
+                                                    method="post"
+                                                    action={`/routes/${encodeURIComponent(route.host)}/certificate/remove`}
+                                                >
+                                                    <input type="hidden" name="_token" value={csrf_token} />
+                                                    <button
+                                                        type="submit"
+                                                        className="ui-btn ui-btn-danger ui-btn-sm"
+                                                    >
+                                                        Remove TLS
+                                                    </button>
+                                                </form>
+                                            )}
+                                        </div>
+                                    </td>
                                 </tr>
                             ))}
                         </tbody>
                     </table>
+                </div>
+            )}
+
+            {wakes.length > 0 ? (
+                <section className="mt-8">
+                    <div className="mb-3">
+                        <h2 className="ui-section-title">Recent wakes</h2>
+                    </div>
+                    <div className="ui-table-wrap">
+                        <table className="ui-table">
+                            <thead>
+                                <tr>
+                                    <th>Host</th>
+                                    <th>Wake</th>
+                                    <th>When</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {wakes.map((wake, index) => (
+                                    <tr key={`${wake.host}-${index}`}>
+                                        <td className="ui-mono text-[var(--ink)]">{wake.host}</td>
+                                        <td className="text-xs">
+                                            {wake.wake_ms != null ? `${(wake.wake_ms / 1000).toFixed(1)}s` : '-'}
+                                        </td>
+                                        <td className="text-xs">{ago(wake.sampled_at)}</td>
+                                    </tr>
+                                ))}
+                            </tbody>
+                        </table>
+                    </div>
                 </section>
             ) : null}
 
             {alerts.length > 0 ? (
                 <section className="mt-8">
-                    <h2 className="text-xl font-semibold">Recent route alerts &amp; clears</h2>
-                    <table className="mt-2 w-full text-left text-sm">
-                        <thead className="text-neutral-500">
-                            <tr>
-                                <th className="border-b py-2">When</th>
-                                <th className="border-b py-2">Host</th>
-                                <th className="border-b py-2">Event</th>
-                                <th className="border-b py-2">Detail</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {alerts.map((alert, index) => (
-                                <tr key={index}>
-                                    <td className="border-b py-2 text-xs">{alert.created_at}</td>
-                                    <td className="border-b py-2 font-mono text-xs">{alert.subject_id}</td>
-                                    <td className="border-b py-2 text-xs">
-                                        {alert.action === 'route.alert_sent'
-                                            ? 'sent'
-                                            : alert.action === 'route.alert_failed'
-                                              ? 'failed'
-                                              : alert.action === 'route.alert_state_cleared'
-                                                ? 'cleared'
-                                                : 'cleared all'}
-                                    </td>
-                                    <td className="border-b py-2 text-xs">
-                                        {alert.action === 'route.alert_sent' ? (
-                                            `${alert.metadata?.kind ?? '-'} ${alert.metadata?.value ?? '-'} / ${alert.metadata?.threshold ?? '-'}`
-                                        ) : alert.action === 'route.alert_failed' ? (
-                                            `${alert.metadata?.channel ?? '-'}${
-                                                alert.metadata?.status ? ` ${alert.metadata.status}` : ''
-                                            }${alert.metadata?.error ? ` ${alert.metadata.error}` : ''}`
-                                        ) : (
-                                            <>
-                                                {alert.metadata?.deleted ?? '-'} window
-                                                {alert.metadata?.deleted === 1 ? '' : 's'}
-                                                {alert.metadata?.kind ? ` · ${alert.metadata.kind}` : ''}
-                                            </>
-                                        )}
-                                    </td>
+                    <div className="mb-3">
+                        <h2 className="ui-section-title">Recent route alerts &amp; clears</h2>
+                    </div>
+                    <div className="ui-table-wrap">
+                        <table className="ui-table">
+                            <thead>
+                                <tr>
+                                    <th>When</th>
+                                    <th>Host</th>
+                                    <th>Event</th>
+                                    <th>Detail</th>
                                 </tr>
-                            ))}
-                        </tbody>
-                    </table>
+                            </thead>
+                            <tbody>
+                                {alerts.map((alert, index) => (
+                                    <tr key={index}>
+                                        <td className="ui-mono whitespace-nowrap text-[var(--ink-muted)]">
+                                            {alert.created_at}
+                                        </td>
+                                        <td className="ui-mono text-[var(--ink)]">{alert.subject_id}</td>
+                                        <td className="text-xs">
+                                            {alert.action === 'route.alert_sent'
+                                                ? 'sent'
+                                                : alert.action === 'route.alert_failed'
+                                                  ? 'failed'
+                                                  : alert.action === 'route.alert_state_cleared'
+                                                    ? 'cleared'
+                                                    : 'cleared all'}
+                                        </td>
+                                        <td className="text-xs">
+                                            {alert.action === 'route.alert_sent' ? (
+                                                `${alert.metadata?.kind ?? '-'} ${alert.metadata?.value ?? '-'} / ${alert.metadata?.threshold ?? '-'}`
+                                            ) : alert.action === 'route.alert_failed' ? (
+                                                `${alert.metadata?.channel ?? '-'}${
+                                                    alert.metadata?.status ? ` ${alert.metadata.status}` : ''
+                                                }${alert.metadata?.error ? ` ${alert.metadata.error}` : ''}`
+                                            ) : (
+                                                <>
+                                                    {alert.metadata?.deleted ?? '-'} window
+                                                    {alert.metadata?.deleted === 1 ? '' : 's'}
+                                                    {alert.metadata?.kind ? ` · ${alert.metadata.kind}` : ''}
+                                                </>
+                                            )}
+                                        </td>
+                                    </tr>
+                                ))}
+                            </tbody>
+                        </table>
+                    </div>
                 </section>
             ) : null}
 
             {alert_states.length > 0 ? (
                 <section className="mt-8">
-                    <div className="flex items-center justify-between">
-                        <h2 className="text-xl font-semibold">Alert dedupe windows</h2>
+                    <div className="mb-3 flex flex-wrap items-end justify-between gap-3">
+                        <h2 className="ui-section-title">Alert dedupe windows</h2>
                         {can_clear_alerts ? (
                             <form method="post" action="/routes/alerts/states/clear-all">
                                 <input type="hidden" name="_token" value={csrf_token} />
-                                <button type="submit" className="text-xs text-red-700 underline">
+                                <button type="submit" className="ui-btn ui-btn-danger ui-btn-sm">
                                     Clear all
                                 </button>
                             </form>
                         ) : null}
                     </div>
-                    <table className="mt-2 w-full text-left text-sm">
-                        <thead className="text-neutral-500">
-                            <tr>
-                                <th className="border-b py-2">Host</th>
-                                <th className="border-b py-2">Signal</th>
-                                <th className="border-b py-2">Last value</th>
-                                <th className="border-b py-2">Alerted</th>
-                                {can_clear_alerts ? <th className="border-b py-2"></th> : null}
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {alert_states.map((state, index) => (
-                                <tr key={`${state.host}-${state.kind}-${index}`}>
-                                    <td className="border-b py-2 font-mono text-xs">{state.host}</td>
-                                    <td className="border-b py-2 text-xs">{state.kind}</td>
-                                    <td className="border-b py-2 text-xs">{state.last_value}</td>
-                                    <td className="border-b py-2 text-xs">{ago(state.alerted_at)}</td>
-                                    {can_clear_alerts ? (
-                                        <td className="border-b py-2 text-right">
-                                            <form
-                                                method="post"
-                                                action={`/routes/alerts/states/${encodeURIComponent(state.host)}/clear`}
-                                            >
-                                                <input type="hidden" name="_token" value={csrf_token} />
-                                                <input type="hidden" name="kind" value={state.kind} />
-                                                <button type="submit" className="text-xs underline">
-                                                    Clear
-                                                </button>
-                                            </form>
-                                        </td>
-                                    ) : null}
+                    <div className="ui-table-wrap">
+                        <table className="ui-table">
+                            <thead>
+                                <tr>
+                                    <th>Host</th>
+                                    <th>Signal</th>
+                                    <th>Last value</th>
+                                    <th>Alerted</th>
+                                    {can_clear_alerts ? <th /> : null}
                                 </tr>
-                            ))}
-                        </tbody>
-                    </table>
+                            </thead>
+                            <tbody>
+                                {alert_states.map((state, index) => (
+                                    <tr key={`${state.host}-${state.kind}-${index}`}>
+                                        <td className="ui-mono text-[var(--ink)]">{state.host}</td>
+                                        <td className="text-xs">{state.kind}</td>
+                                        <td className="text-xs">{state.last_value}</td>
+                                        <td className="text-xs">{ago(state.alerted_at)}</td>
+                                        {can_clear_alerts ? (
+                                            <td className="text-right">
+                                                <form
+                                                    method="post"
+                                                    action={`/routes/alerts/states/${encodeURIComponent(state.host)}/clear`}
+                                                >
+                                                    <input type="hidden" name="_token" value={csrf_token} />
+                                                    <input type="hidden" name="kind" value={state.kind} />
+                                                    <button
+                                                        type="submit"
+                                                        className="ui-btn ui-btn-secondary ui-btn-sm"
+                                                    >
+                                                        Clear
+                                                    </button>
+                                                </form>
+                                            </td>
+                                        ) : null}
+                                    </tr>
+                                ))}
+                            </tbody>
+                        </table>
+                    </div>
                 </section>
             ) : null}
 
-            <div className="mt-4 flex items-center justify-between text-sm text-neutral-500">
+            <div className="mt-4 flex flex-wrap items-center justify-between gap-3 text-sm text-[var(--ink-muted)]">
                 <span>
                     {total} host{total === 1 ? '' : 's'} · page {page} of {Math.max(pages, 1)}
                 </span>
-                <div className="flex gap-3">
+                <div className="ui-actions">
                     {page > 1 && (
-                        <a className="underline" href={pageLink(page - 1)}>
+                        <Link href={pageLink(page - 1)} className="ui-btn ui-btn-secondary ui-btn-sm">
                             Previous
-                        </a>
+                        </Link>
                     )}
                     {page < pages && (
-                        <a className="underline" href={pageLink(page + 1)}>
+                        <Link href={pageLink(page + 1)} className="ui-btn ui-btn-secondary ui-btn-sm">
                             Next
-                        </a>
+                        </Link>
                     )}
                 </div>
             </div>
@@ -412,6 +472,6 @@ export default function RoutesIndex({
                     auditHref={`/audit?subject_id=${encodeURIComponent(selected_host)}`}
                 />
             ) : null}
-        </main>
+        </Page>
     );
 }

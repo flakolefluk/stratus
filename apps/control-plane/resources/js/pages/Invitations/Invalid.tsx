@@ -1,14 +1,26 @@
+import { Link } from '@inertiajs/react';
+
+import { Icon } from '../../components/icons';
+import { Page, PageHeader, Panel } from '../../components/ui';
+
 export default function InvitationInvalid() {
     return (
-        <main className="mx-auto max-w-md p-8">
-            <h1 className="text-2xl font-semibold">Invitation unavailable</h1>
-            <p className="mt-2 text-sm text-neutral-600">
-                This invitation is invalid, expired, or has already been accepted. Ask an
-                organization admin for a new link.
-            </p>
-            <a className="mt-6 inline-block text-sm underline" href="/">
-                Go to Stratus
-            </a>
-        </main>
+        <Page narrow>
+            <PageHeader eyebrow="Invitation" title="Invitation unavailable" />
+            <Panel>
+                <div className="ui-panel-body flex flex-col gap-4">
+                    <p className="text-[13px] text-[var(--ink-soft)]">
+                        This invitation is invalid, expired, or has already been accepted. Ask an
+                        organization admin for a new link.
+                    </p>
+                    <div className="ui-actions">
+                        <Link href="/" className="ui-btn ui-btn-primary">
+                            Go to Stratus
+                            <Icon name="arrow-right" />
+                        </Link>
+                    </div>
+                </div>
+            </Panel>
+        </Page>
     );
 }

@@ -1,3 +1,18 @@
+import { Link } from '@inertiajs/react';
+
+import { Icon } from '../components/icons';
+import {
+    Badge,
+    EmptyState,
+    Field,
+    Input,
+    Page,
+    PageHeader,
+    Panel,
+    Select,
+    StatCard,
+} from '../components/ui';
+
 type Total = {
     kind: string;
     unit: string;
@@ -107,286 +122,364 @@ export default function Usage({
     const peak = Math.max(1, ...series.map((point) => point.requests));
 
     return (
-        <main className="mx-auto max-w-4xl p-8">
-            <a className="text-sm underline" href="/">
-                Applications
-            </a>
-            <h1 className="mt-4 text-3xl font-semibold">Usage</h1>
-            <p className="mt-1 text-sm text-neutral-500">
-                {report.records} hourly buckets over the last {days} day(s).
-            </p>
+        <Page>
+            <div className="ui-crumbs">
+                <Link className="ui-link" href="/">
+                    Applications
+                </Link>
+                <span>/</span>
+                <span className="text-[var(--ink-muted)]">Usage</span>
+            </div>
 
-            <form method="get" action="/usage" className="mt-4 flex flex-wrap items-end gap-3">
-                <label className="text-sm">
-                    <span className="block text-neutral-500">Organization</span>
-                    <select
-                        name="organization"
-                        defaultValue={organization ?? ''}
-                        className="mt-1 rounded border px-3 py-2"
-                    >
-                        <option value="">All organizations</option>
-                        {organizations.map((entry) => (
-                            <option key={entry.slug} value={entry.slug}>
-                                {entry.name}
-                            </option>
-                        ))}
-                    </select>
-                </label>
-                <label className="text-sm">
-                    <span className="block text-neutral-500">Application</span>
-                    <select
-                        name="application"
-                        defaultValue={application ?? ''}
-                        className="mt-1 rounded border px-3 py-2"
-                    >
-                        <option value="">All applications</option>
-                        {applications.map((entry) => (
-                            <option key={entry.slug} value={entry.slug}>
-                                {entry.name}
-                            </option>
-                        ))}
-                    </select>
-                </label>
-                <label className="text-sm">
-                    <span className="block text-neutral-500">Environment</span>
-                    <select
-                        name="environment"
-                        defaultValue={environment ?? ''}
-                        className="mt-1 rounded border px-3 py-2"
-                    >
-                        <option value="">All environments</option>
-                        {environments.map((entry) => (
-                            <option key={entry.slug} value={entry.slug}>
-                                {entry.name}
-                            </option>
-                        ))}
-                    </select>
-                </label>
-                <label className="text-sm">
-                    <span className="block text-neutral-500">Actor</span>
-                    <select name="actor" defaultValue={actor ?? ''} className="mt-1 rounded border px-3 py-2">
-                        <option value="">All actors</option>
-                        <option value="agent">Agents</option>
-                        <option value="human">Humans</option>
-                    </select>
-                </label>
-                <label className="text-sm">
-                    <span className="block text-neutral-500">Days</span>
-                    <input
-                        type="number"
-                        name="days"
-                        min={1}
-                        max={365}
-                        defaultValue={days}
-                        className="mt-1 w-24 rounded border px-3 py-2"
+            <PageHeader
+                eyebrow="Observe"
+                title="Usage"
+                subtitle={`${report.records} hourly buckets over the last ${days} day(s).`}
+            />
+
+            <Panel className="mb-6">
+                <form method="get" action="/usage">
+                    <div className="ui-panel-body">
+                        <div className="ui-form-grid-3">
+                            <Field label="Organization">
+                                <Select name="organization" defaultValue={organization ?? ''}>
+                                    <option value="">All organizations</option>
+                                    {organizations.map((entry) => (
+                                        <option key={entry.slug} value={entry.slug}>
+                                            {entry.name}
+                                        </option>
+                                    ))}
+                                </Select>
+                            </Field>
+                            <Field label="Application">
+                                <Select name="application" defaultValue={application ?? ''}>
+                                    <option value="">All applications</option>
+                                    {applications.map((entry) => (
+                                        <option key={entry.slug} value={entry.slug}>
+                                            {entry.name}
+                                        </option>
+                                    ))}
+                                </Select>
+                            </Field>
+                            <Field label="Environment">
+                                <Select name="environment" defaultValue={environment ?? ''}>
+                                    <option value="">All environments</option>
+                                    {environments.map((entry) => (
+                                        <option key={entry.slug} value={entry.slug}>
+                                            {entry.name}
+                                        </option>
+                                    ))}
+                                </Select>
+                            </Field>
+                            <Field label="Actor">
+                                <Select name="actor" defaultValue={actor ?? ''}>
+                                    <option value="">All actors</option>
+                                    <option value="agent">Agents</option>
+                                    <option value="human">Humans</option>
+                                </Select>
+                            </Field>
+                            <Field label="Days">
+                                <Input type="number" name="days" min={1} max={365} defaultValue={days} />
+                            </Field>
+                        </div>
+                        <div className="ui-actions mt-4">
+                            <button type="submit" className="ui-btn ui-btn-primary">
+                                Refresh
+                            </button>
+                            <a
+                                className="ui-btn ui-btn-secondary"
+                                href={`/api/usage/export?days=${days}${filter}`}
+                            >
+                                <Icon name="download" />
+                                Download CSV
+                            </a>
+                        </div>
+                    </div>
+                </form>
+            </Panel>
+
+            <section className="ui-stat-grid mb-8" aria-label="Usage signals">
+                <StatCard
+                    label="Hourly buckets"
+                    value={report.records.toLocaleString()}
+                    meta={`Last ${days} day(s)`}
+                />
+                <StatCard
+                    label="API requests"
+                    value={api.requests.toLocaleString()}
+                    meta={`${api.tokens_used} token(s) over ${api.days} day(s)`}
+                />
+                <StatCard
+                    label="API cost"
+                    value={money(api.cost_micros)}
+                    meta={
+                        api.price_micros_per_1k_requests > 0
+                            ? `Priced at ${money(api.price_micros_per_1k_requests)} per 1,000 requests.`
+                            : 'No per-request price configured.'
+                    }
+                />
+                <StatCard
+                    label="Compute"
+                    value={environment_usage.compute_replica_seconds.toLocaleString()}
+                    meta={`replica-seconds over ${environment_usage.days} day(s)`}
+                />
+            </section>
+
+            <section className="mt-10">
+                <div className="mb-3">
+                    <h2 className="ui-section-title">Totals</h2>
+                </div>
+                {report.totals.length === 0 ? (
+                    <EmptyState
+                        title="No usage buckets yet."
+                        description={
+                            <>
+                                Run <span className="ui-mono">usage:collect</span>.
+                            </>
+                        }
                     />
-                </label>
-                <button type="submit" className="rounded-lg border px-3 py-2 text-sm font-medium">
-                    Refresh
-                </button>
-                <a
-                    className="rounded-lg border px-3 py-2 text-sm font-medium"
-                    href={`/api/usage/export?days=${days}${filter}`}
-                >
-                    Download CSV
-                </a>
-            </form>
+                ) : (
+                    <div className="ui-table-wrap">
+                        <table className="ui-table">
+                            <thead>
+                                <tr>
+                                    <th>Kind</th>
+                                    <th>Unit</th>
+                                    <th className="text-right">Quantity</th>
+                                    <th className="text-right">Daily avg</th>
+                                    <th className="text-right">30-day forecast</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {report.totals.map((total) => (
+                                    <tr key={`${total.kind}-${total.unit}`}>
+                                        <td className="text-[var(--ink)]">{total.kind}</td>
+                                        <td className="ui-mono text-xs">{total.unit}</td>
+                                        <td className="text-right tabular-nums">
+                                            {format(total.quantity)}
+                                        </td>
+                                        <td className="text-right tabular-nums">
+                                            {format(total.daily_average)}
+                                        </td>
+                                        <td className="text-right tabular-nums">
+                                            {format(total.monthly_forecast)}
+                                        </td>
+                                    </tr>
+                                ))}
+                            </tbody>
+                        </table>
+                    </div>
+                )}
+            </section>
 
             <section className="mt-10">
-                <h2 className="text-xl font-semibold">Totals</h2>
-                <table className="mt-3 w-full text-left text-sm">
-                    <thead className="text-neutral-500">
-                        <tr>
-                            <th className="py-2">Kind</th>
-                            <th>Unit</th>
-                            <th className="text-right">Quantity</th>
-                            <th className="text-right">Daily avg</th>
-                            <th className="text-right">30-day forecast</th>
-                        </tr>
-                    </thead>
-                    <tbody className="divide-y">
-                        {report.totals.map((total) => (
-                            <tr key={`${total.kind}-${total.unit}`}>
-                                <td className="py-2">{total.kind}</td>
-                                <td className="font-mono text-xs">{total.unit}</td>
-                                <td className="text-right">{format(total.quantity)}</td>
-                                <td className="text-right">{format(total.daily_average)}</td>
-                                <td className="text-right">{format(total.monthly_forecast)}</td>
-                            </tr>
+                <div className="mb-3">
+                    <h2 className="ui-section-title">By application</h2>
+                </div>
+                {report.applications.length === 0 ? (
+                    <EmptyState title="No application usage." />
+                ) : (
+                    <div className="ui-list">
+                        {report.applications.map((entry) => (
+                            <div key={entry.application} className="ui-list-row">
+                                <div className="min-w-0">
+                                    <p className="text-[13px] font-[560] text-[var(--ink)]">
+                                        {entry.application}
+                                    </p>
+                                    <p className="mt-1 text-xs text-[var(--ink-muted)]">
+                                        {entry.totals
+                                            .map(
+                                                (total) =>
+                                                    `${total.kind} ${format(total.quantity)} ${total.unit}`,
+                                            )
+                                            .join(' · ')}
+                                    </p>
+                                </div>
+                            </div>
                         ))}
-                    </tbody>
-                </table>
-                {report.totals.length === 0 && (
-                    <p className="mt-2 text-sm text-neutral-500">
-                        No usage buckets yet. Run <span className="font-mono">usage:collect</span>.
+                    </div>
+                )}
+            </section>
+
+            <section className="mt-10">
+                <div className="mb-3">
+                    <h2 className="ui-section-title">Compute and API requests by environment</h2>
+                    <p className="ui-section-desc">
+                        {environment_usage.compute_replica_seconds.toLocaleString()} replica-seconds and{' '}
+                        {environment_usage.api_requests.toLocaleString()} API request(s) over the last{' '}
+                        {environment_usage.days} day(s).
                     </p>
-                )}
-            </section>
-
-            <section className="mt-10">
-                <h2 className="text-xl font-semibold">By application</h2>
-                <ul className="mt-3 divide-y rounded border text-sm">
-                    {report.applications.map((application) => (
-                        <li key={application.application} className="px-3 py-3">
-                            <p className="font-medium">{application.application}</p>
-                            <p className="mt-1 text-neutral-500">
-                                {application.totals
-                                    .map((total) => `${total.kind} ${format(total.quantity)} ${total.unit}`)
-                                    .join(' · ')}
-                            </p>
-                        </li>
-                    ))}
-                </ul>
-                {report.applications.length === 0 && (
-                    <p className="mt-2 text-sm text-neutral-500">No application usage.</p>
-                )}
-            </section>
-
-            <section className="mt-10">
-                <h2 className="text-xl font-semibold">Compute and API requests by environment</h2>
-                <p className="mt-1 text-sm text-neutral-500">
-                    {environment_usage.compute_replica_seconds.toLocaleString()} replica-seconds and{' '}
-                    {environment_usage.api_requests.toLocaleString()} API request(s) over the last{' '}
-                    {environment_usage.days} day(s).
-                </p>
-                <table className="mt-3 w-full text-left text-sm">
-                    <thead className="text-neutral-500">
-                        <tr>
-                            <th className="py-2">Environment</th>
-                            <th>Application</th>
-                            <th className="text-right">Compute (replica-s)</th>
-                            <th className="text-right">API requests</th>
-                            <th className="text-right">Share</th>
-                        </tr>
-                    </thead>
-                    <tbody className="divide-y">
-                        {environment_usage.environments.map((row) => (
-                            <tr key={row.environment_id}>
-                                <td className="py-2">{row.environment}</td>
-                                <td>{row.application}</td>
-                                <td className="text-right">{format(row.compute_replica_seconds)}</td>
-                                <td className="text-right">{row.api_requests.toLocaleString()}</td>
-                                <td className="text-right">{percent(row.requests_share)}</td>
-                            </tr>
-                        ))}
-                        {environment_usage.unattributed_api_requests > 0 && (
+                </div>
+                <div className="ui-table-wrap">
+                    <table className="ui-table">
+                        <thead>
                             <tr>
-                                <td className="py-2 font-mono text-xs">unattributed</td>
-                                <td />
-                                <td className="text-right">0.00</td>
-                                <td className="text-right">
-                                    {environment_usage.unattributed_api_requests.toLocaleString()}
-                                </td>
-                                <td className="text-right">
-                                    {percent(
-                                        environment_usage.unattributed_api_requests /
-                                            Math.max(1, environment_usage.api_requests),
-                                    )}
-                                </td>
+                                <th>Environment</th>
+                                <th>Application</th>
+                                <th className="text-right">Compute (replica-s)</th>
+                                <th className="text-right">API requests</th>
+                                <th className="text-right">Share</th>
                             </tr>
-                        )}
-                    </tbody>
-                </table>
-                <p className="mt-2 text-xs text-neutral-500">{environment_usage.compute_boundary}</p>
-                <p className="mt-1 text-xs text-neutral-500">{environment_usage.api_request_boundary}</p>
+                        </thead>
+                        <tbody>
+                            {environment_usage.environments.map((row) => (
+                                <tr key={row.environment_id}>
+                                    <td className="text-[var(--ink)]">{row.environment}</td>
+                                    <td>{row.application}</td>
+                                    <td className="text-right tabular-nums">
+                                        {format(row.compute_replica_seconds)}
+                                    </td>
+                                    <td className="text-right tabular-nums">
+                                        {row.api_requests.toLocaleString()}
+                                    </td>
+                                    <td className="text-right tabular-nums">
+                                        {percent(row.requests_share)}
+                                    </td>
+                                </tr>
+                            ))}
+                            {environment_usage.unattributed_api_requests > 0 && (
+                                <tr>
+                                    <td className="ui-mono text-xs">unattributed</td>
+                                    <td />
+                                    <td className="text-right">0.00</td>
+                                    <td className="text-right tabular-nums">
+                                        {environment_usage.unattributed_api_requests.toLocaleString()}
+                                    </td>
+                                    <td className="text-right tabular-nums">
+                                        {percent(
+                                            environment_usage.unattributed_api_requests /
+                                                Math.max(1, environment_usage.api_requests),
+                                        )}
+                                    </td>
+                                </tr>
+                            )}
+                        </tbody>
+                    </table>
+                </div>
+                <p className="ui-help mt-2">{environment_usage.compute_boundary}</p>
+                <p className="ui-help mt-1">{environment_usage.api_request_boundary}</p>
                 <a
-                    className="mt-3 inline-block rounded-lg border px-3 py-2 text-sm font-medium"
+                    className="ui-btn ui-btn-secondary mt-3"
                     href={`/api/usage/environments/export?days=${environment_usage.days}${filter}${appFilter}${envFilter}`}
                 >
+                    <Icon name="download" />
                     Download environment usage CSV
                 </a>
             </section>
 
             <section className="mt-10">
-                <h2 className="text-xl font-semibold">API requests per day</h2>
-                <div className="mt-3 flex h-24 items-end gap-1 rounded border p-2">
+                <div className="mb-3">
+                    <h2 className="ui-section-title">API requests per day</h2>
+                </div>
+                <div className="ui-panel flex h-24 items-end gap-1 p-3">
                     {series.map((point) => (
                         <div
                             key={point.period_start}
                             title={`${point.period_start.slice(0, 10)}: ${point.requests.toLocaleString()} requests`}
-                            className="min-w-0 flex-1 rounded-sm bg-neutral-800"
+                            className="min-w-0 flex-1 rounded-sm bg-[var(--accent-strong)]"
                             style={{ height: `${Math.max(2, (point.requests / peak) * 100)}%` }}
                         />
                     ))}
                 </div>
-                <p className="mt-1 text-xs text-neutral-500">
+                <p className="ui-help mt-1">
                     {series.length} day(s), peak {peak.toLocaleString()} request(s).
                 </p>
             </section>
 
             <section className="mt-10">
-                <h2 className="text-xl font-semibold">API requests by token</h2>
-                <p className="mt-1 text-sm text-neutral-500">
-                    {api.requests.toLocaleString()} requests from {api.tokens_used} token(s) over the last{' '}
-                    {api.days} day(s).{' '}
-                    {api.price_micros_per_1k_requests > 0
-                        ? `Priced at ${money(api.price_micros_per_1k_requests)} per 1,000 requests.`
-                        : 'No per-request price configured.'}
-                </p>
-                <table className="mt-3 w-full text-left text-sm">
-                    <thead className="text-neutral-500">
-                        <tr>
-                            <th className="py-2">Token</th>
-                            <th>Actor</th>
-                            <th>Clients</th>
-                            <th className="text-right">Requests</th>
-                            <th className="text-right">Share</th>
-                            <th className="text-right">Cost</th>
-                        </tr>
-                    </thead>
-                    <tbody className="divide-y">
-                        {api.tokens.map((token) => (
-                            <tr key={token.token_id}>
-                                <td className="py-2">
-                                    {token.token_name}
-                                    <span className="ml-2 font-mono text-xs text-neutral-400">
-                                        #{token.token_id}
-                                    </span>
-                                </td>
-                                <td className={token.actor === 'agent' ? 'text-amber-700' : ''}>
-                                    {token.actor}
-                                </td>
-                                <td className="text-neutral-500">
-                                    {token.clients
-                                        .map((client) => `${client.client} (${client.requests.toLocaleString()})`)
-                                        .join(', ')}
-                                </td>
-                                <td className="text-right">{token.requests.toLocaleString()}</td>
-                                <td className="text-right">{percent(token.share)}</td>
-                                <td className="text-right">{money(token.cost_micros)}</td>
-                            </tr>
-                        ))}
-                    </tbody>
-                </table>
-                {api.tokens.length === 0 && (
-                    <p className="mt-2 text-sm text-neutral-500">
-                        No metered API requests yet. Requests are bucketed hourly by token and client.
+                <div className="mb-3">
+                    <h2 className="ui-section-title">API requests by token</h2>
+                    <p className="ui-section-desc">
+                        {api.requests.toLocaleString()} requests from {api.tokens_used} token(s) over the last{' '}
+                        {api.days} day(s).{' '}
+                        {api.price_micros_per_1k_requests > 0
+                            ? `Priced at ${money(api.price_micros_per_1k_requests)} per 1,000 requests.`
+                            : 'No per-request price configured.'}
                     </p>
+                </div>
+                {api.tokens.length === 0 ? (
+                    <EmptyState
+                        title="No metered API requests yet."
+                        description="Requests are bucketed hourly by token and client."
+                    />
+                ) : (
+                    <div className="ui-table-wrap">
+                        <table className="ui-table">
+                            <thead>
+                                <tr>
+                                    <th>Token</th>
+                                    <th>Actor</th>
+                                    <th>Clients</th>
+                                    <th className="text-right">Requests</th>
+                                    <th className="text-right">Share</th>
+                                    <th className="text-right">Cost</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {api.tokens.map((token) => (
+                                    <tr key={token.token_id}>
+                                        <td className="text-[var(--ink)]">
+                                            {token.token_name}
+                                            <span className="ui-mono ml-2 text-[var(--ink-muted)]">
+                                                #{token.token_id}
+                                            </span>
+                                        </td>
+                                        <td>
+                                            <Badge tone={token.actor === 'agent' ? 'warning' : 'neutral'}>
+                                                {token.actor}
+                                            </Badge>
+                                        </td>
+                                        <td className="text-[var(--ink-muted)]">
+                                            {token.clients
+                                                .map(
+                                                    (client) =>
+                                                        `${client.client} (${client.requests.toLocaleString()})`,
+                                                )
+                                                .join(', ')}
+                                        </td>
+                                        <td className="text-right tabular-nums">
+                                            {token.requests.toLocaleString()}
+                                        </td>
+                                        <td className="text-right tabular-nums">
+                                            {percent(token.share)}
+                                        </td>
+                                        <td className="text-right tabular-nums">
+                                            {money(token.cost_micros)}
+                                        </td>
+                                    </tr>
+                                ))}
+                            </tbody>
+                        </table>
+                    </div>
                 )}
                 <a
-                    className="mt-3 inline-block rounded-lg border px-3 py-2 text-sm font-medium"
+                    className="ui-btn ui-btn-secondary mt-3"
                     href={`/api/usage/api/export?days=${api.days}${filter}${appFilter}${envFilter}${actorFilter}`}
                 >
+                    <Icon name="download" />
                     Download API usage CSV
                 </a>
             </section>
 
             <section className="mt-10">
-                <h2 className="text-xl font-semibold">Live resources</h2>
-                <ul className="mt-3 divide-y rounded border text-sm">
-                    {current.map((record) => (
-                        <li key={record.subject} className="flex justify-between gap-3 px-3 py-2">
-                            <span className="font-mono text-xs">{record.subject}</span>
-                            <span className="text-neutral-500">
-                                {record.application} · {format(record.quantity)} {record.unit}
-                            </span>
-                        </li>
-                    ))}
-                </ul>
-                {current.length === 0 && (
-                    <p className="mt-2 text-sm text-neutral-500">No live resources.</p>
+                <div className="mb-3">
+                    <h2 className="ui-section-title">Live resources</h2>
+                </div>
+                {current.length === 0 ? (
+                    <EmptyState title="No live resources." />
+                ) : (
+                    <div className="ui-list">
+                        {current.map((record) => (
+                            <div key={record.subject} className="ui-list-row">
+                                <span className="ui-mono text-[var(--ink)]">{record.subject}</span>
+                                <span className="text-[var(--ink-muted)]">
+                                    {record.application} · {format(record.quantity)} {record.unit}
+                                </span>
+                            </div>
+                        ))}
+                    </div>
                 )}
             </section>
-        </main>
+        </Page>
     );
 }

@@ -1,5 +1,9 @@
-import AuditTimeline, { type AuditEntry } from "../../components/AuditTimeline";
-import ResourceGrants from "../../components/ResourceGrants";
+import { Link } from '@inertiajs/react';
+
+import AuditTimeline, { type AuditEntry } from '../../components/AuditTimeline';
+import ResourceGrants from '../../components/ResourceGrants';
+import { Icon } from '../../components/icons';
+import { Alert, Field, Input, Page, Panel, PanelHeader } from '../../components/ui';
 
 type Resource = {
     name: string;
@@ -11,7 +15,9 @@ type Sample = { keys: number; memory_bytes: number; connected_clients: number; s
 
 function CacheSparkline({ samples }: { samples: Sample[] }) {
     if (samples.length === 0) {
-        return <p className="mt-2 text-sm text-neutral-500">No samples yet; sampling runs every five minutes.</p>;
+        return (
+            <p className="ui-help">No samples yet; sampling runs every five minutes.</p>
+        );
     }
 
     const max = Math.max(...samples.map((sample) => sample.keys), 1);
@@ -27,10 +33,13 @@ function CacheSparkline({ samples }: { samples: Sample[] }) {
 
     return (
         <div className="mt-2">
-            <svg viewBox={`0 0 ${width} ${height}`} className="h-24 w-full">
+            <svg
+                viewBox={`0 0 ${width} ${height}`}
+                className="h-24 w-full text-[var(--accent)]"
+            >
                 <polyline fill="none" stroke="currentColor" strokeWidth="2" points={points} />
             </svg>
-            <p className="text-xs text-neutral-500">
+            <p className="text-xs text-[var(--ink-muted)]">
                 peak {max} key(s) · {samples.length} sample(s) in the last 24h
             </p>
         </div>
@@ -84,46 +93,76 @@ export default function CacheShow({
 
     if (spec.external) {
         return (
-            <main className="mx-auto max-w-3xl p-8">
-                <a className="text-sm underline" href="/">
-                    Applications
-                </a>
+            <Page>
+                <div className="ui-crumbs">
+                    <Link className="ui-link" href="/">
+                        Applications
+                    </Link>
+                    <span>/</span>
+                    <span className="text-[var(--ink-muted)]">{resource.name}</span>
+                </div>
 
-                <h1 className="mt-4 text-3xl font-semibold">{resource.name}</h1>
-                <p className="mt-1 text-sm text-neutral-500">
-                    external redis · {spec.externalHost ?? '?'}:{spec.externalPort ?? '?'} ·{' '}
-                    {status?.ready ? 'ready' : 'attached'}
-                </p>
+                <div className="ui-page-header">
+                    <div className="ui-page-header-copy">
+                        <p className="ui-eyebrow">External cache</p>
+                        <h1 className="ui-title">{resource.name}</h1>
+                        <p className="ui-subtitle">
+                            external redis · {spec.externalHost ?? '?'}:
+                            {spec.externalPort ?? '?'} · {status?.ready ? 'ready' : 'attached'}
+                        </p>
+                    </div>
+                </div>
 
-                <dl className="mt-8 grid grid-cols-2 gap-4 text-sm">
-                    <dt className="text-neutral-500">Host</dt>
-                    <dd className="font-mono text-xs">{spec.externalHost ?? '?'}</dd>
-                    <dt className="text-neutral-500">Port</dt>
-                    <dd className="font-mono text-xs">{spec.externalPort ?? '?'}</dd>
-                    <dt className="text-neutral-500">Connection URL</dt>
-                    <dd>stored in the <span className="font-mono text-xs">{resource.name}-env</span> Secret</dd>
-                </dl>
+                <div className="flex flex-col gap-5">
+                    <Panel>
+                        <PanelHeader
+                            title="Connection"
+                            description="External Redis details referenced by applications."
+                        />
+                        <div className="ui-panel-body">
+                            <dl className="ui-kv">
+                                <dt>Host</dt>
+                                <dd className="ui-mono">{spec.externalHost ?? '?'}</dd>
+                                <dt>Port</dt>
+                                <dd className="ui-mono">{spec.externalPort ?? '?'}</dd>
+                                <dt>Connection URL</dt>
+                                <dd>
+                                    stored in the{' '}
+                                    <span className="ui-mono">{resource.name}-env</span> Secret
+                                </dd>
+                            </dl>
+                        </div>
+                    </Panel>
 
-                <p className="mt-6 text-sm text-neutral-500">
-                    Stratus does not run or inspect this cache. Pause, restart, stats, and key
-                    management are available only for managed caches.
-                </p>
+                    <Alert>
+                        Stratus does not run or inspect this cache. Pause, restart, stats, and key
+                        management are available only for managed caches.
+                    </Alert>
 
-                <form
-                    method="post"
-                    action={`/caches/${resource.name}/delete`}
-                    className="mt-10"
-                    onSubmit={(event) => {
-                        if (!window.confirm(`Detach ${resource.name}?`)) {
-                            event.preventDefault();
-                        }
-                    }}
-                >
-                    <input type="hidden" name="_token" value={csrf_token} />
-                    <button type="submit" className="text-xs underline text-red-700">
-                        Detach cache
-                    </button>
-                </form>
+                    <Panel style={{ borderColor: 'rgba(255,107,107,.22)' }}>
+                        <PanelHeader
+                            title="Danger zone"
+                            description="Detaching removes this cache from the control plane without touching the external Redis instance."
+                        />
+                        <form
+                            method="post"
+                            action={`/caches/${resource.name}/delete`}
+                            onSubmit={(event) => {
+                                if (!window.confirm(`Detach ${resource.name}?`)) {
+                                    event.preventDefault();
+                                }
+                            }}
+                        >
+                            <input type="hidden" name="_token" value={csrf_token} />
+                            <div className="ui-panel-footer">
+                                <span className="ui-help">This cannot be undone.</span>
+                                <button type="submit" className="ui-btn ui-btn-danger">
+                                    Detach cache
+                                </button>
+                            </div>
+                        </form>
+                    </Panel>
+                </div>
 
                 <AuditTimeline
                     entries={audit}
@@ -137,311 +176,399 @@ export default function CacheShow({
                     canManage={can_manage_grants}
                     csrfToken={csrf_token}
                 />
-            </main>
+            </Page>
         );
     }
 
     return (
-        <main className="mx-auto max-w-3xl p-8">
-            <a className="text-sm underline" href="/">
-                Applications
-            </a>
-
-            <h1 className="mt-4 text-3xl font-semibold">{resource.name}</h1>
-            <p className="mt-1 text-sm text-neutral-500">
-                {status?.sleeping ? 'asleep' : status?.ready ? 'ready' : 'provisioning'}
-                {status?.host ? ` · ${status.host}:${status.port}` : ''}
-                {spec.paused ? ' · paused' : ''}
-            </p>
-
-            <div className="mt-4 flex gap-4 text-sm">
-                <form method="post" action={`/caches/${resource.name}/${spec.paused ? 'resume' : 'pause'}`}>
-                    <input type="hidden" name="_token" value={csrf_token} />
-                    <button type="submit" className="underline">
-                        {spec.paused ? 'Resume' : 'Pause'}
-                    </button>
-                </form>
-                <form
-                    method="post"
-                    action={`/caches/${resource.name}/restart`}
-                    onSubmit={(event) => {
-                        if (!window.confirm(`Restart ${resource.name}?`)) {
-                            event.preventDefault();
-                        }
-                    }}
-                >
-                    <input type="hidden" name="_token" value={csrf_token} />
-                    <button type="submit" className="underline">
-                        Restart
-                    </button>
-                </form>
+        <Page>
+            <div className="ui-crumbs">
+                <Link className="ui-link" href="/">
+                    Applications
+                </Link>
+                <span>/</span>
+                <span className="text-[var(--ink-muted)]">{resource.name}</span>
             </div>
 
-            <dl className="mt-8 grid grid-cols-2 gap-4 text-sm">
-                <dt className="text-neutral-500">Size</dt>
-                <dd>{spec.sizeMb} MB</dd>
-                <dt className="text-neutral-500">Eviction policy</dt>
-                <dd className="font-mono text-xs">{spec.evictionPolicy}</dd>
-            </dl>
-
-            <form
-                method="post"
-                action={`/caches/${resource.name}/delete`}
-                className="mt-10"
-                onSubmit={(event) => {
-                    if (!window.confirm(`Delete ${resource.name}?`)) {
-                        event.preventDefault();
-                    }
-                }}
-            >
-                <input type="hidden" name="_token" value={csrf_token} />
-                <button type="submit" className="text-xs underline text-red-700">
-                    Delete cache
-                </button>
-            </form>
-
-            <section className="mt-10">
-                <h2 className="text-xl font-semibold">Edit</h2>
-                <form
-                    method="post"
-                    action={`/caches/${resource.name}/update`}
-                    className="mt-3 grid grid-cols-2 items-end gap-3"
-                >
-                    <input type="hidden" name="_token" value={csrf_token} />
-                    <label className="text-sm">
-                        <span className="block text-neutral-500">Size (MB)</span>
-                        <input
-                            type="number"
-                            name="size_mb"
-                            min={250}
-                            defaultValue={spec.sizeMb}
-                            className="mt-1 w-full rounded border px-3 py-2"
-                        />
-                    </label>
-                    <label className="text-sm">
-                        <span className="block text-neutral-500">Eviction policy</span>
-                        <input
-                            type="text"
-                            name="eviction_policy"
-                            defaultValue={spec.evictionPolicy}
-                            className="mt-1 w-full rounded border px-3 py-2 font-mono"
-                        />
-                    </label>
-                    <label className="col-span-2 text-sm">
-                        <span className="block text-neutral-500">
-                            Sleep after idle (seconds, 0 to disable)
-                        </span>
-                        <input
-                            type="number"
-                            name="sleep_after_seconds"
-                            min={0}
-                            defaultValue={spec.sleepAfterSeconds ?? 0}
-                            className="mt-1 w-full rounded border px-3 py-2"
-                        />
-                    </label>
-                    <button
-                        type="submit"
-                        className="col-span-2 w-fit rounded-lg border px-3 py-2 text-sm font-medium"
-                    >
-                        Save
-                    </button>
-                </form>
-            </section>
-            <section className="mt-10">
-                <h2 className="text-xl font-semibold">Live stats</h2>
-                <p className="mt-2 text-xs text-neutral-500">
-                    Auto-upsize: after three samples at or above 90% of the size limit, the
-                    five-minute check raises the cache by 50% (maximum 8 GB).
-                </p>
-
-                {stats ? (
-                    <dl className="mt-3 grid grid-cols-3 gap-4 text-sm">
-                        <dt className="text-neutral-500">Memory</dt>
-                        <dd>{stats.memory_human ?? '-'}</dd>
-                        <dt className="text-neutral-500">Keys</dt>
-                        <dd>{stats.keys}</dd>
-                        <dt className="text-neutral-500">Clients</dt>
-                        <dd>{stats.connected_clients}</dd>
-                        <dt className="text-neutral-500">Commands</dt>
-                        <dd>{stats.commands_processed}</dd>
-                        <dt className="text-neutral-500">Hits / misses</dt>
-                        <dd>
-                            {stats.keyspace_hits} / {stats.keyspace_misses}
-                        </dd>
-                        <dt className="text-neutral-500">Uptime</dt>
-                        <dd>{stats.uptime_seconds}s</dd>
-                    </dl>
-                ) : (
-                    <p className="mt-2 text-sm text-neutral-500">
-                        Unavailable (the cache may be asleep).
+            <div className="ui-page-header">
+                <div className="ui-page-header-copy">
+                    <p className="ui-eyebrow">Cache</p>
+                    <h1 className="ui-title">{resource.name}</h1>
+                    <p className="ui-subtitle">
+                        {status?.sleeping ? 'asleep' : status?.ready ? 'ready' : 'provisioning'}
+                        {status?.host ? ` · ${status.host}:${status.port}` : ''}
+                        {spec.paused ? ' · paused' : ''}
                     </p>
-                )}
-                <form
-                    method="post"
-                    action={`/caches/${resource.name}/flush`}
-                    className="mt-4"
-                    onSubmit={(event) => {
-                        if (!window.confirm(`Flush all keys in ${resource.name}?`)) {
-                            event.preventDefault();
-                        }
-                    }}
-                >
-                    <input type="hidden" name="_token" value={csrf_token} />
-                    <button type="submit" className="rounded-lg border px-3 py-2 text-sm font-medium text-red-700">
-                        Flush cache
-                    </button>
-                </form>
-            </section>
+                </div>
+                <div className="ui-actions">
+                    <form
+                        method="post"
+                        action={`/caches/${resource.name}/${spec.paused ? 'resume' : 'pause'}`}
+                    >
+                        <input type="hidden" name="_token" value={csrf_token} />
+                        <button type="submit" className="ui-btn ui-btn-secondary">
+                            {spec.paused ? 'Resume' : 'Pause'}
+                        </button>
+                    </form>
+                    <form
+                        method="post"
+                        action={`/caches/${resource.name}/restart`}
+                        onSubmit={(event) => {
+                            if (!window.confirm(`Restart ${resource.name}?`)) {
+                                event.preventDefault();
+                            }
+                        }}
+                    >
+                        <input type="hidden" name="_token" value={csrf_token} />
+                        <button type="submit" className="ui-btn ui-btn-secondary">
+                            Restart
+                        </button>
+                    </form>
+                </div>
+            </div>
 
-            <section className="mt-10">
-                <h2 className="text-xl font-semibold">Keys (24h)</h2>
-                <CacheSparkline samples={history.samples} />
-            </section>
-
-            <section className="mt-10">
-                <h2 className="text-xl font-semibold">Keys</h2>
-                <a
-                    className="mt-1 inline-block text-sm underline"
-                    href={`/caches/${resource.name}/keys/export?pattern=${encodeURIComponent(pattern)}&limit=500`}
-                >
-                    Download keys CSV
-                </a>
-                {value ? (
-                    <div className="mt-4 rounded border p-3">
-                        <div className="flex items-center justify-between">
-                            <p className="font-mono text-xs">
-                                {value.key} · {value.type} ·{' '}
-                                {value.ttl_seconds < 0 ? 'no ttl' : `${value.ttl_seconds}s`}
-                                {value.truncated ? ' · truncated' : ''}
-                            </p>
-                            <a className="text-xs underline" href={`/caches/${resource.name}?pattern=${encodeURIComponent(pattern)}`}>
-                                Close
-                            </a>
-                        </div>
-                        <pre className="mt-2 max-h-64 overflow-auto text-xs">
-                            {value.exists ? value.value || '(empty)' : '(key no longer exists)'}
-                        </pre>
+            <div className="flex flex-col gap-5">
+                <Panel>
+                    <PanelHeader
+                        title="Configuration"
+                        description="Provisioned cache size and eviction behavior."
+                    />
+                    <div className="ui-panel-body">
+                        <dl className="ui-kv">
+                            <dt>Size</dt>
+                            <dd>{spec.sizeMb} MB</dd>
+                            <dt>Eviction policy</dt>
+                            <dd className="ui-mono">{spec.evictionPolicy}</dd>
+                        </dl>
                     </div>
-                ) : null}
-                <form
-                    method="get"
-                    action={`/caches/${resource.name}`}
-                    className="mt-3 flex items-end gap-3"
-                >
-                    <label className="text-sm">
-                        <span className="block text-neutral-500">Pattern</span>
-                        <input
-                            type="text"
-                            name="pattern"
-                            defaultValue={pattern}
-                            className="mt-1 rounded border px-3 py-2 font-mono"
-                        />
-                    </label>
-                    <button type="submit" className="rounded-lg border px-3 py-2 text-sm font-medium">
-                        Search
-                    </button>
-                </form>
+                </Panel>
 
-                {keys.length === 0 ? (
-                    <p className="mt-4 text-sm text-neutral-500">No keys matched.</p>
-                ) : (
-                    <table className="mt-4 w-full text-left text-sm">
-                        <thead>
-                            <tr className="border-b">
-                                <th className="py-2">Key</th>
-                                <th>Type</th>
-                                <th>TTL</th>
-                                <th />
-                                <th />
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {keys.map((entry) => (
-                                <tr key={entry.key} className="border-b">
-                                    <td className="py-2 font-mono text-xs">{entry.key}</td>
-                                    <td>{entry.type}</td>
-                                    <td>{entry.ttl_seconds < 0 ? 'none' : `${entry.ttl_seconds}s`}</td>
-                                    <td>
-                                        <a
-                                            className="text-xs underline"
-                                            href={`/caches/${resource.name}?pattern=${encodeURIComponent(pattern)}&key=${encodeURIComponent(entry.key)}`}
-                                        >
-                                            View
-                                        </a>
-                                    </td>
-                                    <td>
-                                        <form
-                                            method="post"
-                                            action={`/caches/${resource.name}/keys/delete`}
-                                            onSubmit={(event) => {
-                                                if (!window.confirm(`Delete ${entry.key}?`)) {
-                                                    event.preventDefault();
-                                                }
-                                            }}
-                                        >
-                                            <input type="hidden" name="_token" value={csrf_token} />
-                                            <input type="hidden" name="key" value={entry.key} />
-                                            <button type="submit" className="text-xs underline text-red-700">
-                                                Delete
-                                            </button>
-                                        </form>
-                                    </td>
-                                </tr>
-                            ))}
-                        </tbody>
-                    </table>
-                )}
-            </section>
+                <Panel>
+                    <PanelHeader
+                        title="Edit"
+                        description="Resize the cache, change eviction policy, or configure sleep after idle."
+                    />
+                    <form method="post" action={`/caches/${resource.name}/update`}>
+                        <input type="hidden" name="_token" value={csrf_token} />
+                        <div className="ui-panel-body">
+                            <div className="ui-form-grid">
+                                <Field label="Size (MB)">
+                                    <Input
+                                        type="number"
+                                        name="size_mb"
+                                        min={250}
+                                        defaultValue={spec.sizeMb}
+                                    />
+                                </Field>
+                                <Field label="Eviction policy">
+                                    <Input
+                                        type="text"
+                                        name="eviction_policy"
+                                        defaultValue={spec.evictionPolicy}
+                                        className="ui-input-mono"
+                                    />
+                                </Field>
+                                <Field
+                                    label="Sleep after idle (seconds, 0 to disable)"
+                                    className="ui-field-span"
+                                >
+                                    <Input
+                                        type="number"
+                                        name="sleep_after_seconds"
+                                        min={0}
+                                        defaultValue={spec.sleepAfterSeconds ?? 0}
+                                    />
+                                </Field>
+                            </div>
+                        </div>
+                        <div className="ui-panel-footer">
+                            <span className="ui-help">
+                                Changes apply to the cache resource on save.
+                            </span>
+                            <button type="submit" className="ui-btn ui-btn-primary">
+                                Save
+                            </button>
+                        </div>
+                    </form>
+                </Panel>
 
-            <section className="mt-10">
-                <h2 className="text-xl font-semibold">Delete by pattern</h2>
-                <p className="mt-1 text-sm text-neutral-500">
-                    Delete up to 1,000 keys matching a glob pattern. A bare{' '}
-                    <code className="font-mono">*</code> is rejected; use Flush for everything.
-                </p>
-                <form
-                    method="post"
-                    action={`/caches/${resource.name}/keys/delete-pattern`}
-                    className="mt-3 flex items-end gap-3"
-                    onSubmit={(event) => {
-                        if (!window.confirm('Delete every key matching this pattern?')) {
-                            event.preventDefault();
+                <Panel>
+                    <PanelHeader
+                        title="Live stats"
+                        description="Auto-upsize: after three samples at or above 90% of the size limit, the five-minute check raises the cache by 50% (maximum 8 GB)."
+                    />
+                    <div className="ui-panel-body flex flex-col gap-4">
+                        {stats ? (
+                            <dl className="ui-kv">
+                                <dt>Memory</dt>
+                                <dd>{stats.memory_human ?? '-'}</dd>
+                                <dt>Keys</dt>
+                                <dd>{stats.keys}</dd>
+                                <dt>Clients</dt>
+                                <dd>{stats.connected_clients}</dd>
+                                <dt>Commands</dt>
+                                <dd>{stats.commands_processed}</dd>
+                                <dt>Hits / misses</dt>
+                                <dd>
+                                    {stats.keyspace_hits} / {stats.keyspace_misses}
+                                </dd>
+                                <dt>Uptime</dt>
+                                <dd>{stats.uptime_seconds}s</dd>
+                            </dl>
+                        ) : (
+                            <p className="ui-help">Unavailable (the cache may be asleep).</p>
+                        )}
+                        <form
+                            method="post"
+                            action={`/caches/${resource.name}/flush`}
+                            className="border-t border-white/8 pt-4"
+                            onSubmit={(event) => {
+                                if (
+                                    !window.confirm(`Flush all keys in ${resource.name}?`)
+                                ) {
+                                    event.preventDefault();
+                                }
+                            }}
+                        >
+                            <input type="hidden" name="_token" value={csrf_token} />
+                            <button type="submit" className="ui-btn ui-btn-danger">
+                                Flush cache
+                            </button>
+                        </form>
+                    </div>
+                </Panel>
+
+                <Panel>
+                    <PanelHeader title="Keys (24h)" />
+                    <div className="ui-panel-body">
+                        <CacheSparkline samples={history.samples} />
+                    </div>
+                </Panel>
+
+                <Panel>
+                    <PanelHeader
+                        title="Keys"
+                        actions={
+                            <a
+                                className="ui-btn ui-btn-secondary ui-btn-sm"
+                                href={`/caches/${resource.name}/keys/export?pattern=${encodeURIComponent(pattern)}&limit=500`}
+                            >
+                                <Icon name="download" />
+                                Download keys CSV
+                            </a>
                         }
-                    }}
-                >
-                    <input type="hidden" name="_token" value={csrf_token} />
-                    <label className="text-sm">
-                        <span className="block text-neutral-500">Pattern</span>
-                        <input
-                            type="text"
-                            name="pattern"
-                            required
-                            placeholder="session:*"
-                            className="mt-1 rounded border px-3 py-2 font-mono"
-                        />
-                    </label>
-                    <label className="text-sm">
-                        <span className="block text-neutral-500">Limit</span>
-                        <input
-                            type="number"
-                            name="limit"
-                            min={1}
-                            max={1000}
-                            defaultValue={500}
-                            className="mt-1 rounded border px-3 py-2"
-                        />
-                    </label>
-                    <label className="flex items-center gap-2 text-sm">
-                        <input type="checkbox" name="confirm" value="true" required />
-                        Confirm
-                    </label>
-                    <button type="submit" className="rounded-lg border px-3 py-2 text-sm font-medium text-red-700">
-                        Delete matching keys
-                    </button>
-                </form>
-            </section>
+                    />
+                    <div className="ui-panel-body flex flex-col gap-4">
+                        {value ? (
+                            <div className="ui-panel-subtle p-4">
+                                <div className="flex flex-wrap items-center justify-between gap-3">
+                                    <p className="ui-mono text-[var(--ink-soft)]">
+                                        {value.key} · {value.type} ·{' '}
+                                        {value.ttl_seconds < 0
+                                            ? 'no ttl'
+                                            : `${value.ttl_seconds}s`}
+                                        {value.truncated ? ' · truncated' : ''}
+                                    </p>
+                                    <Link
+                                        className="ui-btn ui-btn-ghost ui-btn-sm"
+                                        href={`/caches/${resource.name}?pattern=${encodeURIComponent(pattern)}`}
+                                    >
+                                        Close
+                                    </Link>
+                                </div>
+                                <pre className="mt-2 max-h-64 overflow-auto text-xs">
+                                    {value.exists
+                                        ? value.value || '(empty)'
+                                        : '(key no longer exists)'}
+                                </pre>
+                            </div>
+                        ) : null}
 
-            <AuditTimeline entries={audit} csvHref={`/caches/${resource.name}/activity.csv`} auditHref={`/audit?subject_id=${encodeURIComponent(resource.name)}`} />
+                        <form
+                            method="get"
+                            action={`/caches/${resource.name}`}
+                            className="flex flex-wrap items-end gap-3"
+                        >
+                            <Field label="Pattern" className="min-w-[220px] flex-1">
+                                <Input
+                                    type="text"
+                                    name="pattern"
+                                    defaultValue={pattern}
+                                    className="ui-input-mono"
+                                />
+                            </Field>
+                            <button type="submit" className="ui-btn ui-btn-primary">
+                                Search
+                            </button>
+                        </form>
+
+                        {keys.length === 0 ? (
+                            <p className="ui-help">No keys matched.</p>
+                        ) : (
+                            <div className="ui-table-wrap">
+                                <table className="ui-table">
+                                    <thead>
+                                        <tr>
+                                            <th>Key</th>
+                                            <th>Type</th>
+                                            <th>TTL</th>
+                                            <th className="text-right">Actions</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {keys.map((entry) => (
+                                            <tr key={entry.key}>
+                                                <td className="ui-mono">{entry.key}</td>
+                                                <td>{entry.type}</td>
+                                                <td className="whitespace-nowrap">
+                                                    {entry.ttl_seconds < 0
+                                                        ? 'none'
+                                                        : `${entry.ttl_seconds}s`}
+                                                </td>
+                                                <td className="text-right">
+                                                    <div className="flex items-center justify-end gap-2 whitespace-nowrap">
+                                                        <Link
+                                                            className="ui-btn ui-btn-secondary ui-btn-sm"
+                                                            href={`/caches/${resource.name}?pattern=${encodeURIComponent(pattern)}&key=${encodeURIComponent(entry.key)}`}
+                                                        >
+                                                            View
+                                                        </Link>
+                                                        <form
+                                                            method="post"
+                                                            action={`/caches/${resource.name}/keys/delete`}
+                                                            onSubmit={(event) => {
+                                                                if (
+                                                                    !window.confirm(
+                                                                        `Delete ${entry.key}?`,
+                                                                    )
+                                                                ) {
+                                                                    event.preventDefault();
+                                                                }
+                                                            }}
+                                                        >
+                                                            <input
+                                                                type="hidden"
+                                                                name="_token"
+                                                                value={csrf_token}
+                                                            />
+                                                            <input
+                                                                type="hidden"
+                                                                name="key"
+                                                                value={entry.key}
+                                                            />
+                                                            <button
+                                                                type="submit"
+                                                                className="ui-btn ui-btn-danger ui-btn-sm"
+                                                            >
+                                                                Delete
+                                                            </button>
+                                                        </form>
+                                                    </div>
+                                                </td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                            </div>
+                        )}
+                    </div>
+                </Panel>
+
+                <Panel>
+                    <PanelHeader
+                        title="Delete by pattern"
+                        description={
+                            <>
+                                Delete up to 1,000 keys matching a glob pattern. A bare{' '}
+                                <code className="ui-mono">*</code> is rejected; use Flush for
+                                everything.
+                            </>
+                        }
+                    />
+                    <form
+                        method="post"
+                        action={`/caches/${resource.name}/keys/delete-pattern`}
+                        onSubmit={(event) => {
+                            if (!window.confirm('Delete every key matching this pattern?')) {
+                                event.preventDefault();
+                            }
+                        }}
+                    >
+                        <input type="hidden" name="_token" value={csrf_token} />
+                        <div className="ui-panel-body">
+                            <div className="ui-form-grid">
+                                <Field label="Pattern">
+                                    <Input
+                                        type="text"
+                                        name="pattern"
+                                        required
+                                        placeholder="session:*"
+                                        className="ui-input-mono"
+                                    />
+                                </Field>
+                                <Field label="Limit">
+                                    <Input
+                                        type="number"
+                                        name="limit"
+                                        min={1}
+                                        max={1000}
+                                        defaultValue={500}
+                                    />
+                                </Field>
+                                <div className="flex items-end">
+                                    <label className="ui-checkbox-row pb-2">
+                                        <input
+                                            type="checkbox"
+                                            name="confirm"
+                                            value="true"
+                                            required
+                                        />
+                                        <span>Confirm</span>
+                                    </label>
+                                </div>
+                            </div>
+                        </div>
+                        <div className="ui-panel-footer">
+                            <span className="ui-help">
+                                A bare * is rejected; use Flush to clear the whole cache.
+                            </span>
+                            <button type="submit" className="ui-btn ui-btn-danger">
+                                Delete matching keys
+                            </button>
+                        </div>
+                    </form>
+                </Panel>
+
+                <Panel style={{ borderColor: 'rgba(255,107,107,.22)' }}>
+                    <PanelHeader
+                        title="Danger zone"
+                        description="Deleting this cache removes its keys and configuration."
+                    />
+                    <form
+                        method="post"
+                        action={`/caches/${resource.name}/delete`}
+                        onSubmit={(event) => {
+                            if (!window.confirm(`Delete ${resource.name}?`)) {
+                                event.preventDefault();
+                            }
+                        }}
+                    >
+                        <input type="hidden" name="_token" value={csrf_token} />
+                        <div className="ui-panel-footer">
+                            <span className="ui-help">This cannot be undone.</span>
+                            <button type="submit" className="ui-btn ui-btn-danger">
+                                Delete cache
+                            </button>
+                        </div>
+                    </form>
+                </Panel>
+            </div>
+
+            <AuditTimeline
+                entries={audit}
+                csvHref={`/caches/${resource.name}/activity.csv`}
+                auditHref={`/audit?subject_id=${encodeURIComponent(resource.name)}`}
+            />
             <ResourceGrants
                 kind="cache"
                 name={resource.name}
@@ -449,6 +576,6 @@ export default function CacheShow({
                 canManage={can_manage_grants}
                 csrfToken={csrf_token}
             />
-        </main>
+        </Page>
     );
 }

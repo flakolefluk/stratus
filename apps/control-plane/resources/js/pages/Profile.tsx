@@ -1,4 +1,14 @@
+import { Link } from '@inertiajs/react';
+
 import AuditTimeline, { type AuditEntry } from '../components/AuditTimeline';
+import {
+    Field,
+    Input,
+    Page,
+    PageHeader,
+    Panel,
+    PanelHeader,
+} from '../components/ui';
 
 type User = {
     id: number;
@@ -17,94 +27,119 @@ export default function Profile({
     csrf_token: string;
 }) {
     return (
-        <main className="mx-auto max-w-xl p-8">
-            <a className="text-sm underline" href="/">
-                Applications
-            </a>
-            <h1 className="mt-4 text-3xl font-semibold">Profile</h1>
-            <p className="mt-1 text-sm text-neutral-500">
-                {user.name} · {user.email}
-            </p>
+        <Page narrow>
+            <div className="ui-crumbs">
+                <Link className="ui-link" href="/">
+                    Applications
+                </Link>
+                <span>/</span>
+                <span className="text-[var(--ink-muted)]">Profile</span>
+            </div>
 
-            <section className="mt-10">
-                <h2 className="text-xl font-semibold">Two-step verification</h2>
-                <p className="mt-1 text-sm text-neutral-500">
-                    {user.two_factor_enabled
-                        ? 'On. After your password, Stratus emails a six-digit code that expires in 10 minutes.'
-                        : 'Off. Turn it on to require a six-digit code emailed after your password.'}
-                </p>
-                <form method="post" action="/profile/two-factor" className="mt-3">
-                    <input type="hidden" name="_token" value={csrf_token} />
-                    <input type="hidden" name="enabled" value={user.two_factor_enabled ? 'false' : 'true'} />
-                    <button type="submit" className="rounded-lg border px-3 py-2 text-sm font-medium">
-                        {user.two_factor_enabled ? 'Turn off' : 'Turn on'}
-                    </button>
-                </form>
-            </section>
+            <PageHeader
+                eyebrow="Account"
+                title="Profile"
+                subtitle={
+                    <>
+                        {user.name} · {user.email}
+                    </>
+                }
+            />
 
-            <section className="mt-10">
-                <h2 className="text-xl font-semibold">Change password</h2>
-                <form
-                    method="post"
-                    action="/profile/password"
-                    className="mt-3 space-y-3"
-                >
-                    <input type="hidden" name="_token" value={csrf_token} />
-                    <label className="block text-sm">
-                        <span className="block text-neutral-500">Current password</span>
+            <div className="flex flex-col gap-5">
+                <Panel>
+                    <PanelHeader
+                        title="Two-step verification"
+                        description={
+                            user.two_factor_enabled
+                                ? 'On. After your password, Stratus emails a six-digit code that expires in 10 minutes.'
+                                : 'Off. Turn it on to require a six-digit code emailed after your password.'
+                        }
+                    />
+                    <form method="post" action="/profile/two-factor">
+                        <input type="hidden" name="_token" value={csrf_token} />
                         <input
-                            type="password"
-                            name="current_password"
-                            required
-                            autoComplete="current-password"
-                            className="mt-1 w-full rounded border px-3 py-2"
+                            type="hidden"
+                            name="enabled"
+                            value={user.two_factor_enabled ? 'false' : 'true'}
                         />
-                    </label>
-                    <label className="block text-sm">
-                        <span className="block text-neutral-500">New password</span>
-                        <input
-                            type="password"
-                            name="password"
-                            required
-                            minLength={8}
-                            autoComplete="new-password"
-                            className="mt-1 w-full rounded border px-3 py-2"
-                        />
-                    </label>
-                    <label className="block text-sm">
-                        <span className="block text-neutral-500">Confirm new password</span>
-                        <input
-                            type="password"
-                            name="password_confirmation"
-                            required
-                            minLength={8}
-                            autoComplete="new-password"
-                            className="mt-1 w-full rounded border px-3 py-2"
-                        />
-                    </label>
-                    <button type="submit" className="rounded-lg border px-3 py-2 text-sm font-medium">
-                        Update password
-                    </button>
-                </form>
-            </section>
-            <section className="mt-10">
-                <h2 className="text-xl font-semibold">Sessions</h2>
-                <p className="mt-1 text-sm text-neutral-500">
-                    Signing out everywhere invalidates every browser session for this account,
-                    including this one.
-                </p>
-                <form method="post" action="/profile/sign-out-everywhere" className="mt-3">
-                    <input type="hidden" name="_token" value={csrf_token} />
-                    <button type="submit" className="rounded-lg border px-3 py-2 text-sm font-medium">
-                        Sign out everywhere
-                    </button>
-                </form>
-            </section>
+                        <div className="ui-panel-footer">
+                            <span className="ui-help">
+                                {user.two_factor_enabled
+                                    ? 'Turning this off removes the emailed code requirement.'
+                                    : 'Turning this on adds an emailed code after your password.'}
+                            </span>
+                            <button type="submit" className="ui-btn ui-btn-secondary">
+                                {user.two_factor_enabled ? 'Turn off' : 'Turn on'}
+                            </button>
+                        </div>
+                    </form>
+                </Panel>
+
+                <Panel>
+                    <PanelHeader title="Change password" />
+                    <form method="post" action="/profile/password">
+                        <input type="hidden" name="_token" value={csrf_token} />
+                        <div className="ui-panel-body">
+                            <div className="ui-form-grid">
+                                <Field label="Current password">
+                                    <Input
+                                        type="password"
+                                        name="current_password"
+                                        required
+                                        autoComplete="current-password"
+                                    />
+                                </Field>
+                                <Field label="New password">
+                                    <Input
+                                        type="password"
+                                        name="password"
+                                        required
+                                        minLength={8}
+                                        autoComplete="new-password"
+                                    />
+                                </Field>
+                                <Field label="Confirm new password">
+                                    <Input
+                                        type="password"
+                                        name="password_confirmation"
+                                        required
+                                        minLength={8}
+                                        autoComplete="new-password"
+                                    />
+                                </Field>
+                            </div>
+                        </div>
+                        <div className="ui-panel-footer">
+                            <span className="ui-help">Passwords must be at least 8 characters.</span>
+                            <button type="submit" className="ui-btn ui-btn-primary">
+                                Update password
+                            </button>
+                        </div>
+                    </form>
+                </Panel>
+
+                <Panel>
+                    <PanelHeader
+                        title="Sessions"
+                        description="Signing out everywhere invalidates every browser session for this account, including this one."
+                    />
+                    <form method="post" action="/profile/sign-out-everywhere">
+                        <input type="hidden" name="_token" value={csrf_token} />
+                        <div className="ui-panel-body">
+                            <button type="submit" className="ui-btn ui-btn-danger">
+                                Sign out everywhere
+                            </button>
+                        </div>
+                    </form>
+                </Panel>
+            </div>
+
             <AuditTimeline
                 entries={activity}
                 csvHref="/profile/activity.csv"
                 showSubject
             />
-        </main>
+        </Page>
     );
 }

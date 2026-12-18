@@ -179,20 +179,18 @@
 
 ## 8. Final acceptance
 
-- [ ] **UI redesign + owner approval (pass 1 shipped, awaiting review)** —
-  replace the scaffold dashboard (per-page inline headers, no app shell) with
-  a designed, form-first product UI. Pass 1 (loop 846): dark operator theme
-  synthesized from local `extract-taste` canvases (GitHub, Linear, Spotify,
-  Netflix, Shopify; local-only/not committed), shared sidebar/topbar shell,
-  form-first primitives, redesigned auth pages, Dashboard, Applications,
-  Approvals, API tokens, new Error page, and dark compatibility layer for
-  remaining scaffold pages (Environment/Usage/Audit/Organizations/Routes/
-  Schedules/Resources etc. still to migrate after approval). Dense settings
-  and create/edit forms carry labels/hints/help/error states, switches,
-  grouped panels, tables, empty states, responsive sidebar drawer, and
-  accessible focus rings. Remaining before checkbox: owner review + iterate
-  on form surfaces and legacy page migrations; explicitly approve before
-  tagging `v0.1.0`.
+- [ ] **UI redesign + owner approval (all pages migrated, awaiting final
+  review)** — dark operator theme synthesized from local `extract-taste`
+  canvases (GitHub, Linear, Spotify, Netflix, Shopify; local-only/not
+  committed), shared sidebar/topbar shell, form-first primitives, and all
+  Inertia pages migrated (pass 1 loop 846: auth pages, Dashboard,
+  Applications, Approvals, API tokens, Users, Error, AuditTimeline; pass 2
+  loop 847: all 31 remaining pages + ResourceGrants). Every action is a pill
+  button with consistent row/form alignment; dense settings/create forms have
+  labels/hints/help/error states, switches, grouped panels, tables, empty
+  states, responsive sidebar drawer, accessible focus rings. Remaining before
+  checkbox: owner review/final sign-off; explicitly approve before tagging
+  `v0.1.0`.
 - [ ] Fresh host, fresh cluster, published images, domain + TLS, Siren deploy,
   database, cache, queue, Reverb, preview, backup/restore, agent deploy with an
   approval, usage + webhook verification.

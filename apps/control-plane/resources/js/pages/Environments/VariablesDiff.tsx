@@ -1,3 +1,14 @@
+import { Link } from '@inertiajs/react';
+
+import {
+    EmptyState,
+    Field,
+    Page,
+    PageHeader,
+    Panel,
+    Select,
+} from '../../components/ui';
+
 type Environment = {
     id: number;
     name: string;
@@ -39,144 +50,166 @@ export default function VariablesDiff({
     diff?: Diff | null;
 }) {
     return (
-        <main className="mx-auto max-w-4xl p-8">
-            <a className="text-sm underline" href={`/environments/${environment.slug}`}>
-                {environment.name}
-            </a>
-            <h1 className="mt-4 text-3xl font-semibold">Compare variables</h1>
-            <p className="mt-1 text-sm text-neutral-500">
-                Non-secret variables in {environment.name} compared with another environment.
-            </p>
+        <Page narrow>
+            <div className="ui-crumbs">
+                <Link className="ui-link" href={`/environments/${environment.slug}`}>
+                    {environment.name}
+                </Link>
+                <span>/</span>
+                <span className="text-[var(--ink-muted)]">Compare variables</span>
+            </div>
 
-            <form method="get" action={`/environments/${environment.slug}/variables/diff`} className="mt-4 flex items-end gap-3">
-                <label className="text-sm">
-                    <span className="block text-neutral-500">Compare with</span>
-                    <select name="with" defaultValue={compared ?? ''} className="mt-1 rounded border px-3 py-2">
-                        <option value="">Choose an environment</option>
-                        {environments.map((candidate) => (
-                            <option key={candidate.slug} value={candidate.slug}>
-                                {candidate.name} ({candidate.slug})
-                            </option>
-                        ))}
-                    </select>
-                </label>
-                <button type="submit" className="rounded-lg border px-3 py-2 text-sm font-medium">
-                    Compare
-                </button>
-            </form>
+            <PageHeader
+                eyebrow="Environment"
+                title="Compare variables"
+                subtitle={`Non-secret variables in ${environment.name} compared with another environment.`}
+            />
+
+            <Panel className="mb-6">
+                <form method="get" action={`/environments/${environment.slug}/variables/diff`}>
+                    <div className="ui-panel-body">
+                        <div className="flex flex-wrap items-end gap-3">
+                            <Field label="Compare with" className="min-w-[260px] flex-1">
+                                <Select name="with" defaultValue={compared ?? ''}>
+                                    <option value="">Choose an environment</option>
+                                    {environments.map((candidate) => (
+                                        <option key={candidate.slug} value={candidate.slug}>
+                                            {candidate.name} ({candidate.slug})
+                                        </option>
+                                    ))}
+                                </Select>
+                            </Field>
+                            <button type="submit" className="ui-btn ui-btn-secondary">
+                                Compare
+                            </button>
+                        </div>
+                    </div>
+                </form>
+            </Panel>
 
             {diff && other ? (
-                <>
-                    <p className="mt-6 text-sm text-neutral-500">
-                        {diff.differences} difference{diff.differences === 1 ? '' : 's'}, {diff.same_count} identical
-                        value{diff.same_count === 1 ? '' : 's'}.
+                <div className="flex flex-col gap-5">
+                    <p className="ui-help">
+                        {diff.differences} difference{diff.differences === 1 ? '' : 's'},{' '}
+                        {diff.same_count} identical value{diff.same_count === 1 ? '' : 's'}.
                     </p>
 
                     {diff.only_left.length > 0 && (
-                        <>
-                            <h2 className="mt-6 text-lg font-semibold">Only in {environment.name}</h2>
-                            <ul className="mt-2 space-y-1 text-sm">
+                        <section>
+                            <h2 className="ui-section-title mb-3">
+                                Only in {environment.name}
+                            </h2>
+                            <div className="ui-list">
                                 {diff.only_left.map((entry) => (
-                                    <li key={entry.key} className="rounded border px-3 py-2 font-mono text-xs">
-                                        {entry.key}={entry.value}
-                                    </li>
+                                    <div key={entry.key} className="ui-list-row">
+                                        <span className="ui-mono break-all">
+                                            {entry.key}={entry.value}
+                                        </span>
+                                    </div>
                                 ))}
-                            </ul>
-                        </>
+                            </div>
+                        </section>
                     )}
 
                     {diff.only_right.length > 0 && (
-                        <>
-                            <h2 className="mt-6 text-lg font-semibold">Only in {other.name}</h2>
-                            <ul className="mt-2 space-y-1 text-sm">
+                        <section>
+                            <h2 className="ui-section-title mb-3">Only in {other.name}</h2>
+                            <div className="ui-list">
                                 {diff.only_right.map((entry) => (
-                                    <li key={entry.key} className="rounded border px-3 py-2 font-mono text-xs">
-                                        {entry.key}={entry.value}
-                                    </li>
+                                    <div key={entry.key} className="ui-list-row">
+                                        <span className="ui-mono break-all">
+                                            {entry.key}={entry.value}
+                                        </span>
+                                    </div>
                                 ))}
-                            </ul>
-                        </>
+                            </div>
+                        </section>
                     )}
 
                     {diff.changed.length > 0 && (
-                        <>
-                            <h2 className="mt-6 text-lg font-semibold">Different values</h2>
-                            <table className="mt-2 w-full text-left text-sm">
-                                <thead className="text-neutral-500">
-                                    <tr>
-                                        <th className="border-b py-2">Key</th>
-                                        <th className="border-b py-2">{environment.name}</th>
-                                        <th className="border-b py-2">{other.name}</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    {diff.changed.map((change) => (
-                                        <tr key={change.key}>
-                                            <td className="border-b py-2 font-mono text-xs">{change.key}</td>
-                                            <td className="border-b py-2 font-mono text-xs">{change.left}</td>
-                                            <td className="border-b py-2 font-mono text-xs">{change.right}</td>
+                        <section>
+                            <h2 className="ui-section-title mb-3">Different values</h2>
+                            <div className="ui-table-wrap">
+                                <table className="ui-table">
+                                    <thead>
+                                        <tr>
+                                            <th>Key</th>
+                                            <th>{environment.name}</th>
+                                            <th>{other.name}</th>
                                         </tr>
-                                    ))}
-                                </tbody>
-                            </table>
-                        </>
+                                    </thead>
+                                    <tbody>
+                                        {diff.changed.map((change) => (
+                                            <tr key={change.key}>
+                                                <td className="ui-mono">{change.key}</td>
+                                                <td className="ui-mono">{change.left}</td>
+                                                <td className="ui-mono">{change.right}</td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                            </div>
+                        </section>
                     )}
 
                     {diff.differences === 0 && (
-                        <p className="mt-4 rounded-lg border border-dashed p-6 text-neutral-500">
-                            The environments have identical variables.
-                        </p>
+                        <EmptyState title="The environments have identical variables." />
                     )}
 
                     {diff.secrets && (
-                        <>
-                            <h2 className="mt-8 text-lg font-semibold">Secret keys</h2>
-                            <p className="mt-1 text-sm text-neutral-500">
+                        <section>
+                            <h2 className="ui-section-title">Secret keys</h2>
+                            <p className="ui-section-desc mb-3">
                                 Names only; values are never compared or returned.
                             </p>
                             {diff.secrets.differences === 0 ? (
-                                <p className="mt-3 rounded-lg border border-dashed p-6 text-neutral-500">
-                                    The environments have the same {diff.secrets.same_count} secret key
-                                    {diff.secrets.same_count === 1 ? '' : 's'}.
-                                </p>
+                                <EmptyState
+                                    title={`The environments have the same ${diff.secrets.same_count} secret key${diff.secrets.same_count === 1 ? '' : 's'}.`}
+                                />
                             ) : (
-                                <div className="mt-3 grid gap-4 md:grid-cols-2">
+                                <div className="grid gap-4 md:grid-cols-2">
                                     <div>
-                                        <h3 className="text-sm font-semibold">Only in {environment.name}</h3>
-                                        <ul className="mt-2 space-y-1 font-mono text-xs">
+                                        <h3 className="ui-section-title mb-2">
+                                            Only in {environment.name}
+                                        </h3>
+                                        <div className="ui-list">
                                             {diff.secrets.only_left.map((key) => (
-                                                <li key={key} className="rounded border px-3 py-2">
-                                                    {key}
-                                                </li>
+                                                <div key={key} className="ui-list-row">
+                                                    <span className="ui-mono">{key}</span>
+                                                </div>
                                             ))}
                                             {diff.secrets.only_left.length === 0 && (
-                                                <li className="text-neutral-500">None</li>
+                                                <div className="ui-list-row text-[var(--ink-muted)]">
+                                                    None
+                                                </div>
                                             )}
-                                        </ul>
+                                        </div>
                                     </div>
                                     <div>
-                                        <h3 className="text-sm font-semibold">Only in {other.name}</h3>
-                                        <ul className="mt-2 space-y-1 font-mono text-xs">
+                                        <h3 className="ui-section-title mb-2">
+                                            Only in {other.name}
+                                        </h3>
+                                        <div className="ui-list">
                                             {diff.secrets.only_right.map((key) => (
-                                                <li key={key} className="rounded border px-3 py-2">
-                                                    {key}
-                                                </li>
+                                                <div key={key} className="ui-list-row">
+                                                    <span className="ui-mono">{key}</span>
+                                                </div>
                                             ))}
                                             {diff.secrets.only_right.length === 0 && (
-                                                <li className="text-neutral-500">None</li>
+                                                <div className="ui-list-row text-[var(--ink-muted)]">
+                                                    None
+                                                </div>
                                             )}
-                                        </ul>
+                                        </div>
                                     </div>
                                 </div>
                             )}
-                        </>
+                        </section>
                     )}
-                </>
+                </div>
             ) : (
-                <p className="mt-6 rounded-lg border border-dashed p-8 text-neutral-500">
-                    Choose an environment to compare.
-                </p>
+                <EmptyState title="Choose an environment to compare." />
             )}
-        </main>
+        </Page>
     );
 }

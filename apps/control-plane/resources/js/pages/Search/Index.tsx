@@ -1,4 +1,8 @@
+import { Link } from '@inertiajs/react';
+
 import Highlight from '../../components/Highlight';
+import { Icon } from '../../components/icons';
+import { EmptyState, Field, Input, Page, PageHeader, Panel } from '../../components/ui';
 
 type Results = {
     query: string;
@@ -12,151 +16,197 @@ type Results = {
 
 export default function SearchIndex({ results, q }: { results: Results; q?: string | null }) {
     return (
-        <main className="mx-auto max-w-4xl p-8">
-            <a className="text-sm underline" href="/">
-                Applications
-            </a>
-            <h1 className="mt-4 text-3xl font-semibold">Search</h1>
+        <Page narrow>
+            <div className="ui-crumbs">
+                <Link className="ui-link" href="/">
+                    Applications
+                </Link>
+                <span>/</span>
+                <span className="text-[var(--ink-muted)]">Search</span>
+            </div>
 
-            <form method="get" action="/search" className="mt-4 flex items-end gap-3">
-                <label className="text-sm">
-                    <span className="block text-neutral-500">Find applications, environments, resources, domains</span>
-                    <input
-                        type="text"
-                        name="q"
-                        defaultValue={q ?? ''}
-                        autoFocus
-                        className="mt-1 w-96 rounded border px-3 py-2"
-                    />
-                </label>
-                <button type="submit" className="rounded-lg border px-3 py-2 text-sm font-medium">
-                    Search
-                </button>
-            </form>
+            <PageHeader eyebrow="Workspace" title="Search" />
+
+            <Panel className="mt-4">
+                <form method="get" action="/search">
+                    <div className="ui-panel-body">
+                        <div className="flex flex-wrap items-end gap-3">
+                            <Field
+                                label="Find applications, environments, resources, domains"
+                                className="min-w-[260px] flex-1"
+                            >
+                                <Input type="text" name="q" defaultValue={q ?? ''} autoFocus />
+                            </Field>
+                            <button type="submit" className="ui-btn ui-btn-primary">
+                                <Icon name="search" />
+                                Search
+                            </button>
+                        </div>
+                    </div>
+                </form>
+            </Panel>
 
             {results.query ? (
-                <p className="mt-4 text-sm text-neutral-500">
+                <p className="mt-4 text-sm text-[var(--ink-muted)]">
                     {results.total} result{results.total === 1 ? '' : 's'} for “{results.query}”.
                 </p>
             ) : (
-                <p className="mt-6 rounded-lg border border-dashed p-8 text-neutral-500">
-                    Type a name, slug, or hostname to search.
-                </p>
+                <div className="mt-6">
+                    <EmptyState title="Type a name, slug, or hostname to search." />
+                </div>
             )}
 
             {results.applications.length > 0 && (
                 <section className="mt-6">
-                    <h2 className="text-lg font-semibold">Applications</h2>
-                    <ul className="mt-2 space-y-1 text-sm">
+                    <div className="mb-2">
+                        <h2 className="ui-section-title">Applications</h2>
+                    </div>
+                    <div className="ui-list">
                         {results.applications.map((application) => (
-                            <li key={application.slug}>
-                                <a className="underline" href={`/applications/${application.slug}`}>
-                                    <Highlight text={application.name} query={results.query} />
-                                </a>{' '}
-                                <span className="text-neutral-500">
-                                    <Highlight text={application.slug} query={results.query} /> ·{' '}
-                                    {application.region} · {application.runtime}
-                                </span>
-                            </li>
+                            <div key={application.slug} className="ui-list-row">
+                                <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1">
+                                    <Link
+                                        className="ui-link"
+                                        href={`/applications/${application.slug}`}
+                                    >
+                                        <Highlight text={application.name} query={results.query} />
+                                    </Link>
+                                    <span className="text-xs text-[var(--ink-muted)]">
+                                        <Highlight text={application.slug} query={results.query} /> ·{' '}
+                                        {application.region} · {application.runtime}
+                                    </span>
+                                </div>
+                            </div>
                         ))}
-                    </ul>
+                    </div>
                 </section>
             )}
 
             {results.environments.length > 0 && (
                 <section className="mt-6">
-                    <h2 className="text-lg font-semibold">Environments</h2>
-                    <ul className="mt-2 space-y-1 text-sm">
+                    <div className="mb-2">
+                        <h2 className="ui-section-title">Environments</h2>
+                    </div>
+                    <div className="ui-list">
                         {results.environments.map((environment) => (
-                            <li key={environment.slug}>
-                                <a className="underline" href={`/environments/${environment.slug}`}>
-                                    <Highlight text={environment.name} query={results.query} />
-                                </a>{' '}
-                                <span className="text-neutral-500">
-                                    <Highlight text={environment.slug} query={results.query} /> ·{' '}
-                                    {environment.status} · {environment.branch}
-                                </span>
-                            </li>
+                            <div key={environment.slug} className="ui-list-row">
+                                <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1">
+                                    <Link
+                                        className="ui-link"
+                                        href={`/environments/${environment.slug}`}
+                                    >
+                                        <Highlight text={environment.name} query={results.query} />
+                                    </Link>
+                                    <span className="text-xs text-[var(--ink-muted)]">
+                                        <Highlight text={environment.slug} query={results.query} /> ·{' '}
+                                        {environment.status} · {environment.branch}
+                                    </span>
+                                </div>
+                            </div>
                         ))}
-                    </ul>
+                    </div>
                 </section>
             )}
 
             {results.resources.length > 0 && (
                 <section className="mt-6">
-                    <h2 className="text-lg font-semibold">Managed resources</h2>
-                    <ul className="mt-2 space-y-1 text-sm">
+                    <div className="mb-2">
+                        <h2 className="ui-section-title">Managed resources</h2>
+                    </div>
+                    <div className="ui-list">
                         {results.resources.map((resource) => (
-                            <li key={`${resource.kind}-${resource.name}`}>
-                                <a
-                                    className="underline"
-                                    href={`/${resource.kind === 'database' ? 'databases' : `${resource.kind}s`}/${resource.name}`}
-                                >
-                                    <Highlight text={resource.name} query={results.query} />
-                                </a>{' '}
-                                <span className="text-neutral-500">
-                                    {resource.kind} ·{' '}
-                                    <Highlight text={resource.application} query={results.query} />
-                                    {resource.environment ? (
-                                        <>
-                                            {' · '}
-                                            <Highlight text={resource.environment} query={results.query} />
-                                        </>
-                                    ) : (
-                                        ''
-                                    )}
-                                </span>
-                            </li>
+                            <div key={`${resource.kind}-${resource.name}`} className="ui-list-row">
+                                <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1">
+                                    <Link
+                                        className="ui-link"
+                                        href={`/${resource.kind === 'database' ? 'databases' : `${resource.kind}s`}/${resource.name}`}
+                                    >
+                                        <Highlight text={resource.name} query={results.query} />
+                                    </Link>
+                                    <span className="text-xs text-[var(--ink-muted)]">
+                                        {resource.kind} ·{' '}
+                                        <Highlight text={resource.application} query={results.query} />
+                                        {resource.environment ? (
+                                            <>
+                                                {' · '}
+                                                <Highlight
+                                                    text={resource.environment}
+                                                    query={results.query}
+                                                />
+                                            </>
+                                        ) : (
+                                            ''
+                                        )}
+                                    </span>
+                                </div>
+                            </div>
                         ))}
-                    </ul>
+                    </div>
                 </section>
             )}
 
             {results.buckets.length > 0 && (
                 <section className="mt-6">
-                    <h2 className="text-lg font-semibold">Buckets</h2>
-                    <ul className="mt-2 space-y-1 text-sm">
+                    <div className="mb-2">
+                        <h2 className="ui-section-title">Buckets</h2>
+                    </div>
+                    <div className="ui-list">
                         {results.buckets.map((bucket) => (
-                            <li key={bucket.name}>
-                                <a className="underline" href={`/buckets/${bucket.name}`}>
-                                    <Highlight text={bucket.name} query={results.query} />
-                                </a>{' '}
-                                <span className="text-neutral-500">
-                                    {bucket.application ? (
-                                        <Highlight text={bucket.application} query={results.query} />
-                                    ) : (
-                                        '-'
-                                    )}{' '}
-                                    · {bucket.endpoint}
-                                </span>
-                            </li>
+                            <div key={bucket.name} className="ui-list-row">
+                                <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1">
+                                    <Link className="ui-link" href={`/buckets/${bucket.name}`}>
+                                        <Highlight text={bucket.name} query={results.query} />
+                                    </Link>
+                                    <span className="text-xs text-[var(--ink-muted)]">
+                                        {bucket.application ? (
+                                            <Highlight
+                                                text={bucket.application}
+                                                query={results.query}
+                                            />
+                                        ) : (
+                                            '-'
+                                        )}{' '}
+                                        · {bucket.endpoint}
+                                    </span>
+                                </div>
+                            </div>
                         ))}
-                    </ul>
+                    </div>
                 </section>
             )}
 
             {results.domains.length > 0 && (
                 <section className="mt-6">
-                    <h2 className="text-lg font-semibold">Domains</h2>
-                    <ul className="mt-2 space-y-1 text-sm">
+                    <div className="mb-2">
+                        <h2 className="ui-section-title">Domains</h2>
+                    </div>
+                    <div className="ui-list">
                         {results.domains.map((domain) => (
-                            <li key={domain.hostname}>
-                                <a className="underline" href={`/environments/${domain.environment}`}>
-                                    <Highlight text={domain.hostname} query={results.query} />
-                                </a>{' '}
-                                <span className="text-neutral-500">
-                                    {domain.kind} · {domain.status} ·{' '}
-                                    {domain.environment ? (
-                                        <Highlight text={domain.environment} query={results.query} />
-                                    ) : (
-                                        '-'
-                                    )}
-                                </span>
-                            </li>
+                            <div key={domain.hostname} className="ui-list-row">
+                                <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1">
+                                    <Link
+                                        className="ui-link"
+                                        href={`/environments/${domain.environment}`}
+                                    >
+                                        <Highlight text={domain.hostname} query={results.query} />
+                                    </Link>
+                                    <span className="text-xs text-[var(--ink-muted)]">
+                                        {domain.kind} · {domain.status} ·{' '}
+                                        {domain.environment ? (
+                                            <Highlight
+                                                text={domain.environment}
+                                                query={results.query}
+                                            />
+                                        ) : (
+                                            '-'
+                                        )}
+                                    </span>
+                                </div>
+                            </div>
                         ))}
-                    </ul>
+                    </div>
                 </section>
             )}
-        </main>
+        </Page>
     );
 }

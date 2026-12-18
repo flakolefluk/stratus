@@ -1,6 +1,21 @@
+import { Link } from '@inertiajs/react';
 import { Fragment } from 'react';
 
 import AuditTimeline, { type AuditEntry } from '../../components/AuditTimeline';
+import { Icon } from '../../components/icons';
+import {
+    Alert,
+    Badge,
+    EmptyState,
+    Field,
+    Input,
+    Page,
+    PageHeader,
+    Panel,
+    PanelHeader,
+    Select,
+    StatCard,
+} from '../../components/ui';
 
 type Organization = {
     id: number;
@@ -140,1073 +155,1334 @@ export default function OrganizationShow({
     bitbucket: { connected: boolean; login: string | null; oauth: boolean };
 }) {
     return (
-        <main className="mx-auto max-w-4xl p-8">
-            <a className="text-sm underline" href="/organizations">
-                Organizations
-            </a>
+        <Page>
+            <div className="ui-crumbs">
+                <Link className="ui-link" href="/organizations">
+                    Organizations
+                </Link>
+                <span>/</span>
+                <span className="text-[var(--ink-muted)]">{organization.slug}</span>
+            </div>
 
-            <h1 className="mt-4 text-3xl font-semibold">{organization.name}</h1>
-            <p className="mt-1 text-sm text-neutral-500">{organization.slug}</p>
+            <PageHeader
+                eyebrow="Organization"
+                title={organization.name}
+                subtitle={<span className="ui-mono">{organization.slug}</span>}
+            />
 
             {invitation_url ? (
-                <div className="mt-4 rounded-lg border border-green-300 bg-green-50 p-4 text-sm">
-                    <p className="font-medium">Invitation created. Share this one-time link:</p>
-                    <a className="mt-1 block break-all font-mono text-xs underline" href={invitation_url}>
+                <Alert
+                    tone="success"
+                    className="mb-5"
+                    title="Invitation created. Share this one-time link:"
+                >
+                    <a className="ui-link ui-mono mt-1 block break-all" href={invitation_url}>
                         {invitation_url}
                     </a>
-                    <p className="mt-1 text-neutral-600">
+                    <p className="ui-help mt-1">
                         The link expires in 7 days. It is not shown again.
                     </p>
-                </div>
+                </Alert>
             ) : null}
 
-            <dl className="mt-6 grid grid-cols-3 gap-4 text-sm">
-                <div>
-                    <dt className="text-neutral-500">Applications</dt>
-                    <dd>{quota(organization.max_applications)}</dd>
-                </div>
-                <div>
-                    <dt className="text-neutral-500">Environments</dt>
-                    <dd>{quota(organization.max_environments)}</dd>
-                </div>
-                <div>
-                    <dt className="text-neutral-500">Databases</dt>
-                    <dd>{quota(organization.max_databases)}</dd>
-                </div>
-                <div>
-                    <dt className="text-neutral-500">Caches</dt>
-                    <dd>{quota(organization.max_caches)}</dd>
-                </div>
-                <div>
-                    <dt className="text-neutral-500">Queues</dt>
-                    <dd>{quota(organization.max_queues)}</dd>
-                </div>
-                <div>
-                    <dt className="text-neutral-500">Previews</dt>
-                    <dd>{quota(organization.max_previews)}</dd>
-                </div>
-            </dl>
-
-            <section className="mt-10">
-                <h2 className="text-xl font-semibold">Quotas</h2>
-                <p className="mt-1 text-sm text-neutral-500">
-                    Leave a field blank for unlimited.
-                </p>
-                <form
-                    method="post"
-                    action={`/organizations/${organization.slug}/quotas`}
-                    className="mt-3 grid grid-cols-3 items-end gap-3"
-                >
-                    <input type="hidden" name="_token" value={csrf_token} />
-                    {[
-                        ['max_applications', 'Applications', organization.max_applications],
-                        ['max_environments', 'Environments', organization.max_environments],
-                        ['max_databases', 'Databases', organization.max_databases],
-                        ['max_caches', 'Caches', organization.max_caches],
-                        ['max_queues', 'Queues', organization.max_queues],
-                        ['max_previews', 'Previews', organization.max_previews],
-                        ['max_compute_seconds', 'Compute seconds (30d)', organization.max_compute_seconds],
-                        [
-                            'max_database_gib_seconds',
-                            'Database GiB-seconds (30d)',
-                            organization.max_database_gib_seconds,
-                        ],
-                        ['max_cache_mib_seconds', 'Cache MiB-seconds (30d)', organization.max_cache_mib_seconds],
-                        [
-                            'max_queue_worker_seconds',
-                            'Queue worker-seconds (30d)',
-                            organization.max_queue_worker_seconds,
-                        ],
-                    ].map(([name, label, value]) => (
-                        <label key={String(name)} className="text-sm">
-                            <span className="block text-neutral-500">{label}</span>
-                            <input
-                                type="number"
-                                name={String(name)}
-                                min={0}
-                                defaultValue={value === null ? '' : String(value)}
-                                className="mt-1 w-full rounded border px-3 py-2"
-                            />
-                        </label>
-                    ))}
-                    <label className="col-span-3 text-sm">
-                        <span className="block text-neutral-500">Usage alert webhook URL</span>
-                        <input
-                            type="url"
-                            name="notification_url"
-                            defaultValue={organization.notification_url ?? ''}
-                            placeholder="https://hooks.example.com/usage"
-                            className="mt-1 w-full rounded border px-3 py-2"
-                        />
-                    </label>
-                    <label className="col-span-3 text-sm">
-                        <span className="block text-neutral-500">Usage alert email</span>
-                        <input
-                            type="email"
-                            name="notification_email"
-                            defaultValue={organization.notification_email ?? ''}
-                            placeholder="ops@example.com"
-                            className="mt-1 w-full rounded border px-3 py-2"
-                        />
-                    </label>
-                    <label className="col-span-3 text-sm">
-                        <span className="block text-neutral-500">
-                            Audit retention (days; blank = platform default)
-                        </span>
-                        <input
-                            type="number"
-                            name="audit_retention_days"
-                            min={1}
-                            defaultValue={
-                                organization.audit_retention_days === null ||
-                                organization.audit_retention_days === undefined
-                                    ? ''
-                                    : String(organization.audit_retention_days)
-                            }
-                            className="mt-1 w-full rounded border px-3 py-2"
-                        />
-                    </label>
-                    <label className="col-span-3 text-sm">
-                        <span className="block text-neutral-500">
-                            API IP allowlist (comma-separated addresses or CIDRs; blank allows all)
-                        </span>
-                        <input
-                            type="text"
-                            name="api_ip_allowlist"
-                            defaultValue={organization.api_ip_allowlist ?? ''}
-                            placeholder="203.0.113.0/24, 2001:db8::/32"
-                            className="mt-1 w-full rounded border px-3 py-2 font-mono"
-                        />
-                    </label>
-                    <label className="text-sm">
-                        <span className="block text-neutral-500">
-                            API request budget (30 days; blank is unlimited)
-                        </span>
-                        <input
-                            type="number"
-                            name="api_request_budget"
-                            min={1}
-                            defaultValue={organization.api_request_budget ?? ''}
-                            className="mt-1 w-full rounded border px-3 py-2"
-                        />
-                        <span className="mt-1 block text-xs text-neutral-500">
-                            {organization.api_requests_used ?? 0} used this window
-                        </span>
-                    </label>
-                    <label className="col-span-3 text-sm">
-                        <span className="block text-neutral-500">
-                            Alert threshold (% of a quota)
-                        </span>
-                        <input
-                            type="number"
-                            name="usage_alert_threshold"
-                            min={0}
-                            max={100}
-                            defaultValue={organization.usage_alert_threshold ?? 80}
-                            className="mt-1 w-full rounded border px-3 py-2"
-                        />
-                    </label>
-                    <label className="col-span-3 text-sm">
-                        <span className="block text-neutral-500">
-                            Usage export bucket (Bucket CR name; blank disables)
-                        </span>
-                        <input
-                            type="text"
-                            name="export_bucket"
-                            defaultValue={organization.export_bucket ?? ''}
-                            placeholder="siren-exports"
-                            className="mt-1 w-full rounded border px-3 py-2 font-mono"
-                        />
-                    </label>
-                    <button
-                        type="submit"
-                        className="w-fit rounded-lg border px-3 py-2 text-sm font-medium"
-                    >
-                        Save quotas
-                    </button>
-                </form>
+            <section className="ui-stat-grid mb-5" aria-label="Quota summary">
+                <StatCard label="Applications" value={quota(organization.max_applications)} />
+                <StatCard label="Environments" value={quota(organization.max_environments)} />
+                <StatCard label="Databases" value={quota(organization.max_databases)} />
+                <StatCard label="Caches" value={quota(organization.max_caches)} />
+                <StatCard label="Queues" value={quota(organization.max_queues)} />
+                <StatCard label="Previews" value={quota(organization.max_previews)} />
             </section>
 
-            <section className="mt-10">
-                <h2 className="text-xl font-semibold">Audit webhooks</h2>
-                <p className="mt-1 text-sm text-neutral-500">
-                    Post matching audit events for this organization to a webhook. Filter with
-                    comma-separated actions such as <span className="font-mono">deployment.*</span> or{' '}
-                    <span className="font-mono">token.rotated</span>. A secret signs each request with{' '}
-                    <span className="font-mono">X-Stratus-Signature: sha256=...</span>.
-                </p>
-
-                {subscriptions.length > 0 ? (
-                    <table className="mt-3 w-full text-left text-sm">
-                        <thead className="text-neutral-500">
-                            <tr>
-                                <th className="py-2">Webhook</th>
-                                <th>Actions</th>
-                                <th>Actors</th>
-                                <th>State</th>
-                                <th>Last delivery</th>
-                                <th className="text-right">Controls</th>
-                            </tr>
-                        </thead>
-                        <tbody className="divide-y">
-                            {subscriptions.map((subscription) => (
-                                <Fragment key={subscription.id}>
-                                <tr>
-                                    <td className="max-w-[220px] truncate py-2 font-mono text-xs">
-                                        {subscription.url}
-                                        {subscription.has_secret ? (
-                                            <span className="ml-1 rounded bg-neutral-100 px-1 text-[10px] uppercase">
-                                                signed
-                                            </span>
-                                        ) : null}
-                                    </td>
-                                    <td className="font-mono text-xs">{subscription.actions}</td>
-                                    <td className="font-mono text-xs">{subscription.actors}</td>
-                                    <td>{subscription.active ? 'active' : 'paused'}</td>
-                                    <td className="font-mono text-xs">
-                                        {subscription.last_delivered_at ?? 'never'}
-                                    </td>
-                                    <td className="py-2 text-right">
-                                        {can_manage_subscriptions ? (
-                                            <span className="inline-flex gap-3">
-                                                <form
-                                                    method="post"
-                                                    action={`/organizations/${organization.slug}/audit-subscriptions/${subscription.id}/toggle`}
-                                                >
-                                                    <input type="hidden" name="_token" value={csrf_token} />
-                                                    <button type="submit" className="underline">
-                                                        {subscription.active ? 'Pause' : 'Resume'}
-                                                    </button>
-                                                </form>
-                                                <form
-                                                    method="post"
-                                                    action={`/organizations/${organization.slug}/audit-subscriptions/${subscription.id}/test`}
-                                                >
-                                                    <input type="hidden" name="_token" value={csrf_token} />
-                                                    <button type="submit" className="underline">
-                                                        Test
-                                                    </button>
-                                                </form>
-                                                <form
-                                                    method="post"
-                                                    action={`/organizations/${organization.slug}/audit-subscriptions/${subscription.id}/dispatch`}
-                                                >
-                                                    <input type="hidden" name="_token" value={csrf_token} />
-                                                    <button type="submit" className="underline">
-                                                        Send now
-                                                    </button>
-                                                </form>
-                                                <form
-                                                    method="post"
-                                                    action={`/organizations/${organization.slug}/audit-subscriptions/${subscription.id}/redeliver`}
-                                                >
-                                                    <input type="hidden" name="_token" value={csrf_token} />
-                                                    <button type="submit" className="underline">
-                                                        Redeliver
-                                                    </button>
-                                                </form>
-                                                <form
-                                                    method="post"
-                                                    action={`/organizations/${organization.slug}/audit-subscriptions/${subscription.id}/delete`}
-                                                >
-                                                    <input type="hidden" name="_token" value={csrf_token} />
-                                                    <button type="submit" className="underline">
-                                                        Delete
-                                                    </button>
-                                                </form>
-                                            </span>
-                                        ) : (
-                                            '-'
-                                        )}
-                                    </td>
-                                </tr>
-                                {can_manage_subscriptions ? (
-                                    <tr>
-                                        <td colSpan={6} className="pb-4">
-                                            <form
-                                                method="post"
-                                                action={`/organizations/${organization.slug}/audit-subscriptions/${subscription.id}/update`}
-                                                className="grid grid-cols-4 items-end gap-2"
-                                            >
-                                                <input type="hidden" name="_token" value={csrf_token} />
-                                                <label className="text-xs">
-                                                    <span className="block text-neutral-500">URL</span>
-                                                    <input
-                                                        type="url"
-                                                        name="url"
-                                                        defaultValue={subscription.url}
-                                                        className="mt-1 w-full rounded border px-2 py-1 font-mono text-xs"
-                                                    />
-                                                </label>
-                                                <label className="text-xs">
-                                                    <span className="block text-neutral-500">Actions</span>
-                                                    <input
-                                                        type="text"
-                                                        name="actions"
-                                                        defaultValue={subscription.actions}
-                                                        className="mt-1 w-full rounded border px-2 py-1 font-mono text-xs"
-                                                    />
-                                                </label>
-                                                <label className="text-xs">
-                                                    <span className="block text-neutral-500">Actors</span>
-                                                    <input
-                                                        type="text"
-                                                        name="actors"
-                                                        defaultValue={subscription.actors}
-                                                        className="mt-1 w-full rounded border px-2 py-1 font-mono text-xs"
-                                                    />
-                                                </label>
-                                                <button
-                                                    type="submit"
-                                                    className="w-fit rounded-lg border px-3 py-1 text-xs font-medium"
-                                                >
-                                                    Save webhook
-                                                </button>
-                                            </form>
-                                        </td>
-                                    </tr>
-                                ) : null}
-                                </Fragment>
-                            ))}
-                        </tbody>
-                    </table>
-                ) : (
-                    <p className="mt-3 text-sm text-neutral-500">No audit webhooks yet.</p>
-                )}
-
-                {can_manage_subscriptions ? (
-                    <form
-                        method="post"
-                        action={`/organizations/${organization.slug}/audit-subscriptions`}
-                        className="mt-4 grid grid-cols-3 items-end gap-3"
-                    >
+            <div className="flex flex-col gap-5">
+                <Panel>
+                    <PanelHeader title="Quotas" description="Leave a field blank for unlimited." />
+                    <form method="post" action={`/organizations/${organization.slug}/quotas`}>
                         <input type="hidden" name="_token" value={csrf_token} />
-                        <label className="col-span-3 text-sm">
-                            <span className="block text-neutral-500">Webhook URL</span>
-                            <input
-                                type="url"
-                                name="url"
-                                required
-                                placeholder="https://hooks.example.com/audit"
-                                className="mt-1 w-full rounded border px-3 py-2"
-                            />
-                        </label>
-                        <label className="col-span-2 text-sm">
-                            <span className="block text-neutral-500">Action filters</span>
-                            <input
-                                type="text"
-                                name="actions"
-                                defaultValue="*"
-                                className="mt-1 w-full rounded border px-3 py-2 font-mono"
-                            />
-                        </label>
-                        <label className="text-sm">
-                            <span className="block text-neutral-500">Actor filters</span>
-                            <input
-                                type="text"
-                                name="actors"
-                                defaultValue="*"
-                                placeholder="system:*"
-                                className="mt-1 w-full rounded border px-3 py-2 font-mono"
-                            />
-                        </label>
-                        <label className="text-sm">
-                            <span className="block text-neutral-500">Signing secret (optional)</span>
-                            <input
-                                type="password"
-                                name="secret"
-                                autoComplete="off"
-                                className="mt-1 w-full rounded border px-3 py-2"
-                            />
-                        </label>
-                        <button
-                            type="submit"
-                            className="w-fit rounded-lg border px-3 py-2 text-sm font-medium"
-                        >
-                            Add webhook
-                        </button>
+                        <div className="ui-panel-body flex flex-col gap-6">
+                            <div className="ui-form-grid-3">
+                                {[
+                                    ['max_applications', 'Applications', organization.max_applications],
+                                    ['max_environments', 'Environments', organization.max_environments],
+                                    ['max_databases', 'Databases', organization.max_databases],
+                                    ['max_caches', 'Caches', organization.max_caches],
+                                    ['max_queues', 'Queues', organization.max_queues],
+                                    ['max_previews', 'Previews', organization.max_previews],
+                                    [
+                                        'max_compute_seconds',
+                                        'Compute seconds (30d)',
+                                        organization.max_compute_seconds,
+                                    ],
+                                    [
+                                        'max_database_gib_seconds',
+                                        'Database GiB-seconds (30d)',
+                                        organization.max_database_gib_seconds,
+                                    ],
+                                    [
+                                        'max_cache_mib_seconds',
+                                        'Cache MiB-seconds (30d)',
+                                        organization.max_cache_mib_seconds,
+                                    ],
+                                    [
+                                        'max_queue_worker_seconds',
+                                        'Queue worker-seconds (30d)',
+                                        organization.max_queue_worker_seconds,
+                                    ],
+                                ].map(([name, label, value]) => (
+                                    <Field key={String(name)} label={String(label)}>
+                                        <Input
+                                            type="number"
+                                            name={String(name)}
+                                            min={0}
+                                            defaultValue={value === null ? '' : String(value)}
+                                        />
+                                    </Field>
+                                ))}
+                            </div>
+
+                            <div className="ui-form-grid border-t border-white/8 pt-6">
+                                <Field label="Usage alert webhook URL" className="ui-field-span">
+                                    <Input
+                                        type="url"
+                                        name="notification_url"
+                                        defaultValue={organization.notification_url ?? ''}
+                                        placeholder="https://hooks.example.com/usage"
+                                    />
+                                </Field>
+                                <Field label="Usage alert email" className="ui-field-span">
+                                    <Input
+                                        type="email"
+                                        name="notification_email"
+                                        defaultValue={organization.notification_email ?? ''}
+                                        placeholder="ops@example.com"
+                                    />
+                                </Field>
+                                <Field
+                                    label="Audit retention (days; blank = platform default)"
+                                    className="ui-field-span"
+                                >
+                                    <Input
+                                        type="number"
+                                        name="audit_retention_days"
+                                        min={1}
+                                        defaultValue={
+                                            organization.audit_retention_days === null ||
+                                            organization.audit_retention_days === undefined
+                                                ? ''
+                                                : String(organization.audit_retention_days)
+                                        }
+                                    />
+                                </Field>
+                                <Field
+                                    label="API IP allowlist (comma-separated addresses or CIDRs; blank allows all)"
+                                    className="ui-field-span"
+                                >
+                                    <Input
+                                        type="text"
+                                        name="api_ip_allowlist"
+                                        defaultValue={organization.api_ip_allowlist ?? ''}
+                                        placeholder="203.0.113.0/24, 2001:db8::/32"
+                                        className="ui-input-mono"
+                                    />
+                                </Field>
+                                <Field
+                                    label="API request budget (30 days; blank is unlimited)"
+                                    help={`${organization.api_requests_used ?? 0} used this window`}
+                                >
+                                    <Input
+                                        type="number"
+                                        name="api_request_budget"
+                                        min={1}
+                                        defaultValue={organization.api_request_budget ?? ''}
+                                    />
+                                </Field>
+                                <Field label="Alert threshold (% of a quota)">
+                                    <Input
+                                        type="number"
+                                        name="usage_alert_threshold"
+                                        min={0}
+                                        max={100}
+                                        defaultValue={organization.usage_alert_threshold ?? 80}
+                                    />
+                                </Field>
+                                <Field
+                                    label="Usage export bucket (Bucket CR name; blank disables)"
+                                    className="ui-field-span"
+                                >
+                                    <Input
+                                        type="text"
+                                        name="export_bucket"
+                                        defaultValue={organization.export_bucket ?? ''}
+                                        placeholder="siren-exports"
+                                        className="ui-input-mono"
+                                    />
+                                </Field>
+                            </div>
+                        </div>
+                        <div className="ui-panel-footer">
+                            <span className="ui-help">
+                                Quota limits apply across this organization and its environments.
+                            </span>
+                            <button type="submit" className="ui-btn ui-btn-primary">
+                                Save quotas
+                            </button>
+                        </div>
                     </form>
+                </Panel>
+
+                <Panel>
+                    <PanelHeader
+                        title="Audit webhooks"
+                        description={
+                            <>
+                                Post matching audit events for this organization to a webhook. Filter
+                                with comma-separated actions such as{' '}
+                                <span className="ui-mono">deployment.*</span> or{' '}
+                                <span className="ui-mono">token.rotated</span>. A secret signs each
+                                request with{' '}
+                                <span className="ui-mono">X-Stratus-Signature: sha256=...</span>.
+                            </>
+                        }
+                    />
+                    <div className="ui-panel-body flex flex-col gap-5">
+                        {subscriptions.length > 0 ? (
+                            <div className="ui-table-wrap">
+                                <table className="ui-table">
+                                    <thead>
+                                        <tr>
+                                            <th>Webhook</th>
+                                            <th>Actions</th>
+                                            <th>Actors</th>
+                                            <th>State</th>
+                                            <th>Last delivery</th>
+                                            <th className="text-right">Controls</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {subscriptions.map((subscription) => (
+                                            <Fragment key={subscription.id}>
+                                                <tr>
+                                                    <td className="max-w-[220px]">
+                                                        <div className="flex flex-wrap items-center gap-1.5">
+                                                            <span className="ui-mono truncate text-[var(--ink)]">
+                                                                {subscription.url}
+                                                            </span>
+                                                            {subscription.has_secret ? (
+                                                                <Badge>signed</Badge>
+                                                            ) : null}
+                                                        </div>
+                                                    </td>
+                                                    <td className="ui-mono">{subscription.actions}</td>
+                                                    <td className="ui-mono">{subscription.actors}</td>
+                                                    <td>
+                                                        <Badge
+                                                            tone={
+                                                                subscription.active ? 'success' : 'neutral'
+                                                            }
+                                                            dot
+                                                        >
+                                                            {subscription.active ? 'active' : 'paused'}
+                                                        </Badge>
+                                                    </td>
+                                                    <td className="ui-mono text-[var(--ink-muted)]">
+                                                        {subscription.last_delivered_at ?? 'never'}
+                                                    </td>
+                                                    <td className="text-right">
+                                                        {can_manage_subscriptions ? (
+                                                            <div className="flex flex-wrap items-center justify-end gap-2 whitespace-nowrap">
+                                                                <form
+                                                                    method="post"
+                                                                    action={`/organizations/${organization.slug}/audit-subscriptions/${subscription.id}/toggle`}
+                                                                >
+                                                                    <input
+                                                                        type="hidden"
+                                                                        name="_token"
+                                                                        value={csrf_token}
+                                                                    />
+                                                                    <button
+                                                                        type="submit"
+                                                                        className="ui-btn ui-btn-secondary ui-btn-sm"
+                                                                    >
+                                                                        {subscription.active
+                                                                            ? 'Pause'
+                                                                            : 'Resume'}
+                                                                    </button>
+                                                                </form>
+                                                                <form
+                                                                    method="post"
+                                                                    action={`/organizations/${organization.slug}/audit-subscriptions/${subscription.id}/test`}
+                                                                >
+                                                                    <input
+                                                                        type="hidden"
+                                                                        name="_token"
+                                                                        value={csrf_token}
+                                                                    />
+                                                                    <button
+                                                                        type="submit"
+                                                                        className="ui-btn ui-btn-secondary ui-btn-sm"
+                                                                    >
+                                                                        Test
+                                                                    </button>
+                                                                </form>
+                                                                <form
+                                                                    method="post"
+                                                                    action={`/organizations/${organization.slug}/audit-subscriptions/${subscription.id}/dispatch`}
+                                                                >
+                                                                    <input
+                                                                        type="hidden"
+                                                                        name="_token"
+                                                                        value={csrf_token}
+                                                                    />
+                                                                    <button
+                                                                        type="submit"
+                                                                        className="ui-btn ui-btn-secondary ui-btn-sm"
+                                                                    >
+                                                                        Send now
+                                                                    </button>
+                                                                </form>
+                                                                <form
+                                                                    method="post"
+                                                                    action={`/organizations/${organization.slug}/audit-subscriptions/${subscription.id}/redeliver`}
+                                                                >
+                                                                    <input
+                                                                        type="hidden"
+                                                                        name="_token"
+                                                                        value={csrf_token}
+                                                                    />
+                                                                    <button
+                                                                        type="submit"
+                                                                        className="ui-btn ui-btn-secondary ui-btn-sm"
+                                                                    >
+                                                                        Redeliver
+                                                                    </button>
+                                                                </form>
+                                                                <form
+                                                                    method="post"
+                                                                    action={`/organizations/${organization.slug}/audit-subscriptions/${subscription.id}/delete`}
+                                                                >
+                                                                    <input
+                                                                        type="hidden"
+                                                                        name="_token"
+                                                                        value={csrf_token}
+                                                                    />
+                                                                    <button
+                                                                        type="submit"
+                                                                        className="ui-btn ui-btn-danger ui-btn-sm"
+                                                                    >
+                                                                        Delete
+                                                                    </button>
+                                                                </form>
+                                                            </div>
+                                                        ) : (
+                                                            '-'
+                                                        )}
+                                                    </td>
+                                                </tr>
+                                                {can_manage_subscriptions ? (
+                                                    <tr>
+                                                        <td colSpan={6}>
+                                                            <form
+                                                                method="post"
+                                                                action={`/organizations/${organization.slug}/audit-subscriptions/${subscription.id}/update`}
+                                                                className="flex flex-wrap items-end gap-3"
+                                                            >
+                                                                <input
+                                                                    type="hidden"
+                                                                    name="_token"
+                                                                    value={csrf_token}
+                                                                />
+                                                                <Field
+                                                                    label="URL"
+                                                                    className="min-w-[220px] flex-1"
+                                                                >
+                                                                    <Input
+                                                                        type="url"
+                                                                        name="url"
+                                                                        defaultValue={subscription.url}
+                                                                        className="ui-input-mono"
+                                                                    />
+                                                                </Field>
+                                                                <Field
+                                                                    label="Actions"
+                                                                    className="min-w-[160px] flex-1"
+                                                                >
+                                                                    <Input
+                                                                        type="text"
+                                                                        name="actions"
+                                                                        defaultValue={
+                                                                            subscription.actions
+                                                                        }
+                                                                        className="ui-input-mono"
+                                                                    />
+                                                                </Field>
+                                                                <Field
+                                                                    label="Actors"
+                                                                    className="min-w-[140px] flex-1"
+                                                                >
+                                                                    <Input
+                                                                        type="text"
+                                                                        name="actors"
+                                                                        defaultValue={
+                                                                            subscription.actors
+                                                                        }
+                                                                        className="ui-input-mono"
+                                                                    />
+                                                                </Field>
+                                                                <button
+                                                                    type="submit"
+                                                                    className="ui-btn ui-btn-secondary"
+                                                                >
+                                                                    Save webhook
+                                                                </button>
+                                                            </form>
+                                                        </td>
+                                                    </tr>
+                                                ) : null}
+                                            </Fragment>
+                                        ))}
+                                    </tbody>
+                                </table>
+                            </div>
+                        ) : (
+                            <EmptyState
+                                title="No audit webhooks yet."
+                                description={
+                                    can_manage_subscriptions
+                                        ? 'Add a webhook below to start posting matching audit events.'
+                                        : undefined
+                                }
+                            />
+                        )}
+
+                        {can_manage_subscriptions ? (
+                            <form
+                                method="post"
+                                action={`/organizations/${organization.slug}/audit-subscriptions`}
+                                className="flex flex-wrap items-end gap-3 border-t border-white/8 pt-4"
+                            >
+                                <input type="hidden" name="_token" value={csrf_token} />
+                                <Field label="Webhook URL" className="min-w-[240px] flex-1">
+                                    <Input
+                                        type="url"
+                                        name="url"
+                                        required
+                                        placeholder="https://hooks.example.com/audit"
+                                        className="ui-input-mono"
+                                    />
+                                </Field>
+                                <Field label="Action filters" className="min-w-[150px] flex-1">
+                                    <Input
+                                        type="text"
+                                        name="actions"
+                                        defaultValue="*"
+                                        className="ui-input-mono"
+                                    />
+                                </Field>
+                                <Field label="Actor filters" className="min-w-[140px] flex-1">
+                                    <Input
+                                        type="text"
+                                        name="actors"
+                                        defaultValue="*"
+                                        placeholder="system:*"
+                                        className="ui-input-mono"
+                                    />
+                                </Field>
+                                <Field label="Signing secret (optional)" className="min-w-[160px] flex-1">
+                                    <Input
+                                        type="password"
+                                        name="secret"
+                                        autoComplete="off"
+                                    />
+                                </Field>
+                                <button type="submit" className="ui-btn ui-btn-primary">
+                                    Add webhook
+                                </button>
+                            </form>
+                        ) : null}
+
+                        {audit_deliveries.length > 0 ? (
+                            <div className="border-t border-white/8 pt-5">
+                                <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+                                    <h3 className="ui-section-title">Recent deliveries</h3>
+                                    <a
+                                        className="ui-btn ui-btn-secondary ui-btn-sm"
+                                        href={`/organizations/${organization.slug}/audit-deliveries/export`}
+                                    >
+                                        <Icon name="download" />
+                                        Download CSV
+                                    </a>
+                                </div>
+                                <div className="ui-table-wrap">
+                                    <table className="ui-table">
+                                        <thead>
+                                            <tr>
+                                                <th>When</th>
+                                                <th>Webhook</th>
+                                                <th>Result</th>
+                                                <th>Detail</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            {audit_deliveries.map((delivery) => {
+                                                const subscription = subscriptions.find(
+                                                    (candidate) =>
+                                                        candidate.id === delivery.subscription_id,
+                                                );
+                                                return (
+                                                    <tr key={delivery.id}>
+                                                        <td className="ui-mono whitespace-nowrap text-[var(--ink-muted)]">
+                                                            {delivery.created_at}
+                                                        </td>
+                                                        <td className="ui-mono max-w-[220px] truncate">
+                                                            {subscription?.url ??
+                                                                `#${delivery.subscription_id ?? '-'}`}
+                                                        </td>
+                                                        <td className="whitespace-nowrap">
+                                                            {delivery.event.replace('_', ' ')}
+                                                        </td>
+                                                        <td className="text-[var(--ink-muted)]">
+                                                            {delivery.error
+                                                                ? delivery.error
+                                                                : `${delivery.events ?? '-'} event(s) · HTTP ${delivery.status ?? '-'}`}
+                                                        </td>
+                                                    </tr>
+                                                );
+                                            })}
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </div>
+                        ) : null}
+                    </div>
+                </Panel>
+
+                {exports.length > 0 ? (
+                    <Panel>
+                        <PanelHeader title="Usage exports" />
+                        <div className="ui-panel-body">
+                            <div className="ui-table-wrap">
+                                <table className="ui-table">
+                                    <thead>
+                                        <tr>
+                                            <th>Created</th>
+                                            <th>Bucket</th>
+                                            <th>Object</th>
+                                            <th>Records</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {exports.map((entry) => (
+                                            <tr key={entry.id}>
+                                                <td className="ui-mono whitespace-nowrap text-[var(--ink-muted)]">
+                                                    {entry.created_at}
+                                                </td>
+                                                <td className="ui-mono">{entry.bucket ?? '-'}</td>
+                                                <td className="ui-mono">{entry.usage ?? '-'}</td>
+                                                <td>{entry.records ?? '-'}</td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </Panel>
                 ) : null}
 
-                {audit_deliveries.length > 0 ? (
-                    <div className="mt-6">
-                        <div className="flex items-center justify-between">
-                            <h3 className="text-sm font-semibold">Recent deliveries</h3>
-                            <a
-                                className="text-sm underline"
-                                href={`/organizations/${organization.slug}/audit-deliveries/export`}
-                            >
-                                Download CSV
-                            </a>
-                        </div>
-                        <table className="mt-2 w-full text-left text-sm">
-                            <thead className="text-neutral-500">
-                                <tr>
-                                    <th className="py-2">When</th>
-                                    <th>Webhook</th>
-                                    <th>Result</th>
-                                    <th>Detail</th>
-                                </tr>
-                            </thead>
-                            <tbody className="divide-y">
-                                {audit_deliveries.map((delivery) => {
-                                    const subscription = subscriptions.find(
-                                        (candidate) => candidate.id === delivery.subscription_id,
-                                    );
-                                    return (
-                                        <tr key={delivery.id}>
-                                            <td className="py-2 font-mono text-xs">{delivery.created_at}</td>
-                                            <td className="max-w-[220px] truncate font-mono text-xs">
-                                                {subscription?.url ?? `#${delivery.subscription_id ?? '-'}`}
-                                            </td>
-                                            <td className="text-xs">{delivery.event.replace('_', ' ')}</td>
-                                            <td className="text-xs text-neutral-500">
-                                                {delivery.error
-                                                    ? delivery.error
-                                                    : `${delivery.events ?? '-'} event(s) · HTTP ${delivery.status ?? '-'}`}
+                <Panel>
+                    <PanelHeader title="Metered usage (30 days)" />
+                    <div className="ui-panel-body">
+                        <div className="ui-table-wrap">
+                            <table className="ui-table">
+                                <thead>
+                                    <tr>
+                                        <th>Kind</th>
+                                        <th>Used</th>
+                                        <th>Limit</th>
+                                        <th className="text-right">Percent</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {usage.map((row) => (
+                                        <tr key={row.kind}>
+                                            <td className="text-[var(--ink)]">{row.kind}</td>
+                                            <td>{row.used.toFixed(0)}</td>
+                                            <td>{row.limit === null ? 'unlimited' : row.limit}</td>
+                                            <td className="text-right">
+                                                {row.percent === null
+                                                    ? '-'
+                                                    : `${row.percent.toFixed(0)}%`}
                                             </td>
                                         </tr>
-                                    );
-                                })}
-                            </tbody>
-                        </table>
+                                    ))}
+                                </tbody>
+                            </table>
+                        </div>
                     </div>
-                ) : null}
-            </section>
+                </Panel>
 
-            {exports.length > 0 ? (
-                <section className="mt-10">
-                    <h2 className="text-xl font-semibold">Usage exports</h2>
-                    <table className="mt-3 w-full text-left text-sm">
-                        <thead className="text-neutral-500">
-                            <tr>
-                                <th className="py-2">Created</th>
-                                <th>Bucket</th>
-                                <th>Object</th>
-                                <th>Records</th>
-                            </tr>
-                        </thead>
-                        <tbody className="divide-y">
-                            {exports.map((entry) => (
-                                <tr key={entry.id}>
-                                    <td className="py-2 font-mono text-xs">{entry.created_at}</td>
-                                    <td className="font-mono text-xs">{entry.bucket ?? '-'}</td>
-                                    <td className="font-mono text-xs">{entry.usage ?? '-'}</td>
-                                    <td>{entry.records ?? '-'}</td>
-                                </tr>
-                            ))}
-                        </tbody>
-                    </table>
-                </section>
-            ) : null}
-
-            <section className="mt-10">
-                <h2 className="text-xl font-semibold">Metered usage (30 days)</h2>
-                <table className="mt-3 w-full text-left text-sm">
-                    <thead className="text-neutral-500">
-                        <tr>
-                            <th className="py-2">Kind</th>
-                            <th>Used</th>
-                            <th>Limit</th>
-                            <th className="text-right">Percent</th>
-                        </tr>
-                    </thead>
-                    <tbody className="divide-y">
-                        {usage.map((row) => (
-                            <tr key={row.kind}>
-                                <td className="py-2">{row.kind}</td>
-                                <td>{row.used.toFixed(0)}</td>
-                                <td>{row.limit === null ? 'unlimited' : row.limit}</td>
-                                <td className="text-right">
-                                    {row.percent === null ? '-' : `${row.percent.toFixed(0)}%`}
-                                </td>
-                            </tr>
-                        ))}
-                    </tbody>
-                </table>
-            </section>
-
-            <section className="mt-10">
-                <h2 className="text-xl font-semibold">GitHub</h2>
-                <p className="mt-1 text-sm text-neutral-500">
-                    Connect a token with repository access to pick repositories and clone private
-                    repositories during builds. The token is stored sealed and never returned.
-                </p>
-                {github.connected ? (
-                    <div className="mt-3 flex items-center gap-3 text-sm">
-                        <span>
-                            Connected as <span className="font-mono">@{github.login}</span>
-                        </span>
-                        {can_manage_secrets && (
-                            <form
-                                method="post"
-                                action={`/organizations/${organization.slug}/github/disconnect`}
-                            >
-                                <input type="hidden" name="_token" value={csrf_token} />
-                                <button type="submit" className="text-xs underline">
-                                    Disconnect
-                                </button>
-                            </form>
-                        )}
-                    </div>
-                ) : can_manage_secrets ? (
-                    <>
-                    {github.oauth && (
-                        <p className="mt-3">
-                            <a
-                                className="rounded-lg border px-3 py-2 text-sm font-medium"
-                                href={`/auth/github?organization=${organization.slug}`}
-                            >
-                                Connect with GitHub
-                            </a>
-                        </p>
-                    )}
-                    <form
-                        method="post"
-                        action={`/organizations/${organization.slug}/github`}
-                        className="mt-3 flex items-end gap-3"
-                    >
-                        <input type="hidden" name="_token" value={csrf_token} />
-                        <label className="text-sm">
-                            <span className="block text-neutral-500">Personal access token</span>
-                            <input
-                                type="password"
-                                name="token"
-                                autoComplete="off"
-                                required
-                                className="mt-1 w-96 rounded border px-3 py-2"
-                            />
-                        </label>
-                        <button type="submit" className="rounded-lg border px-3 py-2 text-sm font-medium">
-                            Connect
-                        </button>
-                    </form>
-                    </>
-                ) : (
-                    <p className="mt-2 text-sm text-neutral-500">Not connected.</p>
-                )}
-            </section>
-
-            <section className="mt-10">
-                <h2 className="text-xl font-semibold">GitLab</h2>
-                <p className="mt-1 text-sm text-neutral-500">
-                    Connect a personal access token with <code>api</code> and{' '}
-                    <code>read_repository</code> scopes. The token is stored sealed and never
-                    returned.
-                </p>
-                {gitlab.connected ? (
-                    <div className="mt-3 flex items-center gap-3 text-sm">
-                        <span>
-                            Connected as <span className="font-mono">@{gitlab.login}</span>
-                        </span>
-                        {can_manage_secrets && (
-                            <form
-                                method="post"
-                                action={`/organizations/${organization.slug}/gitlab/disconnect`}
-                            >
-                                <input type="hidden" name="_token" value={csrf_token} />
-                                <button type="submit" className="text-xs underline">
-                                    Disconnect
-                                </button>
-                            </form>
-                        )}
-                    </div>
-                ) : can_manage_secrets ? (
-                    <>
-                    {gitlab.oauth && (
-                        <p className="mt-3">
-                            <a
-                                className="rounded-lg border px-3 py-2 text-sm font-medium"
-                                href={`/auth/gitlab?organization=${organization.slug}`}
-                            >
-                                Connect with GitLab
-                            </a>
-                        </p>
-                    )}
-                    <form
-                        method="post"
-                        action={`/organizations/${organization.slug}/gitlab`}
-                        className="mt-3 flex items-end gap-3"
-                    >
-                        <input type="hidden" name="_token" value={csrf_token} />
-                        <label className="text-sm">
-                            <span className="block text-neutral-500">Personal access token</span>
-                            <input
-                                type="password"
-                                name="token"
-                                autoComplete="off"
-                                required
-                                className="mt-1 w-96 rounded border px-3 py-2"
-                            />
-                        </label>
-                        <button type="submit" className="rounded-lg border px-3 py-2 text-sm font-medium">
-                            Connect
-                        </button>
-                    </form>
-                    </>
-                ) : (
-                    <p className="mt-2 text-sm text-neutral-500">Not connected.</p>
-                )}
-            </section>
-
-            <section className="mt-10">
-                <h2 className="text-xl font-semibold">Bitbucket</h2>
-                <p className="mt-1 text-sm text-neutral-500">
-                    Connect an access token with repository read access. The token is stored
-                    sealed and never returned.
-                </p>
-                {bitbucket.connected ? (
-                    <div className="mt-3 flex items-center gap-3 text-sm">
-                        <span>
-                            Connected as <span className="font-mono">@{bitbucket.login}</span>
-                        </span>
-                        {can_manage_secrets && (
-                            <form
-                                method="post"
-                                action={`/organizations/${organization.slug}/bitbucket/disconnect`}
-                            >
-                                <input type="hidden" name="_token" value={csrf_token} />
-                                <button type="submit" className="text-xs underline">
-                                    Disconnect
-                                </button>
-                            </form>
-                        )}
-                    </div>
-                ) : can_manage_secrets ? (
-                    <>
-                    {bitbucket.oauth && (
-                        <p className="mt-3">
-                            <a
-                                className="rounded-lg border px-3 py-2 text-sm font-medium"
-                                href={`/auth/bitbucket?organization=${organization.slug}`}
-                            >
-                                Connect with Bitbucket
-                            </a>
-                        </p>
-                    )}
-                    <form
-                        method="post"
-                        action={`/organizations/${organization.slug}/bitbucket`}
-                        className="mt-3 flex items-end gap-3"
-                    >
-                        <input type="hidden" name="_token" value={csrf_token} />
-                        <label className="text-sm">
-                            <span className="block text-neutral-500">Access token</span>
-                            <input
-                                type="password"
-                                name="token"
-                                autoComplete="off"
-                                required
-                                className="mt-1 w-96 rounded border px-3 py-2"
-                            />
-                        </label>
-                        <button type="submit" className="rounded-lg border px-3 py-2 text-sm font-medium">
-                            Connect
-                        </button>
-                    </form>
-                    </>
-                ) : (
-                    <p className="mt-2 text-sm text-neutral-500">Not connected.</p>
-                )}
-            </section>
-
-            <section className="mt-10">
-                <h2 className="text-xl font-semibold">Organization secrets</h2>
-                <p className="mt-1 text-sm text-neutral-500">
-                    Injected into every environment in this organization at the lowest priority;
-                    environment secrets and variables override them.
-                </p>
-                {org_secrets.length === 0 ? (
-                    <p className="mt-2 text-sm text-neutral-500">No organization secrets.</p>
-                ) : (
-                    <ul className="mt-3 space-y-1 text-sm">
-                        {org_secrets.map((key) => (
-                            <li key={key} className="flex items-center gap-3">
-                                <span className="font-mono text-xs">{key}</span>
-                                {can_manage_secrets && (
-                                    <form
-                                        method="post"
-                                        action={`/organizations/${organization.slug}/secrets/${key}/delete`}
-                                    >
-                                        <input type="hidden" name="_token" value={csrf_token} />
-                                        <button type="submit" className="text-xs underline">
-                                            Remove
-                                        </button>
-                                    </form>
-                                )}
-                            </li>
-                        ))}
-                    </ul>
-                )}
-                {can_manage_secrets && (
-                    <form
-                        method="post"
-                        action={`/organizations/${organization.slug}/secrets/add`}
-                        className="mt-4 flex items-end gap-3"
-                    >
-                        <input type="hidden" name="_token" value={csrf_token} />
-                        <label className="text-sm">
-                            <span className="block text-neutral-500">Key</span>
-                            <input
-                                name="key"
-                                required
-                                className="mt-1 rounded border px-3 py-2 font-mono"
-                            />
-                        </label>
-                        <label className="text-sm">
-                            <span className="block text-neutral-500">Value</span>
-                            <input
-                                name="value"
-                                className="mt-1 rounded border px-3 py-2 font-mono"
-                            />
-                        </label>
-                        <button type="submit" className="rounded-lg border px-3 py-2 text-sm font-medium">
-                            Save secret
-                        </button>
-                    </form>
-                )}
-            </section>
-
-            <section className="mt-10">
-                <h2 className="text-xl font-semibold">Members</h2>
-                <a
-                    className="mt-1 inline-block text-sm underline"
-                    href={`/organizations/${organization.slug}/members/export`}
-                >
-                    Download members CSV
-                </a>
-                <form
-                    method="post"
-                    action={`/organizations/${organization.slug}/members`}
-                    className="mt-3 flex items-end gap-3"
-                >
-                    <input type="hidden" name="_token" value={csrf_token} />
-                    <label className="text-sm">
-                        <span className="block text-neutral-500">User email</span>
-                        <input
-                            type="email"
-                            name="user"
-                            required
-                            className="mt-1 rounded border px-3 py-2"
-                        />
-                    </label>
-                    <label className="text-sm">
-                        <span className="block text-neutral-500">Role</span>
-                        <select name="role" defaultValue="member" className="mt-1 rounded border px-3 py-2">
-                            <option value="viewer">viewer</option>
-                            <option value="finance">finance</option>
-                            <option value="restricted">restricted</option>
-                            <option value="developer">developer</option>
-                            <option value="member">member</option>
-                            <option value="manager">manager</option>
-                            <option value="admin">admin</option>
-                            <option value="owner">owner</option>
-                            {roles.map((role) => (
-                                <option key={role.slug} value={role.role}>
-                                    {role.name} ({role.base_role})
-                                </option>
-                            ))}
-                        </select>
-                    </label>
-                    <button type="submit" className="rounded-lg border px-3 py-2 text-sm font-medium">
-                        Add
-                    </button>
-                </form>
-
-                <table className="mt-4 w-full text-left text-sm">
-                    <thead>
-                        <tr>
-                            <th className="border-b py-2">Member</th>
-                            <th className="border-b py-2">Role</th>
-                            <th className="border-b py-2"></th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {members.map((member) => (
-                            <tr key={member.id}>
-                                <td className="border-b py-2">
-                                    <span className="font-medium">{member.user?.name ?? 'Unknown'}</span>
-                                    <span className="ml-2 text-xs text-neutral-500">
-                                        {member.user?.email}
+                <Panel>
+                    <PanelHeader
+                        title="Git providers"
+                        description="Connect a provider for repository discovery and private clones. Tokens are stored sealed and never returned."
+                    />
+                    <div className="ui-panel-body flex flex-col gap-6">
+                        <section aria-labelledby="provider-github" className="flex flex-col gap-3">
+                            <div>
+                                <h3 id="provider-github" className="ui-section-title">
+                                    GitHub
+                                </h3>
+                                <p className="ui-section-desc">
+                                    Connect a token with repository access to pick repositories and
+                                    clone private repositories during builds. The token is stored
+                                    sealed and never returned.
+                                </p>
+                            </div>
+                            {github.connected ? (
+                                <div className="flex flex-wrap items-center justify-between gap-3">
+                                    <span className="text-[13px] text-[var(--ink-soft)]">
+                                        Connected as{' '}
+                                        <span className="ui-mono text-[var(--ink)]">
+                                            @{github.login}
+                                        </span>
                                     </span>
-                                </td>
-                                <td className="border-b py-2">
-                                    <form
-                                        method="post"
-                                        action={`/organizations/${organization.slug}/members/${member.id}`}
-                                        className="flex items-center gap-2"
-                                    >
-                                        <input type="hidden" name="_token" value={csrf_token} />
-                                        <select name="role" defaultValue={member.role} className="rounded border px-2 py-1">
-                                            <option value="viewer">viewer</option>
-                                            <option value="finance">finance</option>
-                                            <option value="restricted">restricted</option>
-                                            <option value="developer">developer</option>
-                                            <option value="member">member</option>
-                                            <option value="manager">manager</option>
-                                            <option value="admin">admin</option>
-                                            <option value="owner">owner</option>
-                                            {roles.map((role) => (
-                                                <option key={role.slug} value={role.role}>
-                                                    {role.name} ({role.base_role})
-                                                </option>
-                                            ))}
-                                        </select>
-                                        <button type="submit" className="text-xs underline">
-                                            Save
-                                        </button>
-                                    </form>
-                                </td>
-                                <td className="border-b py-2 text-right">
-                                    <form
-                                        method="post"
-                                        action={`/organizations/${organization.slug}/members/${member.id}/delete`}
-                                        onSubmit={(event) => {
-                                            if (!window.confirm(`Remove ${member.user?.email}?`)) {
-                                                event.preventDefault();
-                                            }
-                                        }}
-                                    >
-                                        <input type="hidden" name="_token" value={csrf_token} />
-                                        <button type="submit" className="text-xs underline">
-                                            Remove
-                                        </button>
-                                    </form>
-                                </td>
-                            </tr>
-                        ))}
-                    </tbody>
-                </table>
-            </section>
-
-            <section className="mt-10">
-                <h2 className="text-xl font-semibold">Custom roles</h2>
-                <p className="mt-1 text-sm text-neutral-500">
-                    Named roles backed by a built-in role. Assign them as
-                    custom:&lt;slug&gt; in the member and invitation forms.
-                </p>
-                {can_invite ? (
-                    <form
-                        method="post"
-                        action={`/organizations/${organization.slug}/roles`}
-                        className="mt-3 flex items-end gap-3"
-                    >
-                        <input type="hidden" name="_token" value={csrf_token} />
-                        <label className="text-sm">
-                            <span className="block text-neutral-500">Name</span>
-                            <input
-                                type="text"
-                                name="name"
-                                placeholder="Release manager"
-                                required
-                                className="mt-1 rounded border px-3 py-2"
-                            />
-                        </label>
-                        <label className="text-sm">
-                            <span className="block text-neutral-500">Base role</span>
-                            <select name="base_role" defaultValue="developer" className="mt-1 rounded border px-3 py-2">
-                                <option value="viewer">viewer</option>
-                                <option value="finance">finance</option>
-                                <option value="restricted">restricted</option>
-                                <option value="developer">developer</option>
-                                <option value="member">member</option>
-                                <option value="manager">manager</option>
-                            </select>
-                        </label>
-                        <label className="text-sm">
-                            <span className="block text-neutral-500">Permissions</span>
-                            <input
-                                type="text"
-                                name="permissions"
-                                placeholder="deployments:deploy, applications:write"
-                                className="mt-1 w-72 rounded border px-3 py-2 font-mono text-xs"
-                            />
-                            <span className="mt-1 block text-xs text-neutral-500">
-                                Comma-separated; blank copies the base role's defaults.
-                            </span>
-                        </label>
-                        <button type="submit" className="rounded-lg border px-3 py-2 text-sm font-medium">
-                            Create
-                        </button>
-                    </form>
-                ) : null}
-                {roles.length === 0 ? (
-                    <p className="mt-3 text-sm text-neutral-500">None yet.</p>
-                ) : (
-                    <table className="mt-3 w-full text-left text-sm">
-                        <thead>
-                            <tr>
-                                <th className="border-b py-2">Name</th>
-                                <th className="border-b py-2">Assigned as</th>
-                                <th className="border-b py-2">Base</th>
-                                <th className="border-b py-2">Permissions</th>
-                                <th className="border-b py-2" />
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {roles.map((role) => (
-                                <tr key={role.slug}>
-                                    <td className="border-b py-2">{role.name}</td>
-                                    <td className="border-b py-2 font-mono text-xs">{role.role}</td>
-                                    <td className="border-b py-2">{role.base_role}</td>
-                                    <td className="border-b py-2">
+                                    {can_manage_secrets && (
                                         <form
                                             method="post"
-                                            action={`/organizations/${organization.slug}/roles/${role.slug}/permissions`}
-                                            className="flex items-center gap-2"
+                                            action={`/organizations/${organization.slug}/github/disconnect`}
                                         >
-                                            <input type="hidden" name="_token" value={csrf_token} />
                                             <input
-                                                type="text"
-                                                name="permissions"
-                                                defaultValue={role.permissions.join(', ')}
-                                                className="w-64 rounded border px-2 py-1 font-mono text-xs"
+                                                type="hidden"
+                                                name="_token"
+                                                value={csrf_token}
                                             />
-                                            <button type="submit" className="text-xs underline">
-                                                Save
+                                            <button
+                                                type="submit"
+                                                className="ui-btn ui-btn-danger ui-btn-sm"
+                                            >
+                                                Disconnect
                                             </button>
                                         </form>
-                                    </td>
-                                    <td className="border-b py-2 text-right">
-                                        {can_invite ? (
+                                    )}
+                                </div>
+                            ) : can_manage_secrets ? (
+                                <div className="flex flex-col gap-4">
+                                    {github.oauth && (
+                                        <div className="ui-actions">
+                                            <a
+                                                className="ui-btn ui-btn-secondary"
+                                                href={`/auth/github?organization=${organization.slug}`}
+                                            >
+                                                Connect with GitHub
+                                            </a>
+                                        </div>
+                                    )}
+                                    <form
+                                        method="post"
+                                        action={`/organizations/${organization.slug}/github`}
+                                        className="flex flex-wrap items-end gap-3"
+                                    >
+                                        <input type="hidden" name="_token" value={csrf_token} />
+                                        <Field
+                                            label="Personal access token"
+                                            className="w-full max-w-md"
+                                        >
+                                            <Input
+                                                type="password"
+                                                name="token"
+                                                autoComplete="off"
+                                                required
+                                            />
+                                        </Field>
+                                        <button
+                                            type="submit"
+                                            className="ui-btn ui-btn-secondary"
+                                        >
+                                            Connect
+                                        </button>
+                                    </form>
+                                </div>
+                            ) : (
+                                <p className="text-xs text-[var(--ink-muted)]">Not connected.</p>
+                            )}
+                        </section>
+
+                        <section
+                            aria-labelledby="provider-gitlab"
+                            className="flex flex-col gap-3 border-t border-white/8 pt-6"
+                        >
+                            <div>
+                                <h3 id="provider-gitlab" className="ui-section-title">
+                                    GitLab
+                                </h3>
+                                <p className="ui-section-desc">
+                                    Connect a personal access token with <code>api</code> and{' '}
+                                    <code>read_repository</code> scopes. The token is stored sealed
+                                    and never returned.
+                                </p>
+                            </div>
+                            {gitlab.connected ? (
+                                <div className="flex flex-wrap items-center justify-between gap-3">
+                                    <span className="text-[13px] text-[var(--ink-soft)]">
+                                        Connected as{' '}
+                                        <span className="ui-mono text-[var(--ink)]">
+                                            @{gitlab.login}
+                                        </span>
+                                    </span>
+                                    {can_manage_secrets && (
+                                        <form
+                                            method="post"
+                                            action={`/organizations/${organization.slug}/gitlab/disconnect`}
+                                        >
+                                            <input
+                                                type="hidden"
+                                                name="_token"
+                                                value={csrf_token}
+                                            />
+                                            <button
+                                                type="submit"
+                                                className="ui-btn ui-btn-danger ui-btn-sm"
+                                            >
+                                                Disconnect
+                                            </button>
+                                        </form>
+                                    )}
+                                </div>
+                            ) : can_manage_secrets ? (
+                                <div className="flex flex-col gap-4">
+                                    {gitlab.oauth && (
+                                        <div className="ui-actions">
+                                            <a
+                                                className="ui-btn ui-btn-secondary"
+                                                href={`/auth/gitlab?organization=${organization.slug}`}
+                                            >
+                                                Connect with GitLab
+                                            </a>
+                                        </div>
+                                    )}
+                                    <form
+                                        method="post"
+                                        action={`/organizations/${organization.slug}/gitlab`}
+                                        className="flex flex-wrap items-end gap-3"
+                                    >
+                                        <input type="hidden" name="_token" value={csrf_token} />
+                                        <Field
+                                            label="Personal access token"
+                                            className="w-full max-w-md"
+                                        >
+                                            <Input
+                                                type="password"
+                                                name="token"
+                                                autoComplete="off"
+                                                required
+                                            />
+                                        </Field>
+                                        <button
+                                            type="submit"
+                                            className="ui-btn ui-btn-secondary"
+                                        >
+                                            Connect
+                                        </button>
+                                    </form>
+                                </div>
+                            ) : (
+                                <p className="text-xs text-[var(--ink-muted)]">Not connected.</p>
+                            )}
+                        </section>
+
+                        <section
+                            aria-labelledby="provider-bitbucket"
+                            className="flex flex-col gap-3 border-t border-white/8 pt-6"
+                        >
+                            <div>
+                                <h3 id="provider-bitbucket" className="ui-section-title">
+                                    Bitbucket
+                                </h3>
+                                <p className="ui-section-desc">
+                                    Connect an access token with repository read access. The token
+                                    is stored sealed and never returned.
+                                </p>
+                            </div>
+                            {bitbucket.connected ? (
+                                <div className="flex flex-wrap items-center justify-between gap-3">
+                                    <span className="text-[13px] text-[var(--ink-soft)]">
+                                        Connected as{' '}
+                                        <span className="ui-mono text-[var(--ink)]">
+                                            @{bitbucket.login}
+                                        </span>
+                                    </span>
+                                    {can_manage_secrets && (
+                                        <form
+                                            method="post"
+                                            action={`/organizations/${organization.slug}/bitbucket/disconnect`}
+                                        >
+                                            <input
+                                                type="hidden"
+                                                name="_token"
+                                                value={csrf_token}
+                                            />
+                                            <button
+                                                type="submit"
+                                                className="ui-btn ui-btn-danger ui-btn-sm"
+                                            >
+                                                Disconnect
+                                            </button>
+                                        </form>
+                                    )}
+                                </div>
+                            ) : can_manage_secrets ? (
+                                <div className="flex flex-col gap-4">
+                                    {bitbucket.oauth && (
+                                        <div className="ui-actions">
+                                            <a
+                                                className="ui-btn ui-btn-secondary"
+                                                href={`/auth/bitbucket?organization=${organization.slug}`}
+                                            >
+                                                Connect with Bitbucket
+                                            </a>
+                                        </div>
+                                    )}
+                                    <form
+                                        method="post"
+                                        action={`/organizations/${organization.slug}/bitbucket`}
+                                        className="flex flex-wrap items-end gap-3"
+                                    >
+                                        <input type="hidden" name="_token" value={csrf_token} />
+                                        <Field label="Access token" className="w-full max-w-md">
+                                            <Input
+                                                type="password"
+                                                name="token"
+                                                autoComplete="off"
+                                                required
+                                            />
+                                        </Field>
+                                        <button
+                                            type="submit"
+                                            className="ui-btn ui-btn-secondary"
+                                        >
+                                            Connect
+                                        </button>
+                                    </form>
+                                </div>
+                            ) : (
+                                <p className="text-xs text-[var(--ink-muted)]">Not connected.</p>
+                            )}
+                        </section>
+                    </div>
+                </Panel>
+
+                <Panel>
+                    <PanelHeader
+                        title="Organization secrets"
+                        description="Injected into every environment in this organization at the lowest priority; environment secrets and variables override them."
+                    />
+                    <div className="ui-panel-body flex flex-col gap-4">
+                        {org_secrets.length === 0 ? (
+                            <p className="text-xs text-[var(--ink-muted)]">
+                                No organization secrets.
+                            </p>
+                        ) : (
+                            <div className="ui-list">
+                                {org_secrets.map((key) => (
+                                    <div key={key} className="ui-list-row">
+                                        <span className="ui-mono text-[var(--ink)]">{key}</span>
+                                        {can_manage_secrets && (
                                             <form
                                                 method="post"
-                                                action={`/organizations/${organization.slug}/roles/${role.slug}/delete`}
-                                                onSubmit={(event) => {
-                                                    if (!window.confirm(`Delete ${role.name}?`)) {
-                                                        event.preventDefault();
-                                                    }
-                                                }}
+                                                action={`/organizations/${organization.slug}/secrets/${key}/delete`}
                                             >
-                                                <input type="hidden" name="_token" value={csrf_token} />
-                                                <button type="submit" className="text-xs underline">
-                                                    Delete
+                                                <input
+                                                    type="hidden"
+                                                    name="_token"
+                                                    value={csrf_token}
+                                                />
+                                                <button
+                                                    type="submit"
+                                                    className="ui-btn ui-btn-danger ui-btn-sm"
+                                                >
+                                                    Remove
                                                 </button>
                                             </form>
-                                        ) : null}
-                                    </td>
-                                </tr>
-                            ))}
-                        </tbody>
-                    </table>
-                )}
-            </section>
-
-            {can_invite ? (
-                <section className="mt-10">
-                    <h2 className="text-xl font-semibold">Invitations</h2>
-                    <a
-                        className="mt-1 inline-block text-sm underline"
-                        href={`/organizations/${organization.slug}/invitations/export`}
-                    >
-                        Download invitations CSV
-                    </a>
-                    <form
-                        method="post"
-                        action={`/organizations/${organization.slug}/invitations`}
-                        className="mt-3 flex items-end gap-3"
-                    >
-                        <input type="hidden" name="_token" value={csrf_token} />
-                        <label className="text-sm">
-                            <span className="block text-neutral-500">Email</span>
-                            <input
-                                type="email"
-                                name="email"
-                                required
-                                className="mt-1 rounded border px-3 py-2"
-                            />
-                        </label>
-                        <label className="text-sm">
-                            <span className="block text-neutral-500">Role</span>
-                            <select name="role" defaultValue="member" className="mt-1 rounded border px-3 py-2">
-                                <option value="viewer">viewer</option>
-                                <option value="finance">finance</option>
-                                <option value="restricted">restricted</option>
-                                <option value="developer">developer</option>
-                                <option value="member">member</option>
-                                <option value="manager">manager</option>
-                                <option value="admin">admin</option>
-                                <option value="owner">owner</option>
-                                {roles.map((role) => (
-                                    <option key={role.slug} value={role.role}>
-                                        {role.name} ({role.base_role})
-                                    </option>
+                                        )}
+                                    </div>
                                 ))}
-                            </select>
-                        </label>
-                        <button type="submit" className="rounded-lg border px-3 py-2 text-sm font-medium">
-                            Invite
-                        </button>
-                    </form>
+                            </div>
+                        )}
 
-                    {invitations.length === 0 ? (
-                        <p className="mt-3 text-sm text-neutral-500">No pending invitations.</p>
-                    ) : (
-                        <table className="mt-4 w-full text-left text-sm">
-                            <thead>
-                                <tr>
-                                    <th className="border-b py-2">Email</th>
-                                    <th className="border-b py-2">Role</th>
-                                    <th className="border-b py-2">Expires</th>
-                                    <th className="border-b py-2"></th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                {invitations.map((invitation) => (
-                                    <tr key={invitation.id}>
-                                        <td className="border-b py-2">{invitation.email}</td>
-                                        <td className="border-b py-2">{invitation.role}</td>
-                                        <td className="border-b py-2 font-mono text-xs">
-                                            {invitation.expires_at}
-                                        </td>
-                                        <td className="border-b py-2 text-right">
-                                            <div className="flex items-center justify-end gap-3">
-                                                <form
-                                                    method="post"
-                                                    action={`/organizations/${organization.slug}/invitations/${invitation.id}/resend`}
-                                                >
-                                                    <input type="hidden" name="_token" value={csrf_token} />
-                                                    <button type="submit" className="text-xs underline">
-                                                        Resend
-                                                    </button>
-                                                </form>
-                                                <form
-                                                    method="post"
-                                                    action={`/organizations/${organization.slug}/invitations/${invitation.id}/revoke`}
-                                                >
-                                                    <input type="hidden" name="_token" value={csrf_token} />
-                                                    <button type="submit" className="text-xs underline">
-                                                        Revoke
-                                                    </button>
-                                                </form>
-                                            </div>
-                                        </td>
-                                    </tr>
-                                ))}
-                            </tbody>
-                        </table>
-                    )}
-                </section>
-            ) : null}
+                        {can_manage_secrets && (
+                            <form
+                                method="post"
+                                action={`/organizations/${organization.slug}/secrets/add`}
+                                className="flex flex-wrap items-end gap-3 border-t border-white/8 pt-4"
+                            >
+                                <input type="hidden" name="_token" value={csrf_token} />
+                                <Field label="Key" className="min-w-[180px] flex-1">
+                                    <Input name="key" required className="ui-input-mono" />
+                                </Field>
+                                <Field label="Value" className="min-w-[220px] flex-1">
+                                    <Input name="value" className="ui-input-mono" />
+                                </Field>
+                                <button type="submit" className="ui-btn ui-btn-primary">
+                                    Save secret
+                                </button>
+                            </form>
+                        )}
+                    </div>
+                </Panel>
 
-            <section className="mt-10">
-                <h2 className="text-xl font-semibold">Applications</h2>
-                <ul className="mt-2 divide-y rounded-lg border">
-                    {applications.map((application) => (
-                        <li
-                            key={application.id}
-                            className="flex items-center justify-between p-3 text-sm"
-                        >
-                            <span className="font-medium">{application.name}</span>
-                            <a className="underline" href={`/applications/${application.slug}`}>
-                                Open
+                <Panel>
+                    <PanelHeader
+                        title="Members"
+                        description="Assign dashboard users to this organization and manage their roles."
+                        actions={
+                            <a
+                                className="ui-btn ui-btn-secondary ui-btn-sm"
+                                href={`/organizations/${organization.slug}/members/export`}
+                            >
+                                <Icon name="download" />
+                                Download members CSV
                             </a>
-                        </li>
-                    ))}
-                </ul>
-            </section>
+                        }
+                    />
+                    <div className="ui-panel-body flex flex-col gap-4">
+                        <form
+                            method="post"
+                            action={`/organizations/${organization.slug}/members`}
+                            className="flex flex-wrap items-end gap-3"
+                        >
+                            <input type="hidden" name="_token" value={csrf_token} />
+                            <Field label="User email" className="min-w-[220px] flex-1">
+                                <Input type="email" name="user" required />
+                            </Field>
+                            <Field label="Role" className="min-w-[180px]">
+                                <Select name="role" defaultValue="member">
+                                    <option value="viewer">viewer</option>
+                                    <option value="finance">finance</option>
+                                    <option value="restricted">restricted</option>
+                                    <option value="developer">developer</option>
+                                    <option value="member">member</option>
+                                    <option value="manager">manager</option>
+                                    <option value="admin">admin</option>
+                                    <option value="owner">owner</option>
+                                    {roles.map((role) => (
+                                        <option key={role.slug} value={role.role}>
+                                            {role.name} ({role.base_role})
+                                        </option>
+                                    ))}
+                                </Select>
+                            </Field>
+                            <button type="submit" className="ui-btn ui-btn-primary">
+                                Add
+                            </button>
+                        </form>
 
-            <AuditTimeline entries={activity} csvHref={`/organizations/${organization.slug}/activity.csv`} showSubject />
-        </main>
+                        {members.length === 0 ? (
+                            <EmptyState
+                                title="No members yet."
+                                description="Add a dashboard user by email and assign a role."
+                            />
+                        ) : (
+                            <div className="ui-table-wrap">
+                                <table className="ui-table">
+                                    <thead>
+                                        <tr>
+                                            <th>Member</th>
+                                            <th>Role</th>
+                                            <th className="text-right">Actions</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {members.map((member) => (
+                                            <tr key={member.id}>
+                                                <td>
+                                                    <span className="font-[560] text-[var(--ink)]">
+                                                        {member.user?.name ?? 'Unknown'}
+                                                    </span>
+                                                    <span className="ui-mono ml-2 text-[var(--ink-muted)]">
+                                                        {member.user?.email}
+                                                    </span>
+                                                </td>
+                                                <td>
+                                                    <form
+                                                        method="post"
+                                                        action={`/organizations/${organization.slug}/members/${member.id}`}
+                                                        className="flex items-center gap-2 whitespace-nowrap"
+                                                    >
+                                                        <input
+                                                            type="hidden"
+                                                            name="_token"
+                                                            value={csrf_token}
+                                                        />
+                                                        <Select
+                                                            name="role"
+                                                            defaultValue={member.role}
+                                                            style={{
+                                                                width: 160,
+                                                                height: 32,
+                                                                minHeight: 32,
+                                                                fontSize: 12.5,
+                                                            }}
+                                                        >
+                                                            <option value="viewer">viewer</option>
+                                                            <option value="finance">finance</option>
+                                                            <option value="restricted">
+                                                                restricted
+                                                            </option>
+                                                            <option value="developer">
+                                                                developer
+                                                            </option>
+                                                            <option value="member">member</option>
+                                                            <option value="manager">manager</option>
+                                                            <option value="admin">admin</option>
+                                                            <option value="owner">owner</option>
+                                                            {roles.map((role) => (
+                                                                <option key={role.slug} value={role.role}>
+                                                                    {role.name} ({role.base_role})
+                                                                </option>
+                                                            ))}
+                                                        </Select>
+                                                        <button
+                                                            type="submit"
+                                                            className="ui-btn ui-btn-secondary ui-btn-sm"
+                                                        >
+                                                            Save
+                                                        </button>
+                                                    </form>
+                                                </td>
+                                                <td className="text-right">
+                                                    <form
+                                                        method="post"
+                                                        action={`/organizations/${organization.slug}/members/${member.id}/delete`}
+                                                        className="inline-block"
+                                                        onSubmit={(event) => {
+                                                            if (
+                                                                !window.confirm(
+                                                                    `Remove ${member.user?.email}?`,
+                                                                )
+                                                            ) {
+                                                                event.preventDefault();
+                                                            }
+                                                        }}
+                                                    >
+                                                        <input
+                                                            type="hidden"
+                                                            name="_token"
+                                                            value={csrf_token}
+                                                        />
+                                                        <button
+                                                            type="submit"
+                                                            className="ui-btn ui-btn-danger ui-btn-sm"
+                                                        >
+                                                            Remove
+                                                        </button>
+                                                    </form>
+                                                </td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                            </div>
+                        )}
+                    </div>
+                </Panel>
+
+                <Panel>
+                    <PanelHeader
+                        title="Custom roles"
+                        description={
+                            'Named roles backed by a built-in role. Assign them as custom:<slug> in the member and invitation forms.'
+                        }
+                    />
+                    <div className="ui-panel-body flex flex-col gap-4">
+                        {can_invite ? (
+                            <form
+                                method="post"
+                                action={`/organizations/${organization.slug}/roles`}
+                                className="flex flex-wrap items-end gap-3"
+                            >
+                                <input type="hidden" name="_token" value={csrf_token} />
+                                <Field label="Name" className="min-w-[180px] flex-1">
+                                    <Input
+                                        type="text"
+                                        name="name"
+                                        placeholder="Release manager"
+                                        required
+                                    />
+                                </Field>
+                                <Field label="Base role" className="min-w-[160px]">
+                                    <Select name="base_role" defaultValue="developer">
+                                        <option value="viewer">viewer</option>
+                                        <option value="finance">finance</option>
+                                        <option value="restricted">restricted</option>
+                                        <option value="developer">developer</option>
+                                        <option value="member">member</option>
+                                        <option value="manager">manager</option>
+                                    </Select>
+                                </Field>
+                                <Field
+                                    label="Permissions"
+                                    help="Comma-separated; blank copies the base role's defaults."
+                                    className="min-w-[260px] flex-1"
+                                >
+                                    <Input
+                                        type="text"
+                                        name="permissions"
+                                        placeholder="deployments:deploy, applications:write"
+                                        className="ui-input-mono"
+                                    />
+                                </Field>
+                                <button type="submit" className="ui-btn ui-btn-primary">
+                                    Create
+                                </button>
+                            </form>
+                        ) : null}
+                        {roles.length === 0 ? (
+                            <EmptyState
+                                title="None yet."
+                                description="Create a custom role to grant a named subset of permissions."
+                            />
+                        ) : (
+                            <div className="ui-table-wrap">
+                                <table className="ui-table">
+                                    <thead>
+                                        <tr>
+                                            <th>Name</th>
+                                            <th>Assigned as</th>
+                                            <th>Base</th>
+                                            <th>Permissions</th>
+                                            <th className="text-right">Actions</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {roles.map((role) => (
+                                            <tr key={role.slug}>
+                                                <td className="font-[560] text-[var(--ink)]">
+                                                    {role.name}
+                                                </td>
+                                                <td className="ui-mono">{role.role}</td>
+                                                <td>{role.base_role}</td>
+                                                <td>
+                                                    <form
+                                                        method="post"
+                                                        action={`/organizations/${organization.slug}/roles/${role.slug}/permissions`}
+                                                        className="flex items-center gap-2 whitespace-nowrap"
+                                                    >
+                                                        <input
+                                                            type="hidden"
+                                                            name="_token"
+                                                            value={csrf_token}
+                                                        />
+                                                        <Input
+                                                            type="text"
+                                                            name="permissions"
+                                                            defaultValue={role.permissions.join(
+                                                                ', ',
+                                                            )}
+                                                            className="ui-input-mono"
+                                                            style={{
+                                                                width: 230,
+                                                                height: 32,
+                                                                minHeight: 32,
+                                                                fontSize: 12,
+                                                            }}
+                                                        />
+                                                        <button
+                                                            type="submit"
+                                                            className="ui-btn ui-btn-secondary ui-btn-sm"
+                                                        >
+                                                            Save
+                                                        </button>
+                                                    </form>
+                                                </td>
+                                                <td className="text-right">
+                                                    {can_invite ? (
+                                                        <form
+                                                            method="post"
+                                                            action={`/organizations/${organization.slug}/roles/${role.slug}/delete`}
+                                                            className="inline-block"
+                                                            onSubmit={(event) => {
+                                                                if (
+                                                                    !window.confirm(
+                                                                        `Delete ${role.name}?`,
+                                                                    )
+                                                                ) {
+                                                                    event.preventDefault();
+                                                                }
+                                                            }}
+                                                        >
+                                                            <input
+                                                                type="hidden"
+                                                                name="_token"
+                                                                value={csrf_token}
+                                                            />
+                                                            <button
+                                                                type="submit"
+                                                                className="ui-btn ui-btn-danger ui-btn-sm"
+                                                            >
+                                                                Delete
+                                                            </button>
+                                                        </form>
+                                                    ) : null}
+                                                </td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                            </div>
+                        )}
+                    </div>
+                </Panel>
+
+                {can_invite ? (
+                    <Panel>
+                        <PanelHeader
+                            title="Invitations"
+                            description="Invite people by email and manage pending one-time links."
+                            actions={
+                                <a
+                                    className="ui-btn ui-btn-secondary ui-btn-sm"
+                                    href={`/organizations/${organization.slug}/invitations/export`}
+                                >
+                                    <Icon name="download" />
+                                    Download invitations CSV
+                                </a>
+                            }
+                        />
+                        <div className="ui-panel-body flex flex-col gap-4">
+                            <form
+                                method="post"
+                                action={`/organizations/${organization.slug}/invitations`}
+                                className="flex flex-wrap items-end gap-3"
+                            >
+                                <input type="hidden" name="_token" value={csrf_token} />
+                                <Field label="Email" className="min-w-[220px] flex-1">
+                                    <Input type="email" name="email" required />
+                                </Field>
+                                <Field label="Role" className="min-w-[180px]">
+                                    <Select name="role" defaultValue="member">
+                                        <option value="viewer">viewer</option>
+                                        <option value="finance">finance</option>
+                                        <option value="restricted">restricted</option>
+                                        <option value="developer">developer</option>
+                                        <option value="member">member</option>
+                                        <option value="manager">manager</option>
+                                        <option value="admin">admin</option>
+                                        <option value="owner">owner</option>
+                                        {roles.map((role) => (
+                                            <option key={role.slug} value={role.role}>
+                                                {role.name} ({role.base_role})
+                                            </option>
+                                        ))}
+                                    </Select>
+                                </Field>
+                                <button type="submit" className="ui-btn ui-btn-primary">
+                                    Invite
+                                </button>
+                            </form>
+
+                            {invitations.length === 0 ? (
+                                <p className="text-xs text-[var(--ink-muted)]">
+                                    No pending invitations.
+                                </p>
+                            ) : (
+                                <div className="ui-table-wrap">
+                                    <table className="ui-table">
+                                        <thead>
+                                            <tr>
+                                                <th>Email</th>
+                                                <th>Role</th>
+                                                <th>Expires</th>
+                                                <th className="text-right">Actions</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            {invitations.map((invitation) => (
+                                                <tr key={invitation.id}>
+                                                    <td>{invitation.email}</td>
+                                                    <td>{invitation.role}</td>
+                                                    <td className="ui-mono whitespace-nowrap text-[var(--ink-muted)]">
+                                                        {invitation.expires_at}
+                                                    </td>
+                                                    <td className="text-right">
+                                                        <div className="flex items-center justify-end gap-2 whitespace-nowrap">
+                                                            <form
+                                                                method="post"
+                                                                action={`/organizations/${organization.slug}/invitations/${invitation.id}/resend`}
+                                                            >
+                                                                <input
+                                                                    type="hidden"
+                                                                    name="_token"
+                                                                    value={csrf_token}
+                                                                />
+                                                                <button
+                                                                    type="submit"
+                                                                    className="ui-btn ui-btn-secondary ui-btn-sm"
+                                                                >
+                                                                    Resend
+                                                                </button>
+                                                            </form>
+                                                            <form
+                                                                method="post"
+                                                                action={`/organizations/${organization.slug}/invitations/${invitation.id}/revoke`}
+                                                            >
+                                                                <input
+                                                                    type="hidden"
+                                                                    name="_token"
+                                                                    value={csrf_token}
+                                                                />
+                                                                <button
+                                                                    type="submit"
+                                                                    className="ui-btn ui-btn-danger ui-btn-sm"
+                                                                >
+                                                                    Revoke
+                                                                </button>
+                                                            </form>
+                                                        </div>
+                                                    </td>
+                                                </tr>
+                                            ))}
+                                        </tbody>
+                                    </table>
+                                </div>
+                            )}
+                        </div>
+                    </Panel>
+                ) : null}
+
+                <Panel>
+                    <PanelHeader title="Applications" />
+                    <div className="ui-panel-body">
+                        {applications.length === 0 ? (
+                            <EmptyState
+                                title="No applications yet"
+                                description="Applications in this organization will appear here."
+                            />
+                        ) : (
+                            <div className="ui-list">
+                                {applications.map((application) => (
+                                    <div key={application.id} className="ui-list-row">
+                                        <span className="text-[13px] font-[560] text-[var(--ink)]">
+                                            {application.name}
+                                        </span>
+                                        <Link
+                                            href={`/applications/${application.slug}`}
+                                            className="ui-btn ui-btn-secondary ui-btn-sm"
+                                        >
+                                            Open
+                                            <Icon name="arrow-right" />
+                                        </Link>
+                                    </div>
+                                ))}
+                            </div>
+                        )}
+                    </div>
+                </Panel>
+            </div>
+
+            <AuditTimeline
+                entries={activity}
+                csvHref={`/organizations/${organization.slug}/activity.csv`}
+                showSubject
+            />
+        </Page>
     );
 }

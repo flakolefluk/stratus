@@ -1,3 +1,7 @@
+import { Link } from '@inertiajs/react';
+
+import { Page, PageHeader } from '../../components/ui';
+
 export default function CommandLogs({
     environment,
     name,
@@ -8,15 +12,22 @@ export default function CommandLogs({
     logs: string;
 }) {
     return (
-        <main className="mx-auto max-w-4xl p-8">
-            <a className="text-sm underline" href={`/environments/${environment.slug}`}>
-                {environment.name}
-            </a>
-            <h1 className="mt-4 text-2xl font-semibold">Command logs</h1>
-            <p className="mt-1 font-mono text-xs text-neutral-500">{name}</p>
-            <pre className="mt-6 overflow-x-auto rounded-lg border bg-neutral-950 p-4 text-xs text-neutral-100">
-                {logs || 'No output yet.'}
-            </pre>
-        </main>
+        <Page narrow>
+            <div className="ui-crumbs">
+                <Link className="ui-link" href={`/environments/${environment.slug}`}>
+                    {environment.name}
+                </Link>
+                <span>/</span>
+                <span className="text-[var(--ink-muted)]">Command logs</span>
+            </div>
+
+            <PageHeader
+                eyebrow="Environment"
+                title="Command logs"
+                subtitle={<span className="ui-mono">{name}</span>}
+            />
+
+            <pre className="mt-6 max-h-[70vh]">{logs || 'No output yet.'}</pre>
+        </Page>
     );
 }

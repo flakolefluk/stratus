@@ -14544,3 +14544,49 @@ Verification (2026-12-18, live dev stack):
   and the new `/definitely-not-a-page` Error page verified.
 - Status: **awaiting owner approval** — `docs/23` UI checkbox remains
   unchecked; no tag/release created.
+
+## Form-first operator UI pass 2 — all remaining pages migrated (awaiting owner approval)
+
+Migrated the remaining 31 Inertia scaffold pages plus the shared
+`ResourceGrants` component onto the shared dark operator shell/components:
+
+- Environments: `Show` (deploy, canary, maintenance, commands, failed jobs,
+  sizing, scaling/scheduler, domains, linked resources, Reverb, runtime,
+  doctor, deploy hook, access, releases, variables/secrets, previews, activity,
+  etc.) and `Logs`, `Deployments`, `VariablesDiff`, `Compare`, `Metrics`,
+  `Events`, `CommandLogs`.
+- Organizations: `Show` (quotas, usage, audit webhooks/exports, secrets,
+  members, custom roles, git providers, invitations, applications, activity)
+  and `Index`; `Invitations/Accept` + `Invalid`.
+- Data: `Databases/Show` + `Backups`, `Caches/Show`, `Queues/Show`, plus
+  `ResourceGrants` access panels.
+- Applications: `Resources`, `Import`, `Notifications`; `Buckets/Show`.
+- Operations: `Routes/Index` (actions kept inline/aligned), `Schedules/Index`,
+  `Audit/Index`, `Usage`, `Search/Index`.
+- Delivery/ops: `Deployments/Show` + `Logs`, `Previews/Show`,
+  `Notifications/Index`, `Platform/Index`, `Profile`.
+
+Every page now uses `Page`/`PageHeader`/crumbs, panels/forms/fields with
+labels/hints/help, shared badges/tables/lists/alerts/empty states, Inertia
+`Link` for internal navigation, and pill `.ui-btn` variants for every action
+(no underlined text buttons). All form field names, actions, methods, CSRF
+hidden inputs, confirm handlers, required/min/disabled/defaults, query params,
+and hrefs were diffed against `HEAD` (0 missing fields/actions across the 31
+files).
+
+Verification (2026-12-18, live dev stack):
+
+- `npm run types:check` and `npm run build` passed; control plane restarted on
+  the new asset manifest (`/up` 200).
+- No legacy `mx-auto max-w` wrappers, `underline` classes, old light colour
+  utilities, or non-`ui-btn` action buttons remain in pages/components.
+- Headless Chrome crawl of all migrated routes (dashboard, application,
+  resources, import, environment + deployments/logs/events, preview,
+  deployment + logs, approvals, routes, schedules, organizations/organization,
+  users, usage, audit, notifications, platform, tokens, profile, search):
+  0 console/runtime errors, no horizontal overflow; screenshots (desktop
+  + mobile) refreshed locally under `/tmp/stratus-ui-shots/`.
+- `Route` row TLS actions aligned inline; `Platform` deliveries link moved to
+  header action; environment/organization long-form sections visually reviewed.
+- Status: **awaiting final owner approval** — UI gate checkbox in `docs/23`
+  remains unchecked; local commits only, not pushed/tagged yet.
