@@ -79,6 +79,7 @@ def main() -> int:
     check("ghcr.io/flakolefluk/stratus/charts/stratus@" in workflow, "chart job should sign the OCI chart digest")
     check("STRATUS_COSIGN_IDENTITY_REGEXP" in workflow, "workflow should pin the expected OIDC identity regexp")
     check("helm registry login ghcr.io" in workflow, "chart job should log in to GHCR with GITHUB_TOKEN")
+    check(workflow.count("docker/login-action@v3") == 4, "every publishing job should write GHCR docker auth for cosign")
     check('"deploy/helm/**"' in workflow, "chart changes should trigger the Images workflow")
     check("chart=" in workflow, "changes job should expose a chart output")
     check("chart-digest.txt" in chart_publish, "chart-publish should persist the pushed digest")
