@@ -5437,11 +5437,39 @@ vertical slice.
 > new starts, so a running loop finishes) and stops on a no-commit iteration.
 > See `docs/09-session-performance.md` → **Ralph mode**.
 >
-> **Next candidate (loop 839):** none unblocked. Remaining work is blocked or
-> awaiting an owner decision: first real `v0.1.0` tag push and legacy GHCR tag
-> cleanup (owner decision), real-host first install, multi-node/HA validation,
-> public ACME/DNS credentials, and shared Reverb presence. A fresh loop should
-> exit with `NO_UNBLOCKED_CANDIDATES` unless the owner unlocks one.
+> **Next candidates (loop 839+):** the release workflow, local release dry
+> run, offline release verifier, and full CI parity from loops 831-838 are
+> shipped locally. These code-only follow-ups are still unblocked:
+>
+> 1. **Dependency and image vulnerability scanning gate.** Add a CVE/SCA
+>    scan (for example Trivy/Grype against built images or the CycloneDX SBOM
+>    plus `cargo audit`/`npm audit` where practical) with an explicit
+>    severity/failure policy, wire it into CI/Images/Release (e.g. Trivy
+>    action), document thresholds in `docs/20`/`docs/23`/`docs/38`, and test
+>    the workflow assertions. SBOM and secret-scan exist; no CVE check yet.
+> 2. **Pin GitHub Actions to full commit SHAs.** The Node 24 upgrade moved
+>    workflows to major tags (`checkout@v7`, `upload-artifact@v7`,
+>    `setup-go@v7`, `setup-helm@v5`, `docker/*@v4`, `cosign-installer@v4.1.4`,
+>    `download-artifact@v8`); pin every `uses:` to the resolved commit SHA
+>    with a version comment, update workflow snapshot tests, and document the
+>    update procedure (actionlint + CI).
+> 3. **Legacy GHCR tag cleanup tooling.** Add a reviewed script or
+>    workflow_dispatch job to delete pre-policy GHCR tags/versions (`0.1.0`,
+>    short `sha-*`, chart `0.1.0`) while protecting release tags and base
+>    images; execution still needs owner go-ahead and `delete:packages`.
+> 4. **Publishing workflow ergonomics/speed (optional).** Add
+>    `workflow_dispatch` inputs to select images / opt into force-all instead
+>    of always rebuilding all, and/or native arm64 runners/build caching to
+>    shorten full multi-arch publishes.
+> 5. **Base-image digest pinning in runtime specs (optional).** Release
+>    manifests already record base-image digests; pin Rust/PHP base images by
+>    digest in runtime specs when ready.
+>
+> **Still blocked/owner-bound:** first real `v0.1.0` tag push and legacy tag
+> cleanup execution (owner decision), real-host cold install/acceptance,
+> multi-node/HA validation, public ACME/DNS credentials, Zot/BuildKit
+> install-path decision, and shared Reverb presence. If no candidate above is
+> wanted, a fresh loop should exit with `NO_UNBLOCKED_CANDIDATES`.
 >
 > **Shipped at loop 838:** verification index refresh — `docs/19` now indexes
 > loops 831-837 with current `docs/07` offsets; added the docs-only loop 832
