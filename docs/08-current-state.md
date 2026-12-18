@@ -232,6 +232,7 @@
 > - **827** keyless cosign signing/verification in Images + chart OCI publishing to GHCR (images and chart signed by digest with GitHub OIDC, verified with exact workflow identity; chart job uploads release artifacts; local Zot publish + real cosign sign/verify + script tests)
 - **828** published GHCR install rehearsal (`make ghcr-rehearsal` script + offline test, signed OCI chart keyless verified and installed pinned by digest on kind, all four image digests pinned, health/gateway/operator/wake-proxy smoke checks, cleanup; signed chart/wake-proxy/rust/php-8.5-fpm verified keyless)
 - **829** CycloneDX SBOM attestations (`scripts/cosign-release.sh attest-sbom`/`verify-sbom`, Images workflow attests+verifies SBOM for every published image and the OCI chart keyless, local Zot live attest/verify/negative checks, docs)
+- **830** milestone push of 828/829 + published GHCR verification (CI 50296267864 and chart-only Images 50296267692 green; keyless `verify-sbom` on GHCR chart `sha256:9d661011…` decoded CycloneDX 1.5/789 components; keyless signatures verified for operator `33974906…`, gateway `0260e33d…`, wake-proxy `d11cecac…`; control-plane multi-arch still building so install rehearsal waits)
 
 > Remaining v1.0: a real host and multi-node HA (keyless cosign shipped loop 827).
 >
@@ -284,7 +285,14 @@
   `Images` workflow results are recorded on `main`; `make ci` and `make doctor`
   remain the local release gate (both passed loop 807/824, and `make ci` local
   passed loop 826 after the GHCR switch). The Images workflow publishes
-  `ghcr.io/flakolefluk/stratus/*` on pushes to `main`.
+  `ghcr.io/flakolefluk/stratus/*` on pushes to `main`. Loop 830 pushed
+  828/829 (`ef908e9`); CI **50296267864** and chart-only Images
+  **50296267692** passed, keyless `verify-sbom` verified the published chart
+  `sha256:9d661011…` (CycloneDX 1.5, 789 components), and keyless signatures
+  verified for operator `33974906…`, gateway `0260e33d…`, and wake-proxy
+  `d11cecac…`. Images run **50289338178**'s control-plane multi-arch job
+  (started 11:50Z) was still building at loop close, so the signed
+  `0.1.0` control-plane digest and the default-verified rehearsal await it.
 - **Live dev environment:** kind `stratus` (v1.32.2), one operator process, one
   control plane (control plane restarted detached at loop 825 with the apex
   `www.` certificate SAN issuance source, rebuilt via watchdog on the SSD
@@ -419,6 +427,33 @@
   `make ci` had drifted since the earlier loops (6 files unformatted plus 8
   clippy warnings in control-plane/operator code); this loop fixed them and
   `make ci` now passes end to end.
+- **Loop 830 shipped:** verified the published GHCR supply-chain artifacts and
+  pushed the loop-828/829 milestone. Pushed `88130e4..ef908e9` to `main`; CI
+  run **50296267864** completed success and Images run **50296267692** (chart
+  job only, triggered by `scripts/cosign-release.sh`) completed success.
+  Keyless `scripts/cosign-release.sh verify-sbom` with `/tmp/cosign` exited 0
+  for chart `ghcr.io/flakolefluk/stratus/charts/stratus@sha256:9d661011cf6385fa6e1bfc6441cc264a51968b1e1c136e1fa2b6b76932faa48c`
+  and decoded a CycloneDX 1.5 predicate with 789 components (Fulcio identity
+  `https://github.com/flakolefluk/stratus/.github/workflows/images.yml@refs/heads/main`,
+  workflow SHA `ef908e9`); `verify` on the same digest also passed. Images run
+  **50289338178** finished gateway at 12:35Z, and keyless `verify` passed for
+  gateway `sha256:0260e33da84fc82634f250d98338640e5c564c9c02c6c798fd89ce47a8d30246`,
+  operator `sha256:339749062ea4bb374ab172c46302bf402526a028bca6189715cb37a517d3ea72`,
+  and wake-proxy `sha256:d11cecac45c2a32dcdea7c6799710b80087b28425c0c48332a3a25ccdb4e07f5`;
+  `verify-sbom` for gateway/wake-proxy reported `no matching attestations` as
+  expected (that run was dispatched before loop 829's attestation change).
+  The control-plane multi-arch job was still building after 52 minutes, so
+  `0.1.0` still resolves to the unsigned `sha256:91a44ccc…` digest and the
+  digest-pinned rehearsal cannot yet run with default image verification.
+  Offline `test-release-publishing.py`, `test-ghcr-rehearsal.py`, and
+  `test-php-image.py` pass; no source changes and no service rebuild/restart.
+  Final live state: 6 default pods, 0 Jobs, apps `[siren]`, Zot catalog
+  `[siren, stratus/php, stratus/rust]`, API health 401/200, staging
+  HTTP/HTTPS 200, disk **~2.9 GiB free** on `/` (kind node **~2.7 GiB**).
+  Next candidate: when Images run **50289338178**'s control-plane job finishes
+  and re-tags `0.1.0` with a signed digest, record the digest and rerun
+  `STRATUS_REHEARSAL_VERIFY_IMAGES=1 STRATUS_COSIGN=/tmp/cosign make
+  ghcr-rehearsal` (then remove the four pulled GHCR images from the kind node).
 - **Loop 829 shipped:** CycloneDX SBOM attestations for published images and
   the OCI chart. `scripts/cosign-release.sh` gained
   `attest-sbom <ref> <sbom.cdx.json>` and `verify-sbom <ref>` (keyless via

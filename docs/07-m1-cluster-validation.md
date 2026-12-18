@@ -13824,3 +13824,46 @@ Extended keyless supply-chain signing with CycloneDX SBOM attestations:
   `probe-attest` / `probe-chart` SSD directories and temp key/SBOM files;
   catalog restored to `[siren, stratus/php, stratus/rust]`. No kind stack
   services were restarted or rebuilt.
+
+## Published GHCR SBOM attestation and signed image verification (loop 830)
+
+Verified the loop-829 keyless attestation and loop-827 keyless signing against
+the **published** GHCR artifacts (no source changes):
+
+- **Milestone push:** pushed the loop-828/829 commits (`88130e4..ef908e9`) to
+  `main`; `CI` run **50296267864** completed success and `Images` run
+  **50296267692** completed success (chart job only, since only
+  `scripts/cosign-release.sh` and workflow/test scripts changed).
+- **Published chart SBOM attestation:** `scripts/chart-publish.sh` republished
+  chart `0.1.0` as `ghcr.io/flakolefluk/stratus/charts/stratus@sha256:9d661011cf6385fa6e1bfc6441cc264a51968b1e1c136e1fa2b6b76932faa48c`
+  and the `Images` chart job ran `attest-sbom` + `verify-sbom` keyless.
+  `STRATUS_COSIGN=/tmp/cosign bash scripts/cosign-release.sh verify-sbom
+  ghcr.io/flakolefluk/stratus/charts/stratus@sha256:9d661011…` exited 0 and
+  decoded a CycloneDX 1.5 predicate with 789 components (verified Fulcio
+  certificate identity
+  `https://github.com/flakolefluk/stratus/.github/workflows/images.yml@refs/heads/main`,
+  issuer `https://token.actions.githubusercontent.com`, workflow SHA
+  `ef908e93269c570499e677ccc0fa9ed241d2a0e9`); `verify` on the same digest
+  also verified keyless.
+- **Published first-party image signatures (`Images` run 50289338178):**
+  gateway finished at 12:35Z and joined operator and wake-proxy as signed
+  `0.1.0` digests, all verified keyless with `/tmp/cosign` through
+  `scripts/cosign-release.sh verify`:
+  - operator `sha256:339749062ea4bb374ab172c46302bf402526a028bca6189715cb37a517d3ea72`
+  - gateway `sha256:0260e33da84fc82634f250d98338640e5c564c9c02c6c798fd89ce47a8d30246`
+  - wake-proxy `sha256:d11cecac45c2a32dcdea7c6799710b80087b28425c0c48332a3a25ccdb4e07f5`
+  The control-plane multi-arch job was still building after 52 minutes
+  (loop-826's cold control-plane multi-arch job took 2h45m), so `0.1.0` still
+  resolves to the pre-signing control-plane digest `sha256:91a44ccc…` and the
+  full digest-pinned install rehearsal with default image verification cannot
+  run until that job finishes. Negative check: `verify-sbom` for
+  `gateway@sha256:0260e33d…` and `wake-proxy@sha256:d11cecac…` reported
+  `no matching attestations` (the multi-arch jobs in run 50289338178 were
+  dispatched before the loop-829 attestation workflow change; the next push
+  that builds images will attest them).
+- **Offline checks:** `python3 scripts/test-release-publishing.py`,
+  `scripts/test-ghcr-rehearsal.py`, and `scripts/test-php-image.py` pass.
+- **Live stack:** 6 default pods, 0 Jobs, apps `[siren]`, Zot catalog
+  `[siren, stratus/php, stratus/rust]`, `/api/health` **401/200**, staging
+  HTTP/HTTPS **200**, disk **~2.9 GiB free** on `/` and **~2.7 GiB** in the
+  kind node. No service rebuild or restart.
