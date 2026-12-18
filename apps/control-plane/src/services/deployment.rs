@@ -307,14 +307,15 @@ fn deploy_command(explicit: Option<&str>, plan: &BuildPlan, prebuilt: bool) -> O
     }
 }
 
-/// Registry pull secrets configured on an environment spec.
-fn pull_secrets_from(spec: &serde_json::Value) -> Option<Vec<LocalObjectReference>> {
+/// Registry pull secret names configured on an environment spec.
+fn pull_secrets_from(spec: &serde_json::Value) -> Option<Vec<String>> {
     let names = crate::services::environments::image_pull_secrets_from_spec(spec);
-    if names.is_empty() {
-        None
-    } else {
-        Some(names.into_iter().map(|name| LocalObjectReference { name }).collect())
-    }
+    (!names.is_empty()).then_some(names)
+}
+
+/// Convert pull secret names for a pod spec, where Kubernetes expects objects.
+fn local_pull_secrets(names: Option<Vec<String>>) -> Option<Vec<LocalObjectReference>> {
+    names.map(|names| names.into_iter().map(|name| LocalObjectReference { name }).collect())
 }
 
 /// Configured pull secrets plus the generated registry pull secret when the
@@ -324,12 +325,13 @@ async fn pull_secrets_for_image(
     namespace: &str,
     spec: &serde_json::Value,
     image: &str,
-) -> Result<Option<Vec<LocalObjectReference>>, String> {
+) -> Result<Option<Vec<String>>, String> {
     let mut secrets = pull_secrets_from(spec).unwrap_or_default();
-    if let Some(name) = crate::services::registry::ensure_pull_secret(client, namespace, image).await? {
-        if !secrets.iter().any(|reference| reference.name == name) {
-            secrets.push(LocalObjectReference { name });
-        }
+    let generated = crate::services::registry::ensure_pull_secret(client, namespace, image).await?;
+    if let Some(name) = generated
+        && !secrets.iter().any(|existing| existing == &name)
+    {
+        secrets.push(name);
     }
     Ok((!secrets.is_empty()).then_some(secrets))
 }
@@ -345,8 +347,9 @@ impl DeployTarget for OperatorDeployTarget {
             return Ok(());
         };
 
-        let pull_secrets =
-            pull_secrets_for_image(&self.client, &self.namespace, &environment.data, &build.image).await?;
+        let pull_secrets = local_pull_secrets(
+            pull_secrets_for_image(&self.client, &self.namespace, &environment.data, &build.image).await?,
+        );
 
         // A staged command applies to the deployment that stages it, exactly
         // like staged variables: the command runs before the rollout patch.
@@ -687,7 +690,8 @@ impl DeployTarget for OperatorDeployTarget {
                         .unwrap_or("main")
                 )
             });
-        let pull_secrets = pull_secrets_for_image(&self.client, &self.namespace, &environment.data, &image).await?;
+        let pull_secrets =
+            local_pull_secrets(pull_secrets_for_image(&self.client, &self.namespace, &environment.data, &image).await?);
 
         let env = environment
             .data
@@ -843,7 +847,8 @@ impl DeployTarget for OperatorDeployTarget {
         else {
             return Ok(None);
         };
-        let pull_secrets = pull_secrets_for_image(&self.client, &self.namespace, &environment.data, image).await?;
+        let pull_secrets =
+            local_pull_secrets(pull_secrets_for_image(&self.client, &self.namespace, &environment.data, image).await?);
         let env = environment
             .data
             .pointer("/spec/env")
@@ -985,7 +990,8 @@ impl DeployTarget for OperatorDeployTarget {
 #[cfg(test)]
 mod tests {
     use super::{
-        deploy_command, duration_bucket, duration_summary, pull_secrets_from, rollout_failed, staged_or_applied,
+        deploy_command, duration_bucket, duration_summary, local_pull_secrets, pull_secrets_from, rollout_failed,
+        staged_or_applied,
     };
     use crate::services::build::plan_for;
     use k8s_openapi::api::apps::v1::{DeploymentCondition, DeploymentStatus};
@@ -1032,7 +1038,12 @@ mod tests {
     fn maps_spec_pull_secrets_for_command_jobs() {
         let spec = serde_json::json!({ "imagePullSecrets": ["production-registry"] });
         let secrets = pull_secrets_from(&spec).expect("pull secrets");
-        assert_eq!(secrets[0].name, "production-registry");
+        assert_eq!(secrets, vec!["production-registry"]);
+        let cr_spec = serde_json::json!({ "imagePullSecrets": secrets });
+        assert_eq!(cr_spec["imagePullSecrets"][0], "production-registry");
+
+        let local = local_pull_secrets(pull_secrets_from(&spec)).expect("local pull secrets");
+        assert_eq!(local[0].name, "production-registry");
 
         assert!(pull_secrets_from(&serde_json::json!({})).is_none());
     }

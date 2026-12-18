@@ -242,8 +242,10 @@ when enabled; external mode wires `STRATUS_REGISTRY`, `STRATUS_REGISTRY_URL`,
   rebuild/redeploy existing environments after switching.
 
 > Live authenticated build/push/pull end-to-end validation against a private
-> registry is tracked in `docs/08`/`docs/23`; the bundled-Zot default is the
-> supported single-host path for the first cold install.
+> registry was verified on kind in loop 845 (authenticated Zot, pushed PHP
+> fixture image, generated `stratus-registry-pull`, `/up` + `/fixture` through
+> the gateway; see `docs/07`). The bundled-Zot default remains the supported
+> single-host path for the first cold install.
 
 Rehearse the published release on a local kind cluster before installing on a
 real host: `scripts/rehearse-ghcr-install.sh` (`make ghcr-rehearsal`) resolves

@@ -22,8 +22,8 @@
   release manifest via `STRATUS_BASE_IMAGE_MANIFEST` (runtime specs declare
   their manifest keys; malformed manifests fail closed and explicit registry
   overrides still win; loop 843).
-- [ ] **decision made (ADR-0012) — hardening shipped, live private-registry
-  proof pending** Put Zot/BuildKit in the install path: bundled Zot + rootless
+- [x] **decision made (ADR-0012) — hardening and live private-registry proof
+  done** Put Zot/BuildKit in the install path: bundled Zot + rootless
   BuildKit is the default for single-host/quickstart installs
   (single-cluster/non-HA), while external registry/BuildKit is a first-class
   configurable mode (`registry.enabled=false` + `registry.url`,
@@ -33,8 +33,10 @@
   pull secret attachment to environment CR/pods/command Jobs, buildkitd
   HTTP/CA for push + base-image hosts, k3s installer
   `STRATUS_REGISTRY_MODE=external`/`STRATUS_BUILDKIT_*` flags, and
-  chart/installer tests; live Job manifest + auth Secret verified, full
-  authenticated push/pull deploy still needs a clean live run.
+  chart/installer tests. Loop 845 completed the live authenticated proof:
+  fixed the pull-secret `string_data` encoding and the CR `[]string`
+  `imagePullSecrets` shape, then built/pushed/pulled a PHP fixture through an
+  authenticated Zot and served `/up` + `/fixture` via the gateway.
 - [x] Keyless cosign signing and verification: the `Images` workflow signs
   every pushed image (runtime + base) and the published OCI chart keyless with
   GitHub Actions OIDC (Fulcio/Rekor), verifies each signature against the exact

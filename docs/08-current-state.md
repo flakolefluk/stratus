@@ -1,6 +1,6 @@
 # Current state and session handoff
 
-> Snapshot: **2026-12-18** (loop 843). Local kind validation environment.
+> Snapshot: **2026-12-18** (loop 845). Local kind validation environment.
 > This file is the source of truth for resuming work after a context
 > compaction or a machine restart.
 
@@ -248,6 +248,8 @@
 - **843** base-image digest pinning from release manifests (`STRATUS_BASE_IMAGE_MANIFEST`; runtime specs declare `base_image_manifest_key`; control plane parses `release.base_images` fail-closed, pins Rust/PHP `FROM ...@sha256:...` unless explicit registry override wins; build-plan API exposes `base_image`; deploy preflight rejects bad manifests with 422; live kind API/cleanup verified)
 - **844** external application-registry mode hardening: build Job push credentials via `DOCKER_CONFIG` (`config.json` Secret), registry CA/insecure buildkitd config for push + base-image hosts, automatic `stratus-registry-pull` dockerconfigjson Secret attached to deployed environment specs/pods/command Jobs, chart `registry.credentials`/`apiUrl`/`insecure`/`caCert` wiring, k3s installer `STRATUS_REGISTRY_MODE=external`/`STRATUS_BUILDKIT_*` flags, build-plan uses configured registry, chart/installer tests; live Job manifest + auth Secret verified, full authenticated push/pull deploy pending (kind node disk exhaustion/OrbStack stop during probe)
 
+> - **845** authenticated external-registry push/pull deploy proof (pull-secret `string_data` + Environment CR `imagePullSecrets` string-list fixes, live authenticated Zot build/push, generated pull secret, `/up` + `/fixture` via gateway, kind node containerd snapshot repair)
+>
 > Remaining v1.0: a real host and multi-node HA (keyless cosign shipped loop 827).
 >
 > The agent-first interface is live for **external** agents and has grown into
@@ -386,7 +388,17 @@
   rebuilt at loop 800 with the same `/tmp/stratus-key` (mode 0600; the loop-767
   rotation rehearsal ended restored to the original K0 key and no previous
   key); kubectl context
-  `kind-stratus`. Failure/recovery procedures live in
+  `kind-stratus`. Loop 845 rebuilt/restarted the control plane (pull-secret and CR
+  `imagePullSecrets` fixes), verified authenticated external-registry
+  build/push/pull against a throwaway authenticated Zot on 5051 (app
+  `loop845-ext`, deployment 413, `/up` + `/fixture` 200 through the gateway),
+  then stopped that Zot/git daemon and restored the original
+  `/tmp/start-cp-keyfile.sh` launcher. Kind node containerd snapshot dirs
+  `6268`–`6271` were restored from content blobs with xattrs/capabilities
+  (`newuidmap`/`newgidmap`) and `moby/buildkit:rootless` re-imported; 6 default
+  pods, 0 Jobs, apps `[siren]`, Zot 5050 catalog `[siren, stratus/buildkit,
+  stratus/php, stratus/rust]`, host `/` **~5.5 GiB free**, node `/var` **~4.9
+  GiB free**. Failure/recovery procedures live in
   `docs/36-operations-runbook.md`. Migrations through `2027_03_19` are applied (`actor`,
   token `budget`, `approvals` + `consumed_at`, token `require_approval`, org
   `api_request_budget`, `last_used_client`, `previous_token_hash`,
@@ -5615,27 +5627,28 @@ vertical slice.
 > new starts, so a running loop finishes) and stops on a no-commit iteration.
 > See `docs/09-session-performance.md` → **Ralph mode**.
 >
-> **Next candidate (loop 845+):** **finish live external/private-registry
-> validation** for the loop-844 external application-registry hardening:
-> serve a local authenticated Zot (host port 5051) and a throwaway PHP fixture
-> with `STRATUS_REGISTRY=host.docker.internal:5051`,
-> `STRATUS_REGISTRY_USERNAME`/`STRATUS_REGISTRY_PASSWORD`,
-> `STRATUS_REGISTRY_INSECURE=true` to prove an authenticated in-cluster build
-> pushes the image, `stratus-registry-pull` is created and attached to the
-> Environment CR/pod, and `/up` serves through the gateway. Loop 844 already
-> shipped the code/chart/installer/tests and verified the build Job manifest
-> (`DOCKER_CONFIG=/run/stratus-registry`, `registry-auth` Secret volume,
-> correct push auth config) live; the full push/pull probe stopped at kind
-> node disk exhaustion and an OrbStack stop (node recovered, stale snapshot
-> 6271 recreated, `moby/buildkit:rootless` reloaded into kind).
-> Remaining items stay owner/environment-bound: first real `v0.1.0` tag push
-> (owner decision), real-host cold install/acceptance, multi-node/HA
-> validation, public ACME/DNS credentials, shared Reverb presence. Legacy
-> GHCR cleanup execution was approved and run on 2026-12-18 (plan
-> **50319525485**, apply **50319640187**: deleted 6 legacy versions; runtime
-> `0.1.0` tags remain on protected `main` versions until the next rebuild
-> moves `main`, then rerun plan/apply). A fresh loop should exit with
-> `NO_UNBLOCKED_CANDIDATES` only if no candidate above is wanted.
+> **Next candidate:** none unblocked. Loop 845 finished the last unblocked
+> item (authenticated external/private-registry live validation, including the
+> pull-secret `string_data` and CR `imagePullSecrets` string-list fixes).
+> Remaining items are owner/environment-bound: first real `v0.1.0` tag push
+> (owner decision; legacy `0.1.0` GHCR cleanup follow-up after `main` moves),
+> real-host cold install/acceptance, multi-node/HA validation, public ACME/DNS
+> credentials, and shared Reverb presence. A fresh loop should exit with
+> `NO_UNBLOCKED_CANDIDATES` unless a new unblocked candidate is added above.
+>
+> **Shipped at loop 845:** authenticated external-registry push/pull deploy
+> proof — fixed `registry::ensure_pull_secret` to use `string_data` (no
+> double base64) and `deployment` pull-secret names for Environment CR
+> `imagePullSecrets: []string` with pod-spec `LocalObjectReference` conversion
+> (control plane **382** tests, `fmt` clean). Live: authenticated throwaway
+> Zot 5051, stock-laravel fixture, deployment 413 pushed/pulled
+> `host.docker.internal:5051/loop845-ext:manual-413`, generated
+> `stratus-registry-pull` attached, `/up` + `/fixture` 200 via gateway; cleanup
+> removed app/DB/secret/images/Zot/git daemon and restored the original
+> launcher; staging HTTP/HTTPS 200, health 401/200, disk ~5.5 GiB `/` / ~4.9
+> GiB node. Also repaired missing kind node containerd snapshot dirs
+> `6268`–`6271` from content blobs with xattrs/caps and re-imported
+> `moby/buildkit:rootless`. Details in `docs/07`.
 >
 > **Shipped at loop 843:** base-image digest pinning from release manifests —
 > runtime-spec `base_image_manifest_key` declarations, fail-closed
@@ -6376,6 +6389,16 @@ vertical slice.
 > `deployment.config` directly yields ciphertext. Legacy plaintext passes
 > through, and decrypt tries `STRATUS_SECRET_KEY_PREVIOUS`, `APP_PREVIOUS_KEYS`,
 > then `APP_KEY`.
+>
+> **Missing kind node containerd snapshot dirs show up as pod mount
+> failures.** After a disk-full/restart episode,
+> `/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/<id>`
+> can be missing while metadata still references it; pods fail with `failed to
+> mount: no such file or directory` or `CreateContainerError`. Restore the
+> layer tar from the content store into that `fs` dir with `ctr -n k8s.io
+> content get <blob> | tar --xattrs --xattrs-include='*' --numeric-owner -xf -
+> -C <dir>/fs` (without xattrs `newuidmap`/`newgidmap` lose capabilities and
+> BuildKit fails `Could not set caps`), then reload/import the image.
 >
 > **Git builds run in a Job, not a BuildKit git context.** With
 > `--opt context=<git-url>#<ref>` the frontend always reads the repository's own

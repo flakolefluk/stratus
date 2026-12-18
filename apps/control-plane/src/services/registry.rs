@@ -12,7 +12,6 @@
 use std::collections::BTreeMap;
 
 use base64::Engine;
-use k8s_openapi::ByteString;
 use k8s_openapi::api::core::v1::Secret;
 use k8s_openapi::apimachinery::pkg::apis::meta::v1::ObjectMeta;
 use kube::api::{Api, Patch, PatchParams};
@@ -38,10 +37,10 @@ pub fn insecure() -> bool {
 /// Where the registry API lives. Image references use the registry host from
 /// `STRATUS_REGISTRY`, while the API itself may need a different address.
 fn base_url() -> String {
-    if let Ok(url) = std::env::var("STRATUS_REGISTRY_URL") {
-        if !url.trim().is_empty() {
-            return url;
-        }
+    if let Ok(url) = std::env::var("STRATUS_REGISTRY_URL")
+        && !url.trim().is_empty()
+    {
+        return url;
     }
     let scheme = if insecure() { "http" } else { "https" };
     format!("{scheme}://{}", host())
@@ -74,6 +73,30 @@ pub fn docker_config_json(host: &str, username: &str, password: &str) -> String 
     .to_string()
 }
 
+/// Kubernetes `dockerconfigjson` Secret for the application registry pull.
+///
+/// The configuration is plain JSON in `string_data`: the API server encodes
+/// the values that are stored in `data`.
+fn pull_secret(namespace: &str, registry: &str, username: &str, password: &str) -> Secret {
+    Secret {
+        metadata: ObjectMeta {
+            name: Some(PULL_SECRET_NAME.to_string()),
+            namespace: Some(namespace.to_string()),
+            labels: Some(BTreeMap::from([(
+                "stratus.dev/component".to_string(),
+                "registry-pull".to_string(),
+            )])),
+            ..Default::default()
+        },
+        type_: Some("kubernetes.io/dockerconfigjson".to_string()),
+        string_data: Some(BTreeMap::from([(
+            ".dockerconfigjson".to_string(),
+            docker_config_json(registry, username, password),
+        )])),
+        ..Default::default()
+    }
+}
+
 /// Whether an image reference lives in `registry`.
 pub fn image_uses_registry(image: &str, registry: &str) -> bool {
     image
@@ -92,25 +115,7 @@ pub async fn ensure_pull_secret(client: &kube::Client, namespace: &str, image: &
     let Some((username, password)) = credentials() else {
         return Ok(None);
     };
-    let config = docker_config_json(&registry, &username, &password);
-    let encoded = base64::engine::general_purpose::STANDARD.encode(config.as_bytes());
-    let secret = Secret {
-        metadata: ObjectMeta {
-            name: Some(PULL_SECRET_NAME.to_string()),
-            namespace: Some(namespace.to_string()),
-            labels: Some(BTreeMap::from([(
-                "stratus.dev/component".to_string(),
-                "registry-pull".to_string(),
-            )])),
-            ..Default::default()
-        },
-        type_: Some("kubernetes.io/dockerconfigjson".to_string()),
-        data: Some(BTreeMap::from([(
-            ".dockerconfigjson".to_string(),
-            ByteString(encoded.into_bytes()),
-        )])),
-        ..Default::default()
-    };
+    let secret = pull_secret(namespace, &registry, &username, &password);
     let secrets: Api<Secret> = Api::namespaced(client.clone(), namespace);
     secrets
         .patch(
@@ -381,7 +386,7 @@ pub async fn prune(application: Option<&str>, keep: usize, apply: bool) -> Resul
 
 #[cfg(test)]
 mod tests {
-    use super::{docker_config_json, image_uses_registry, parse_image, retention};
+    use super::{docker_config_json, image_uses_registry, parse_image, pull_secret, retention};
     use base64::Engine;
 
     #[test]
@@ -396,6 +401,23 @@ mod tests {
         assert_eq!(
             entry["auth"],
             base64::engine::general_purpose::STANDARD.encode("robot:s3cret")
+        );
+    }
+
+    #[test]
+    fn pull_secret_keeps_the_docker_config_as_string_data() {
+        let secret = pull_secret("default", "registry.example.com:5000", "robot", "s3cret");
+        assert_eq!(secret.type_.as_deref(), Some("kubernetes.io/dockerconfigjson"));
+        assert!(secret.data.is_none());
+        let config = secret
+            .string_data
+            .as_ref()
+            .and_then(|data| data.get(".dockerconfigjson"))
+            .expect("docker config string data");
+        let value: serde_json::Value = serde_json::from_str(config).expect("docker config json");
+        assert_eq!(
+            value.pointer("/auths/registry.example.com:5000/username"),
+            Some(&serde_json::Value::String("robot".to_string()))
         );
     }
 

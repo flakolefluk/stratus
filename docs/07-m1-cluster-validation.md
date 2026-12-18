@@ -14436,3 +14436,65 @@ Owner approved executing the loop-841 legacy GHCR cleanup on 2026-12-18.
   ok, staging HTTP 200, disk ~3.1 GiB free on `/`.
 - **Next candidate:** finish the live authenticated external-registry
   build/push/pull deploy proof.
+
+## Authenticated external-registry push/pull deploy (loop 845)
+
+- **Fixed two wiring bugs found by the live proof:**
+  `services/registry.rs::ensure_pull_secret` wrote base64-encoded JSON into
+  `Secret.data`; kube-rs base64-encodes `ByteString` again on the wire, so the
+  API server rejected `stratus-registry-pull` (`data[.dockerconfigjson]`
+  invalid character `e`). It now uses `string_data` with the plain
+  `docker_config_json`, with a unit test asserting the type/config and no
+  pre-encoded `data`. `services/deployment.rs` wrote
+  `LocalObjectReference` objects into the Environment CR's
+  `spec.imagePullSecrets`, whose CRD is `[]string` (422 invalid); pull-secret
+  names are now kept for CR spec patches and converted to
+  `LocalObjectReference` only for pod/Job specs, with the mapping test updated.
+- **Live environment:** authenticated throwaway Zot on `127.0.0.1:5051`
+  (`robot`/`s3cret`, anonymous/bad auth **401**, authenticated **200**, fresh
+  SSD registry tree). Control plane restarted with
+  `STRATUS_REGISTRY=host.docker.internal:5051`,
+  `STRATUS_REGISTRY_URL=http://127.0.0.1:5051`,
+  `STRATUS_REGISTRY_USERNAME`/`PASSWORD`, `STRATUS_REGISTRY_INSECURE=true`
+  (base images still on `host.docker.internal:5050`). Committed
+  `stock-laravel` fixture served from a local git daemon
+  (`git://host.docker.internal:9418/stock-laravel.git`, commit `3fea667a9d2f`);
+  throwaway app `loop845-ext` (`php-laravel`), external Postgres
+  `loop845_ext` resource `loop845-ext-db`, env `loop845-ext-main` with host
+  `loop845-ext.siren.local`, `APP_KEY` secret, and
+  `FIXTURE_RELEASE=ext-registry-845`.
+- **Kind runtime repair:** after loop 844's disk exhaustion/node restart,
+  containerd's overlay snapshot dirs `6268`, `6269`, `6270`, and the manually
+  recreated empty `6271` were missing/empty (BuildKit image layers 1–4), so
+  build pods hit `CreateContainerError` / `failed to mount`; a first restore
+  without xattrs also dropped `newuidmap` capabilities (`Could not set caps`).
+  Restored the layer tars from the content store with
+  `tar --xattrs --xattrs-include='*' --numeric-owner` (verified
+  `newuidmap cap_setuid=ep`, `newgidmap cap_setgid=ep`) and re-imported
+  `moby/buildkit:rootless`.
+- **Verified end to end:** deployment **413** built at commit `3fea667a…`
+  and pushed `host.docker.internal:5051/loop845-ext:manual-413` (authenticated
+  Zot `PUT` blob/manifest **201** as `robot`; digest
+  `sha256:06957148ca91c1fd11c8a787c4ec927986cf0236c0a84964dd026bccd79a46fe`;
+  Zot tags `manual-411`/`412`/`413`). `stratus-registry-pull`
+  (`kubernetes.io/dockerconfigjson`) decoded to `auths.host.docker.internal:5051`
+  with `robot`/`s3cret`; Environment CR had
+  `spec.image` + `spec.imagePullSecrets: ["stratus-registry-pull"]`; operator
+  rendered pod pull secret and image. Deployment **413** `succeeded`; gateway
+  `Host: loop845-ext.siren.local` `/up` **200** and `/fixture` **200**
+  (`laravel=13.48.0`, `php=8.6.0`, `release=ext-registry-845`,
+  `db_ok=true`, `migrations=4`, `config_cached=true`).
+- **Tests:** control plane **382** (+1, `cargo test --release --manifest-path
+  apps/control-plane/Cargo.toml --lib`); `cargo fmt --check` clean.
+- **Cleanup:** app `loop845-ext` deleted **204** (no loop845 CRs/pods/Secrets),
+  DB `loop845_ext` dropped, `stratus-registry-pull` and leftover
+  `loop844-ext-build-manual-406-registry-auth` deleted, Zot auth container +
+  SSD temp tree + git daemon/temp repo removed, node `manual-412`/`manual-413`
+  images removed, control plane restored to `/tmp/start-cp-keyfile.sh`.
+  Final: 6 default pods, 0 Jobs, apps `[siren]`, API health no-auth **401** /
+  auth **200**, staging HTTP/HTTPS **200**, Zot 5050 catalog
+  `[siren, stratus/buildkit, stratus/php, stratus/rust]`, host `/` disk
+  **~5.5 GiB free**, node `/var` **~4.9 GiB free**.
+- **Next candidate:** none unblocked — remaining items are owner/environment
+  decisions (first `v0.1.0` tag push/follow-up GHCR cleanup, real-host cold
+  install, multi-node/HA, public ACME/DNS, shared Reverb presence).

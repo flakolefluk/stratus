@@ -735,6 +735,7 @@ async fn container_logs(pods: &Api<Pod>, job: &str, containers: &[&str]) -> Stri
     logs
 }
 
+#[allow(clippy::too_many_arguments)]
 async fn cleanup(
     jobs: &Api<Job>,
     config_maps: &Api<ConfigMap>,
