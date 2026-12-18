@@ -1,7 +1,10 @@
 import '../css/app.css';
 
 import { createInertiaApp } from '@inertiajs/react';
+import type { ComponentType } from 'react';
 import { createRoot } from 'react-dom/client';
+
+import AppLayout from './layouts/AppLayout';
 
 // Press "/" outside a field to jump to the global search page.
 if (typeof window !== 'undefined') {
@@ -18,16 +21,26 @@ if (typeof window !== 'undefined') {
     });
 }
 
+type PageModule = { default: ComponentType<any> };
+
 createInertiaApp({
     resolve: (name) => {
-        const pages = import.meta.glob('./pages/**/*.tsx', { eager: true });
+        const pages = import.meta.glob('./pages/**/*.tsx', { eager: true }) as Record<string, PageModule>;
         const page = pages[`./pages/${name}.tsx`];
 
         if (!page) {
             throw new Error(`Unknown Inertia page: ${name}`);
         }
 
-        return page;
+        const PageComponent = page.default;
+
+        return {
+            default: (props: Record<string, unknown>) => (
+                <AppLayout>
+                    <PageComponent {...props} />
+                </AppLayout>
+            ),
+        };
     },
     setup({ el, App, props }) {
         createRoot(el).render(<App {...props} />);

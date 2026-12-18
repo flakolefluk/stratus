@@ -1,4 +1,16 @@
+import { Link } from '@inertiajs/react';
 import { useState } from 'react';
+
+import { Icon } from '../../components/icons';
+import {
+    Badge,
+    EmptyState,
+    Page,
+    PageHeader,
+    Panel,
+    StatusBadge,
+    cx,
+} from '../../components/ui';
 
 type Approval = {
     id: number;
@@ -53,6 +65,14 @@ export default function ApprovalsIndex({
         const query = next.toString();
         return query ? `/approvals?${query}` : '/approvals';
     };
+    const statusLink = (value: string) => {
+        const next = new URLSearchParams();
+        if (value) next.set('status', value);
+        if (kindParam) next.set('kind', kindParam);
+        if (application) next.set('application', application);
+        const query = next.toString();
+        return query ? `/approvals?${query}` : '/approvals';
+    };
 
     function toggle(id: number) {
         setSelected((current) =>
@@ -91,173 +111,194 @@ export default function ApprovalsIndex({
     }
 
     return (
-        <main className="mx-auto max-w-5xl p-8">
-            <a className="text-sm underline" href="/">
-                Applications
-            </a>
-            <h1 className="mt-4 text-3xl font-semibold">Approvals</h1>
-            <p className="mt-1 text-sm text-neutral-500">
-                Decisions are bound to the digest shown here. An approval expires; a different release needs a new
-                request.
-            </p>
+        <Page>
+            <PageHeader
+                eyebrow="Governance"
+                title="Approvals"
+                subtitle="Decisions are bound to the digest shown here. An approval expires; a different release needs a new request."
+            />
 
-            <nav className="mt-4 flex flex-wrap gap-2 text-sm">
-                {TABS.map(([value, label]) => {
-                    const active = (status ?? '') === value;
-                    const count = counts[value === '' ? 'all' : value] ?? 0;
-                    return (
-                        <a
-                            key={label}
-                            href={value ? `/approvals?status=${value}` : '/approvals'}
-                            className={`rounded-full border px-3 py-1 ${
-                                active ? 'border-neutral-900 bg-neutral-900 text-white' : 'hover:bg-neutral-50'
-                            }`}
-                        >
-                            {label} <span className={active ? 'text-neutral-300' : 'text-neutral-500'}>{count}</span>
-                        </a>
-                    );
-                })}
-            </nav>
+            <div className="mb-4 flex flex-col gap-3">
+                <nav className="ui-tabs" aria-label="Approval status">
+                    {TABS.map(([value, label]) => {
+                        const active = (status ?? '') === value;
+                        const count = counts[value === '' ? 'all' : value] ?? 0;
+                        return (
+                            <Link
+                                key={label}
+                                href={statusLink(value)}
+                                className="ui-tab"
+                                data-active={active ? 'true' : 'false'}
+                            >
+                                {label}
+                                <span className="ui-tab-count">{count}</span>
+                            </Link>
+                        );
+                    })}
+                </nav>
 
-            {applications.length > 0 && (
-                <form method="get" action="/approvals" className="mt-3 flex items-center gap-2 text-xs">
-                    {statusParam && <input type="hidden" name="status" value={statusParam} />}
-                    {kindParam && <input type="hidden" name="kind" value={kindParam} />}
-                    <label className="text-neutral-500">Application</label>
-                    <select name="application" defaultValue={application ?? ''} className="rounded border px-2 py-1">
-                        <option value="">All applications</option>
-                        {applications.map((entry) => (
-                            <option key={entry.slug} value={entry.slug}>
-                                {entry.name}
-                            </option>
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                    <nav className="ui-tabs" aria-label="Approval kind">
+                        {[
+                            ['', 'All kinds'],
+                            ['deployment', 'Deployments'],
+                            ['action', 'Actions'],
+                        ].map(([value, label]) => (
+                            <Link
+                                key={label}
+                                href={kindLink(value)}
+                                className="ui-tab ui-btn-sm"
+                                data-active={kindParam === value ? 'true' : 'false'}
+                                style={{ height: 26, fontSize: 11.5 }}
+                            >
+                                {label}
+                            </Link>
                         ))}
-                    </select>
-                    <button type="submit" className="rounded border px-2 py-1">
-                        Filter
-                    </button>
-                </form>
-            )}
+                    </nav>
 
-            <nav className="mt-2 flex flex-wrap gap-2 text-xs">
-                {[
-                    ['', 'All kinds'],
-                    ['deployment', 'Deployments'],
-                    ['action', 'Actions'],
-                ].map(([value, label]) => (
-                    <a
-                        key={label}
-                        href={kindLink(value)}
-                        className={`rounded border px-2 py-1 ${
-                            kindParam === value ? 'border-neutral-900 bg-neutral-900 text-white' : 'hover:bg-neutral-50'
-                        }`}
-                    >
-                        {label}
-                    </a>
-                ))}
-            </nav>
-
-            {approvals.length === 0 && (
-                <p className="mt-6 rounded border border-dashed p-6 text-sm text-neutral-500">No approvals yet.</p>
-            )}
+                    {applications.length > 0 && (
+                        <form method="get" action="/approvals" className="flex flex-wrap items-center gap-2">
+                            {statusParam && <input type="hidden" name="status" value={statusParam} />}
+                            {kindParam && <input type="hidden" name="kind" value={kindParam} />}
+                            <label className="text-xs text-[var(--ink-muted)]" htmlFor="approval-application">
+                                Application
+                            </label>
+                            <select
+                                id="approval-application"
+                                name="application"
+                                defaultValue={application ?? ''}
+                                className="ui-select"
+                                style={{ height: 30, minHeight: 30, width: 180, fontSize: 12 }}
+                            >
+                                <option value="">All applications</option>
+                                {applications.map((entry) => (
+                                    <option key={entry.slug} value={entry.slug}>
+                                        {entry.name}
+                                    </option>
+                                ))}
+                            </select>
+                            <button type="submit" className="ui-btn ui-btn-secondary ui-btn-sm">
+                                Filter
+                            </button>
+                        </form>
+                    )}
+                </div>
+            </div>
 
             {open.length > 0 && (
-                <div className="mt-4 flex flex-wrap items-center gap-3 rounded border bg-neutral-50 px-3 py-2 text-sm">
-                    <span className="text-neutral-600">
-                        {selected.length} of {open.length} pending selected
-                    </span>
-                    <button
-                        type="button"
-                        disabled={selected.length === 0 || busy}
-                        onClick={() => decide('approve')}
-                        className="rounded-lg border border-green-600 px-3 py-1 font-medium text-green-700 disabled:opacity-40"
-                    >
-                        Approve selected
-                    </button>
-                    <button
-                        type="button"
-                        disabled={selected.length === 0 || busy}
-                        onClick={() => decide('reject')}
-                        className="rounded-lg border border-red-600 px-3 py-1 font-medium text-red-700 disabled:opacity-40"
-                    >
-                        Reject selected
-                    </button>
-                    <button
-                        type="button"
-                        disabled={selected.length === 0 || busy}
-                        onClick={() => setSelected([])}
-                        className="rounded-lg border px-3 py-1 font-medium disabled:opacity-40"
-                    >
-                        Clear
-                    </button>
+                <Panel className="mb-4">
+                    <div className="ui-panel-footer" style={{ borderTop: 0, background: 'transparent' }}>
+                        <span className="text-xs text-[var(--ink-muted)]">
+                            <strong className="font-medium text-[var(--ink)]">{selected.length}</strong> of{' '}
+                            {open.length} pending selected
+                        </span>
+                        <div className="ui-actions">
+                            <button
+                                type="button"
+                                disabled={selected.length === 0 || busy}
+                                onClick={() => decide('approve')}
+                                className="ui-btn ui-btn-success ui-btn-sm"
+                            >
+                                <Icon name="check" />
+                                Approve selected
+                            </button>
+                            <button
+                                type="button"
+                                disabled={selected.length === 0 || busy}
+                                onClick={() => decide('reject')}
+                                className="ui-btn ui-btn-danger ui-btn-sm"
+                            >
+                                Reject selected
+                            </button>
+                            <button
+                                type="button"
+                                disabled={selected.length === 0}
+                                onClick={() => setSelected([])}
+                                className="ui-btn ui-btn-ghost ui-btn-sm"
+                            >
+                                Clear
+                            </button>
+                        </div>
+                    </div>
+                </Panel>
+            )}
+            {error && (
+                <div className="ui-alert ui-alert-danger mb-4">
+                    <span>{error}</span>
                 </div>
             )}
-            {error && <p className="mt-2 text-sm text-red-700">{error}</p>}
 
-            <ul className="mt-6 divide-y rounded border text-sm">
-                {approvals.map((approval) => {
-                    const selectable = approval.status === 'pending' && !approval.expired;
-                    return (
-                        <li key={approval.id} className="flex items-center justify-between gap-3 px-3 py-3">
-                            <div className="flex items-start gap-3">
-                                {selectable ? (
-                                    <input
-                                        type="checkbox"
-                                        className="mt-1"
-                                        aria-label={`select approval ${approval.id}`}
-                                        checked={selected.includes(approval.id)}
-                                        onChange={() => toggle(approval.id)}
-                                    />
-                                ) : (
-                                    <span className="mt-1 w-4" />
-                                )}
-                                <div>
-                                    <p className="font-medium">
-                                        <a className="underline" href={`/approvals/${approval.id}`}>
-                                            {approval.subject} · #{approval.id}
-                                        </a>
-                                    </p>
-                                    <p className="text-xs text-neutral-500">
-                                        <span className="mr-2 rounded bg-neutral-100 px-1.5 py-0.5 font-mono">
-                                            {approval.kind}
-                                        </span>
-                                        {approval.summary}
-                                    </p>
-                                    <p className="mt-1 font-mono text-xs text-neutral-500">{approval.digest}</p>
+            {approvals.length === 0 ? (
+                <EmptyState
+                    title="No approvals yet"
+                    description="When an environment requires approval or an agent action needs a human decision, the request shows up here."
+                />
+            ) : (
+                <div className="ui-list">
+                    {approvals.map((approval) => {
+                        const selectable = approval.status === 'pending' && !approval.expired;
+                        const checked = selected.includes(approval.id);
+                        return (
+                            <div
+                                key={approval.id}
+                                className={cx('ui-list-row ui-list-row-start', checked && 'bg-white/[0.025]')}
+                            >
+                                <div className="flex min-w-0 flex-1 items-start gap-3">
+                                    {selectable ? (
+                                        <input
+                                            type="checkbox"
+                                            className="mt-1"
+                                            aria-label={`select approval ${approval.id}`}
+                                            checked={checked}
+                                            onChange={() => toggle(approval.id)}
+                                        />
+                                    ) : (
+                                        <span className="mt-1 block w-[15px] flex-none" />
+                                    )}
+                                    <div className="min-w-0">
+                                        <div className="flex flex-wrap items-center gap-2">
+                                            <Link
+                                                href={`/approvals/${approval.id}`}
+                                                className="ui-link text-[13px] font-[560]"
+                                            >
+                                                {approval.subject} · #{approval.id}
+                                            </Link>
+                                            <Badge mono>{approval.kind}</Badge>
+                                            <StatusBadge
+                                                status={approval.expired ? 'expired' : approval.status}
+                                                label={approval.expired ? 'expired' : approval.status}
+                                            />
+                                        </div>
+                                        <p className="mt-1 text-xs text-[var(--ink-soft)]">{approval.summary}</p>
+                                        <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-[var(--ink-muted)]">
+                                            <span className="ui-mono">{approval.digest}</span>
+                                            <span>by {approval.requested_by}</span>
+                                            <span>until {approval.expires_at}</span>
+                                        </div>
+                                    </div>
                                 </div>
-                            </div>
-                            <div className="flex items-start gap-2 text-right text-xs">
+
                                 {selectable && (
-                                    <div className="flex gap-1">
+                                    <div className="flex flex-none flex-wrap items-center justify-end gap-2">
                                         <form method="post" action={`/approvals/${approval.id}/approve`}>
                                             <input type="hidden" name="_token" value={csrf_token} />
-                                            <button
-                                                type="submit"
-                                                className="rounded border border-green-600 px-2 py-1 font-medium text-green-700"
-                                            >
+                                            <button type="submit" className="ui-btn ui-btn-success ui-btn-sm">
                                                 Approve
                                             </button>
                                         </form>
                                         <form method="post" action={`/approvals/${approval.id}/reject`}>
                                             <input type="hidden" name="_token" value={csrf_token} />
-                                            <button
-                                                type="submit"
-                                                className="rounded border border-red-600 px-2 py-1 font-medium text-red-700"
-                                            >
+                                            <button type="submit" className="ui-btn ui-btn-danger ui-btn-sm">
                                                 Reject
                                             </button>
                                         </form>
                                     </div>
                                 )}
-                            <div className="text-right text-xs">
-                                <p className="font-medium">{approval.expired ? 'expired' : approval.status}</p>
-                                <p className="text-neutral-500">by {approval.requested_by}</p>
-                                <p className="text-neutral-500">until {approval.expires_at}</p>
-                                </div>
                             </div>
-                        </li>
-                    );
-                })}
-            </ul>
-        </main>
+                        );
+                    })}
+                </div>
+            )}
+        </Page>
     );
 }

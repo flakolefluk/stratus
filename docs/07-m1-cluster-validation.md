@@ -14498,3 +14498,48 @@ Owner approved executing the loop-841 legacy GHCR cleanup on 2026-12-18.
 - **Next candidate:** none unblocked — remaining items are owner/environment
   decisions (first `v0.1.0` tag push/follow-up GHCR cleanup, real-host cold
   install, multi-node/HA, public ACME/DNS, shared Reverb presence).
+
+## Form-first operator UI pass 1 (awaiting owner approval)
+
+Taste references for GitHub, Linear, Spotify, Netflix, and Shopify were
+extracted locally with `extract-taste` into `taste/<slug>/` (canvases and
+skills stay local-only, gitignored; `measure.mjs check` passed for all five).
+The synthesis for Stratus: near-black operator ground (`#08090a`), hairline
+panels, white pill primary actions, periwinkle focus/accent, green healthy,
+amber dirty/pending, coral destructive/error; Inter/system sans and mono.
+
+Shipped in `apps/control-plane`:
+
+- `resources/css/app.css`: dark design tokens, component primitives (shell,
+  panels, stats, pills/buttons, badges, tabs, form fields/labels/help/error,
+  switches, alerts, tables, empty states, responsive drawer), plus a dark
+  compatibility layer for legacy scaffold pages (legacy back-links hidden,
+  legacy form rows wrap, light-only colour utilities remapped).
+- `resources/js/layouts/AppLayout.tsx` + `components/ui.tsx` +
+  `components/icons.tsx`: persistent sidebar navigation with active state,
+  topbar search (`/`), API docs, mobile drawer, sign-out, and reusable
+  form-first UI primitives.
+- Redesigned pages: server auth templates (`login`, `forgot-password`,
+  `reset-password`, `two-factor`), `Dashboard`, `Applications/Show`,
+  `Approvals/Index`, `Approvals/Show`, `Tokens/Index`, and new `Error`
+  (404/403/429/500). `AuditTimeline` restyled with the shared panels/tables.
+- Legacy pages (Environment/Usage/Audit/Organizations/Routes/Schedules/
+  Resources/etc.) render inside the shell with the dark compatibility layer;
+  full component migration remains for the approved pass.
+
+Verification (2026-12-18, live dev stack):
+
+- `npm run types:check` passed; `npm run build` passed (Vite; 825 modules;
+  CSS 48.38 kB, JS 746.56 kB). Control plane restarted on the new asset
+  manifest (`/up` 200; `/login` dark auth).
+- Headless Chrome (1440×1000, plus 390×844 mobile) screenshot review of
+  login, dashboard, application settings, approvals, tokens, environment,
+  usage, audit, organizations, resources, imports, routes, platform, 404,
+  and mobile navigation; screenshots live locally under
+  `/private/var/folders/m6/mldwxfvj3s95sh3wzr_35mm80000gn/T/stratus-ui-shots/`.
+- Authenticated crawl of 21 routes: all rendered, 0 console/runtime errors,
+  no horizontal overflow at 1440 or 390; form field names and POST actions on
+  rewritten pages match the previous files (checked via diff); `/organizations/local`
+  and the new `/definitely-not-a-page` Error page verified.
+- Status: **awaiting owner approval** — `docs/23` UI checkbox remains
+  unchecked; no tag/release created.

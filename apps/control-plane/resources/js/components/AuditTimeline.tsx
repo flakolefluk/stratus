@@ -1,3 +1,7 @@
+import { Link } from '@inertiajs/react';
+
+import { Panel } from './ui';
+
 export type AuditEntry = {
     action: string;
     actor: string;
@@ -30,56 +34,74 @@ export default function AuditTimeline({
     showSubject?: boolean;
 }) {
     return (
-        <section className="mt-10">
-            <div className="flex items-center justify-between">
-                <h2 className="text-xl font-semibold">Activity</h2>
-                <div className="flex gap-4">
+        <section className="mt-6" aria-labelledby="activity-heading">
+            <div className="mb-3 flex flex-wrap items-end justify-between gap-3">
+                <div>
+                    <h2 id="activity-heading" className="ui-section-title">
+                        Activity
+                    </h2>
+                    <p className="ui-section-desc">Audited changes and control-plane events for this resource.</p>
+                </div>
+                <div className="ui-actions">
                     {auditHref ? (
-                        <a className="text-sm underline" href={auditHref}>
+                        <Link href={auditHref} className="ui-btn ui-btn-secondary ui-btn-sm">
                             Open in audit log
-                        </a>
+                        </Link>
                     ) : null}
                     {csvHref ? (
-                        <a className="text-sm underline" href={csvHref}>
+                        <a href={csvHref} className="ui-btn ui-btn-secondary ui-btn-sm">
                             Download CSV
                         </a>
                     ) : null}
                 </div>
             </div>
             {entries.length === 0 ? (
-                <p className="mt-2 text-sm text-neutral-500">No audited changes yet.</p>
+                <p className="ui-empty py-6 text-xs text-[var(--ink-muted)]">No audited changes yet.</p>
             ) : (
-                <table className="mt-3 w-full text-left text-sm">
-                    <thead className="text-neutral-500">
-                        <tr>
-                            <th className="py-2">When</th>
-                            <th>Actor</th>
-                            <th>Action</th>
-                            <th>Detail</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {entries.map((entry, index) => (
-                            <tr key={index} className="border-b align-top">
-                                <td className="py-2 text-xs whitespace-nowrap">{entry.created_at}</td>
-                                <td className="text-xs whitespace-nowrap">
-                                    {entry.actor}
-                                    {entry.ip ? (
-                                        <span className="block text-neutral-500">{entry.ip}</span>
-                                    ) : null}
-                                </td>
-                                <td className="font-mono text-xs">{entry.action}</td>
-                                {showSubject ? (
-                                    <td className="text-xs">
-                                        {entry.subject_type ? `${entry.subject_type}:` : ''}
-                                        {entry.subject_id ?? '-'}
-                                    </td>
-                                ) : null}
-                                <td className="break-all text-xs text-neutral-600">{detail(entry)}</td>
-                            </tr>
-                        ))}
-                    </tbody>
-                </table>
+                <Panel className="overflow-hidden">
+                    <div className="overflow-x-auto">
+                        <table className="ui-table">
+                            <thead>
+                                <tr>
+                                    <th>When</th>
+                                    <th>Actor</th>
+                                    <th>Action</th>
+                                    {showSubject ? <th>Subject</th> : null}
+                                    <th>Detail</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {entries.map((entry, index) => (
+                                    <tr key={index}>
+                                        <td className="ui-mono whitespace-nowrap text-[var(--ink-muted)]">
+                                            {entry.created_at}
+                                        </td>
+                                        <td className="whitespace-nowrap">
+                                            {entry.actor}
+                                            {entry.ip ? (
+                                                <span className="block text-[10.5px] text-[var(--ink-faint)]">
+                                                    {entry.ip}
+                                                </span>
+                                            ) : null}
+                                        </td>
+                                        <td>
+                                            <span className="ui-mono text-[var(--ink-soft)]">{entry.action}</span>
+                                        </td>
+                                        {showSubject ? (
+                                            <td className="ui-mono">
+                                                {entry.subject_type ? `${entry.subject_type}:` : ''}
+                                                {entry.subject_id ?? '-'}
+                                            </td>
+                                        ) : null}
+                                        <td className="ui-mono break-all text-[11px] text-[var(--ink-muted)]">
+                                            {detail(entry)}
+                                        </td>
+                                    </tr>
+                                ))}
+                            </tbody>
+                        </table>
+                    </div>
+                </Panel>
             )}
         </section>
     );

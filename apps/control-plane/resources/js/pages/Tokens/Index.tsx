@@ -1,3 +1,19 @@
+import { Link } from '@inertiajs/react';
+
+import { Icon } from '../../components/icons';
+import {
+    Alert,
+    Badge,
+    EmptyState,
+    Field,
+    Input,
+    Page,
+    PageHeader,
+    Panel,
+    PanelHeader,
+    Select,
+} from '../../components/ui';
+
 type Token = {
     id: number;
     name: string;
@@ -40,175 +56,283 @@ export default function TokensIndex({
     csrf_token: string;
 }) {
     return (
-        <main className="mx-auto max-w-4xl p-8">
-            <a className="text-sm underline" href="/">
-                Applications
-            </a>
-            <h1 className="mt-4 text-3xl font-semibold">API tokens</h1>
-            <p className="mt-1 text-sm text-neutral-500">
-                Tokens are shown once when created or rotated. Use them as a Bearer token.
-            </p>
-            <a className="mt-2 inline-block text-sm underline" href="/tokens/export">
-                Download token inventory CSV
-            </a>
+        <Page>
+            <PageHeader
+                eyebrow="Access"
+                title="API tokens"
+                subtitle="Tokens are shown once when created or rotated. Use them as a Bearer token for the API, CLI, and MCP."
+                actions={
+                    <>
+                        <Link href="/tokens/export" className="ui-btn ui-btn-secondary">
+                            <Icon name="download" />
+                            Export CSV
+                        </Link>
+                        <a href="#create-token" className="ui-btn ui-btn-primary">
+                            <Icon name="plus" />
+                            Create token
+                        </a>
+                    </>
+                }
+            />
 
             {created_token && (
-                <div className="mt-4 rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm">
-                    <p className="font-medium">New token (copy it now):</p>
-                    <pre className="mt-2 overflow-auto rounded bg-white p-3 font-mono text-xs">{created_token}</pre>
+                <Alert tone="warning" className="mb-5" title="Copy this token now — it will not be shown again">
+                    <pre className="mt-2 whitespace-pre-wrap break-all bg-black/30">{created_token}</pre>
+                </Alert>
+            )}
+
+            <section aria-labelledby="tokens-list-heading" className="mb-10">
+                <div className="mb-3 flex items-end justify-between gap-4">
+                    <div>
+                        <h2 id="tokens-list-heading" className="ui-section-title">
+                            Active tokens
+                        </h2>
+                        <p className="ui-section-desc">
+                            {tokens.length === 0
+                                ? 'No tokens yet.'
+                                : `${tokens.length} token${tokens.length === 1 ? '' : 's'} on this control plane. Rotate or revoke suspected credentials immediately.`}
+                        </p>
+                    </div>
                 </div>
-            )}
 
-            <ul className="mt-6 divide-y rounded border text-sm">
-                {tokens.map((token) => (
-                    <li key={token.id} className="flex items-center justify-between gap-3 px-3 py-3">
-                        <div>
-                            <p className="font-medium">{token.name}</p>
-                            <p className="text-xs text-neutral-500">
-                                {token.actor === 'agent' ? 'agent' : 'human'} · scopes{' '}
-                                <span className="font-mono">{token.scopes}</span>
-                                {token.user ? ` · ${token.user}` : ''}
-                                {token.last_used_ip ? ` · from ${token.last_used_ip}` : ''}
-                                {token.last_used_client ? ` · via ${token.last_used_client}` : ''}
-                                {token.allowed_clients ? ` · only ${token.allowed_clients}` : ''}
-                                {token.allowed_ips ? ` · IPs ${token.allowed_ips}` : ''}
-                                {token.rate_limit_override ? ` · limit ${token.rate_limit_override}/min` : ''}
-                                {` · ${token.requests_24h.toLocaleString()} req/24h · ${token.requests_30d.toLocaleString()} req/30d`}
-                                {token.previous_expires_at ? ` · old token until ${token.previous_expires_at}` : ''}
-                                {token.organization ? ` · org ${token.organization}` : ''}
-                                {token.application ? ` · app ${token.application}` : ''}
-                                {token.environment ? ` · env ${token.environment}` : ''}
-                                {' · '}
-                                {token.budget_requests !== null
-                                    ? `budget ${token.budget_used}/${token.budget_requests}`
-                                    : 'budget unlimited'}
-                                {token.require_approval ? ' · approvals required' : ''}
-                                {' · '}
-                                rate {token.rate_limit_used}/{token.rate_limit_per_minute} per min
-                                {token.rate_limit_reset_seconds > 0
-                                    ? ` (resets in ${token.rate_limit_reset_seconds}s)`
-                                    : ''}
-                                {token.expires_at ? ` · expires ${token.expires_at}` : ''}
-                                {token.days_remaining !== null ? (
-                                    <span
-                                        className={
-                                            token.days_remaining <= 7
-                                                ? 'ml-2 rounded bg-amber-100 px-1 text-[10px] font-medium uppercase text-amber-800'
-                                                : 'ml-2 text-xs text-neutral-500'
-                                        }
-                                    >
-                                        {token.days_remaining < 0
-                                            ? 'expired'
-                                            : token.days_remaining === 0
-                                              ? 'expires today'
-                                              : `${token.days_remaining} day(s) left`}
-                                    </span>
-                                ) : null}
-                            </p>
-                            <p className="text-xs text-neutral-500">
-                                last used {token.last_used_at ?? 'never'}
-                                {token.stale ? (
-                                    <span className="ml-2 rounded bg-amber-100 px-1 text-[10px] font-medium uppercase text-amber-800">
-                                        unused {token.days_since_used} day(s)
-                                    </span>
-                                ) : null}
-                            </p>
-                        </div>
-                        <div className="flex items-center gap-3">
-                            <form method="post" action={`/tokens/${token.id}/rotate`}>
-                                <input type="hidden" name="_token" value={csrf_token} />
-                                <button type="submit" className="text-xs underline">
-                                    Rotate
-                                </button>
-                            </form>
-                            <form method="post" action={`/tokens/${token.id}/delete`}>
-                                <input type="hidden" name="_token" value={csrf_token} />
-                                <button type="submit" className="text-xs text-red-700 underline">
-                                    Revoke
-                                </button>
-                            </form>
-                        </div>
-                    </li>
-                ))}
-            </ul>
-            {tokens.length === 0 && (
-                <p className="mt-4 rounded border border-dashed p-6 text-sm text-neutral-500">
-                    No tokens yet.
-                </p>
-            )}
+                {tokens.length === 0 ? (
+                    <EmptyState
+                        title="No API tokens yet"
+                        description="Create a scoped token for a human operator or an agent. Agent tokens can be capped by budget, expiry, client pin, and approval requirement."
+                        action={
+                            <a href="#create-token" className="ui-btn ui-btn-primary ui-btn-sm">
+                                <Icon name="plus" />
+                                Create token
+                            </a>
+                        }
+                    />
+                ) : (
+                    <div className="ui-list">
+                        {tokens.map((token) => {
+                            const budgetPct =
+                                token.budget_requests && token.budget_requests > 0
+                                    ? Math.min(100, Math.round((token.budget_used / token.budget_requests) * 100))
+                                    : null;
+                            return (
+                                <div key={token.id} className="ui-list-row ui-list-row-start">
+                                    <div className="flex min-w-0 flex-1 items-start gap-3">
+                                        <span className="app-brand-mark !h-8 !w-8 !rounded-full">
+                                            <Icon name="tokens" className="h-4 w-4" />
+                                        </span>
+                                        <div className="min-w-0 flex-1">
+                                            <div className="flex flex-wrap items-center gap-2">
+                                                <p className="text-[13px] font-[560] text-[var(--ink)]">{token.name}</p>
+                                                <Badge tone={token.actor === 'agent' ? 'accent' : 'neutral'}>
+                                                    {token.actor === 'agent' ? 'agent' : 'human'}
+                                                </Badge>
+                                                <Badge mono>{token.scopes}</Badge>
+                                                {token.require_approval && (
+                                                    <Badge tone="warning">approvals required</Badge>
+                                                )}
+                                                {token.stale && (
+                                                    <Badge tone="warning">unused {token.days_since_used}d</Badge>
+                                                )}
+                                                {token.days_remaining !== null && (
+                                                    <Badge tone={token.days_remaining <= 7 ? 'warning' : 'neutral'}>
+                                                        {token.days_remaining < 0
+                                                            ? 'expired'
+                                                            : token.days_remaining === 0
+                                                              ? 'expires today'
+                                                              : `${token.days_remaining}d left`}
+                                                    </Badge>
+                                                )}
+                                            </div>
 
-            <section className="mt-10">
-                <h2 className="text-xl font-semibold">Create token</h2>
-                <form method="post" action="/tokens" className="mt-3 grid grid-cols-4 items-end gap-3">
-                    <input type="hidden" name="_token" value={csrf_token} />
-                    <label className="text-sm">
-                        <span className="block text-neutral-500">Name</span>
-                        <input name="name" required className="mt-1 w-full rounded border px-3 py-2" />
-                    </label>
-                    <label className="text-sm">
-                        <span className="block text-neutral-500">Actor</span>
-                        <select name="actor" className="mt-1 w-full rounded border px-3 py-2">
-                            <option value="human">Human</option>
-                            <option value="agent">Agent (must confirm destructive actions)</option>
-                        </select>
-                    </label>
-                    <label className="text-sm">
-                        <span className="block text-neutral-500">Request budget (optional)</span>
-                        <input
-                            type="number"
-                            name="budget_requests"
-                            min={1}
-                            placeholder="unlimited"
-                            className="mt-1 w-full rounded border px-3 py-2"
-                        />
-                    </label>
-                    <label className="text-sm">
-                        <span className="block text-neutral-500">Expires in days</span>
-                        <input type="number" name="expires_in_days" min={0} max={3650} className="mt-1 w-full rounded border px-3 py-2" />
-                    </label>
-                    <label className="text-sm">
-                        <span className="block text-neutral-500">User (email or id)</span>
-                        <input name="user" className="mt-1 w-full rounded border px-3 py-2" />
-                    </label>
-                    <label className="text-sm">
-                        <span className="block text-neutral-500">Organization (optional)</span>
-                        <input
-                            name="organization"
-                            placeholder="local"
-                            className="mt-1 w-full rounded border px-3 py-2"
-                        />
-                    </label>
-                    <label className="text-sm">
-                        <span className="block text-neutral-500">Application (optional)</span>
-                        <input
-                            name="application"
-                            placeholder="siren"
-                            className="mt-1 w-full rounded border px-3 py-2"
-                        />
-                    </label>
-                    <label className="text-sm">
-                        <span className="block text-neutral-500">Environment (optional)</span>
-                        <input
-                            name="environment"
-                            placeholder="staging"
-                            className="mt-1 w-full rounded border px-3 py-2"
-                        />
-                    </label>
-                    <label className="flex items-center gap-2 text-sm">
-                        <input type="checkbox" name="require_approval" value="true" />
-                        require approval for destructive actions
-                    </label>
-                    <label className="flex items-center gap-2 text-sm">
-                        <input type="checkbox" name="scopes[]" value="read" defaultChecked />
-                        read
-                        <input type="checkbox" name="scopes[]" value="write" defaultChecked />
-                        write
-                    </label>
-                    <button type="submit" className="col-span-4 w-fit rounded-lg border px-3 py-2 text-sm font-medium">
-                        Create token
-                    </button>
-                </form>
+                                            <div className="mt-1.5 flex flex-wrap gap-x-3 gap-y-1 text-[11.5px] text-[var(--ink-muted)]">
+                                                {token.user && <span>user {token.user}</span>}
+                                                {token.organization && <span>org {token.organization}</span>}
+                                                {token.application && <span>app {token.application}</span>}
+                                                {token.environment && <span>env {token.environment}</span>}
+                                                {token.last_used_ip && <span>from {token.last_used_ip}</span>}
+                                                {token.last_used_client && <span>via {token.last_used_client}</span>}
+                                                {token.allowed_clients && <span>only {token.allowed_clients}</span>}
+                                                {token.allowed_ips && <span>IPs {token.allowed_ips}</span>}
+                                                {token.rate_limit_override && (
+                                                    <span>limit {token.rate_limit_override}/min</span>
+                                                )}
+                                                {token.previous_expires_at && (
+                                                    <span>old token until {token.previous_expires_at}</span>
+                                                )}
+                                            </div>
+
+                                            <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-[var(--ink-muted)]">
+                                                <span>
+                                                    <strong className="font-medium text-[var(--ink-soft)]">
+                                                        {token.requests_24h.toLocaleString()}
+                                                    </strong>{' '}
+                                                    req/24h
+                                                </span>
+                                                <span>
+                                                    <strong className="font-medium text-[var(--ink-soft)]">
+                                                        {token.requests_30d.toLocaleString()}
+                                                    </strong>{' '}
+                                                    req/30d
+                                                </span>
+                                                <span>
+                                                    rate {token.rate_limit_used}/{token.rate_limit_per_minute} per min
+                                                    {token.rate_limit_reset_seconds > 0
+                                                        ? ` · resets in ${token.rate_limit_reset_seconds}s`
+                                                        : ''}
+                                                </span>
+                                                {token.budget_requests !== null ? (
+                                                    <span className="inline-flex items-center gap-2">
+                                                        <span>
+                                                            budget {token.budget_used}/{token.budget_requests}
+                                                        </span>
+                                                        <span
+                                                            aria-hidden="true"
+                                                            className="inline-block h-1 w-16 overflow-hidden rounded-full bg-white/10"
+                                                        >
+                                                            <span
+                                                                className="block h-full rounded-full bg-[var(--accent)]"
+                                                                style={{ width: `${budgetPct ?? 0}%` }}
+                                                            />
+                                                        </span>
+                                                    </span>
+                                                ) : (
+                                                    <span>budget unlimited</span>
+                                                )}
+                                                <span>last used {token.last_used_at ?? 'never'}</span>
+                                                {token.expires_at && <span>expires {token.expires_at}</span>}
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    <div className="flex flex-none items-center gap-2">
+                                        <form method="post" action={`/tokens/${token.id}/rotate`}>
+                                            <input type="hidden" name="_token" value={csrf_token} />
+                                            <button type="submit" className="ui-btn ui-btn-secondary ui-btn-sm">
+                                                Rotate
+                                            </button>
+                                        </form>
+                                        <form method="post" action={`/tokens/${token.id}/delete`}>
+                                            <input type="hidden" name="_token" value={csrf_token} />
+                                            <button type="submit" className="ui-btn ui-btn-danger ui-btn-sm">
+                                                Revoke
+                                            </button>
+                                        </form>
+                                    </div>
+                                </div>
+                            );
+                        })}
+                    </div>
+                )}
             </section>
-        </main>
+
+            <section id="create-token" aria-labelledby="create-token-heading">
+                <Panel>
+                    <PanelHeader
+                        title="Create token"
+                        description="Scoped credentials for operators, CI, coding agents, and fleet orchestrators."
+                    />
+                    <form method="post" action="/tokens">
+                        <input type="hidden" name="_token" value={csrf_token} />
+                        <div className="ui-panel-body">
+                            <div className="ui-form-grid">
+                                <Field label="Name" hint="Required">
+                                    <Input name="name" required placeholder="agent-deploy-ci" autoComplete="off" />
+                                </Field>
+                                <Field label="Actor" hint="agent must confirm or get approval for destructive actions">
+                                    <Select name="actor" defaultValue="human">
+                                        <option value="human">Human</option>
+                                        <option value="agent">Agent</option>
+                                    </Select>
+                                </Field>
+                                <Field label="Request budget" hint="Optional lifetime cap">
+                                    <Input
+                                        type="number"
+                                        name="budget_requests"
+                                        min={1}
+                                        placeholder="unlimited"
+                                    />
+                                </Field>
+                                <Field label="Expires in days" hint="0 or blank = no expiry">
+                                    <Input
+                                        type="number"
+                                        name="expires_in_days"
+                                        min={0}
+                                        max={3650}
+                                        placeholder="e.g. 30"
+                                    />
+                                </Field>
+                                <Field label="User" hint="Optional; email or id">
+                                    <Input name="user" placeholder="ops@example.com" />
+                                </Field>
+                                <Field label="Organization" hint="Optional binding">
+                                    <Input name="organization" placeholder="local" />
+                                </Field>
+                                <Field label="Application" hint="Optional binding">
+                                    <Input name="application" placeholder="siren" />
+                                </Field>
+                                <Field label="Environment" hint="Optional binding">
+                                    <Input name="environment" placeholder="staging" />
+                                </Field>
+                            </div>
+
+                            <div className="mt-5 grid gap-4 border-t border-white/8 pt-5 sm:grid-cols-2">
+                                <div>
+                                    <p className="ui-legend">Scopes</p>
+                                    <div className="flex flex-wrap items-center gap-4">
+                                        <label className="ui-checkbox-row">
+                                            <input
+                                                type="checkbox"
+                                                name="scopes[]"
+                                                value="read"
+                                                defaultChecked
+                                            />
+                                            <span>
+                                                read
+                                                <span className="block text-[11px] text-[var(--ink-muted)]">
+                                                    Inspect apps, logs, usage, audit
+                                                </span>
+                                            </span>
+                                        </label>
+                                        <label className="ui-checkbox-row">
+                                            <input
+                                                type="checkbox"
+                                                name="scopes[]"
+                                                value="write"
+                                                defaultChecked
+                                            />
+                                            <span>
+                                                write
+                                                <span className="block text-[11px] text-[var(--ink-muted)]">
+                                                    Deploy and manage resources
+                                                </span>
+                                            </span>
+                                        </label>
+                                    </div>
+                                </div>
+                                <div>
+                                    <p className="ui-legend">Approval gate</p>
+                                    <label className="ui-switch">
+                                        <input type="checkbox" name="require_approval" value="true" />
+                                        <span className="ui-switch-track" aria-hidden="true" />
+                                        <span>Require approval for destructive actions</span>
+                                    </label>
+                                    <p className="ui-help mt-2">
+                                        Destructive requests return 202 until a human approves the bound digest.
+                                    </p>
+                                </div>
+                            </div>
+                        </div>
+                        <div className="ui-panel-footer">
+                            <span className="ui-help">
+                                The secret is shown once after creation. Store it in your secret manager.
+                            </span>
+                            <button type="submit" className="ui-btn ui-btn-primary">
+                                <Icon name="plus" />
+                                Create token
+                            </button>
+                        </div>
+                    </form>
+                </Panel>
+            </section>
+        </Page>
     );
 }

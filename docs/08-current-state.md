@@ -459,6 +459,21 @@
   `make ci` had drifted since the earlier loops (6 files unformatted plus 8
   clippy warnings in control-plane/operator code); this loop fixed them and
   `make ci` now passes end to end.
+- **Loop 846 shipped (UI pass 1 — awaiting owner approval):** form-first
+  operator UI foundation and core pages. Local-only `extract-taste`/
+  `refine-taste` skills (MIT, gitignored) + five local taste canvases
+  (`taste/{github,linear,spotify,netflix,shopify}`) synthesized into a dark
+  operator theme (`resources/css/app.css`: tokens, shell, panels, pills,
+  forms/labels/help/error, switches, badges, tables, alerts, responsive
+  drawer, legacy compatibility layer). New `AppLayout` (sidebar/topbar/search/
+  mobile nav/sign-out), shared `ui.tsx`/`icons.tsx`, redesigned auth templates
+  (login/forgot/reset/2FA), `Dashboard`, `Applications/Show`,
+  `Approvals/{Index,Show}`, `Tokens/Index`, restyled `AuditTimeline`, plus
+  `Error` (404/403/429/500). Legacy scaffold pages inherit the dark shell via
+  compatibility CSS. Verified: `npm run types:check`, `npm run build`, control
+  plane restart on new manifest, headless Chrome screenshots desktop+mobile,
+  21-route crawl 0 console errors/no overflow, form field/action parity.
+  **Awaiting owner approval before checking the docs/23 UI gate.**
 - **Loop 844 shipped:** external application-registry hardening (ADR-0012).
   Control plane: `registry.rs` exposes `host()`/`insecure()`/credentials,
   scheme-aware API base URL (https unless insecure), optional
@@ -5627,13 +5642,13 @@ vertical slice.
 > new starts, so a running loop finishes) and stops on a no-commit iteration.
 > See `docs/09-session-performance.md` → **Ralph mode**.
 >
-> **Next candidates (unblocked, added 2026-12-18):**
+> **Next candidates (status 2026-12-18):**
 >
-> 1. **CI Go dependency CVE fix** — `main` CI `50338222743` fails the
->    Vulnerability policy gate on HIGH CVEs in `packages/terraform-provider/go.mod`
->    (`golang.org/x/crypto` 0.50.0 → 0.52/0.55, `x/net` 0.52.0 → 0.64.0,
->    `x/text` 0.36.0 → 0.41.0, `x/mod` 0.35.0 → 0.40.0, `google.golang.org/grpc`
->    1.79.3 → 1.83.2/1.85); bump deps, `go mod tidy`, run provider tests.
+> 1. **Owner review of UI pass 1** — screenshots are local under
+>    `/private/var/folders/m6/mldwxfvj3s95sh3wzr_35mm80000gn/T/stratus-ui-shots/`
+>    and the live dashboard is at `http://127.0.0.1:8000/`; iterate on form
+>    surfaces/legacy page migrations after owner review, then check the
+>    `docs/23` UI gate. No v0.1.0 tag until explicitly approved.
 > 2. **Agent-first fresh-install + end-to-end verification** — remote MCP is
 >    only a host process in dev (`/tmp/stratus-mcp --http 127.0.0.1:8081`);
 >    chart/k3s/Images do not deploy or publish it and control-plane `/mcp` is
@@ -5644,14 +5659,10 @@ vertical slice.
 >    approval → human decide via dashboard/signed link → single-use
 >    `X-Stratus-Approval` retry, agent cannot decide approvals/mint human
 >    tokens, usage attribution/spikes/webhooks, and MCP profiles.
-> 3. **UI redesign for owner approval** — current dashboard is a scaffold (37
->    pages, 3 shared components, 10-line CSS, repeated inline headers/link
->    lists, no app shell, form surfaces unpolished). `extract-taste` and
->    `refine-taste` skills are installed in `.agents/skills/`; taste canvases
->    for GitHub, Linear, Spotify, Netflix, Shopify are being built in `taste/`.
->    Then build the form-first Stratus UI (dense settings/create/edit forms,
->    validation/dirty/pending/error states, approvals, tables) and present
->    screenshots for explicit owner approval before any `v0.1.0` tag.
+>
+> Done since: CI provider CVE bump (`553d8c1`), legacy GHCR cleanup, external
+> application-registry hardening (loop 844/845), taste extraction and UI pass 1
+> (loop 846).
 >
 > Remaining items are owner/environment-bound: first real `v0.1.0` tag push
 > (owner decision; legacy `0.1.0` GHCR cleanup follow-up after `main` moves),

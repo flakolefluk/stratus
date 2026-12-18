@@ -179,15 +179,20 @@
 
 ## 8. Final acceptance
 
-- [ ] **UI redesign + owner approval** — replace the scaffold dashboard
-  (per-page inline headers, no app shell) with a designed, form-first product
-  UI (app shell/navigation, dashboard, applications/environments/deployments,
-  approvals inbox, tokens/usage, resources, audit; dense settings and
-  create/edit forms with validation, dirty/disabled/pending/error states,
-  multi-step sections, tables, empty/loading states, responsive, accessible,
-  dark/light). Use the `extract-taste` canvases in `taste/` (GitHub, Linear,
-  Spotify, Netflix, Shopify) for visual direction; present screenshots for
-  owner review and iterate until explicitly approved before tagging.
+- [ ] **UI redesign + owner approval (pass 1 shipped, awaiting review)** —
+  replace the scaffold dashboard (per-page inline headers, no app shell) with
+  a designed, form-first product UI. Pass 1 (loop 846): dark operator theme
+  synthesized from local `extract-taste` canvases (GitHub, Linear, Spotify,
+  Netflix, Shopify; local-only/not committed), shared sidebar/topbar shell,
+  form-first primitives, redesigned auth pages, Dashboard, Applications,
+  Approvals, API tokens, new Error page, and dark compatibility layer for
+  remaining scaffold pages (Environment/Usage/Audit/Organizations/Routes/
+  Schedules/Resources etc. still to migrate after approval). Dense settings
+  and create/edit forms carry labels/hints/help/error states, switches,
+  grouped panels, tables, empty states, responsive sidebar drawer, and
+  accessible focus rings. Remaining before checkbox: owner review + iterate
+  on form surfaces and legacy page migrations; explicitly approve before
+  tagging `v0.1.0`.
 - [ ] Fresh host, fresh cluster, published images, domain + TLS, Siren deploy,
   database, cache, queue, Reverb, preview, backup/restore, agent deploy with an
   approval, usage + webhook verification.
