@@ -13594,3 +13594,62 @@ apex certificate for a `www.<apex>` SNI before falling back to its default.
 - **Next candidate:** none known unblocked; the remaining work is
   blocked/decision-bound (registry/publishing decision, fresh-host acceptance,
   keyless cosign, multi-node HA, Actions billing, DNS-01 credentials).
+
+## Public repo, GitHub Actions, and GHCR image publishing (loop 826)
+
+Made the repository public under Apache-2.0 and resolved the registry
+decision in favor of GHCR:
+
+- **Repository public:** `gh repo view flakolefluk/stratus` reports
+  `visibility: PUBLIC`, `isPrivate: false`, Apache-2.0. GitHub Actions now
+  runs on the free public tier.
+- **Namespace decision:** ADR-0008 amended and `docs/33` open decision closed:
+  official images publish to `ghcr.io/flakolefluk/stratus/*`; operators can
+  still override `*.repository` for mirrors. Runtime specs, domain/control-plane
+  build defaults, chart defaults/README/Chart metadata, k3s installer
+  (including always passing `STRATUS_IMAGE_TAG`), chart publish/sign scripts,
+  base-image/PHP fixtures, tests, and active docs were updated to the new
+  namespace. `scripts/chart-publish.sh` / `chart-sign.sh` default to
+  `ghcr.io/flakolefluk/stratus/charts`.
+- **Images workflow:** `.github/workflows/images.yml` now logs in with
+  `GITHUB_TOKEN` (`packages: write`), builds `linux/amd64,linux/arm64`, and
+  pushes `control-plane`, `operator`, `gateway`, and `wake-proxy` tagged with
+  the chart version, `main`, and `sha-<short>`, plus
+  `rust:1.100-bookworm` and the four
+  `php:{8.5,8.6}-{fpm,octane}-bookworm` base images, with SBOM and
+  secret-scan artifacts. Duplicate PHP SBOM artifact names were fixed to use
+  the matrix tag.
+- **Dockerfile fixes from the first real runs:** `apps/control-plane/Dockerfile`
+  copies `crates/secrets` and `packages/api/openapi.yaml` (the embedded OpenAPI
+  document); `services/operator/Dockerfile` copies `crates/secrets`;
+  `services/gateway/Dockerfile` drops shared cargo cache mounts that raced
+  between platforms; `services/wake-proxy/Dockerfile` builds a static musl
+  binary in an Alpine multi-stage builder from the repo root (instead of
+  copying a prebuilt binary into `FROM scratch`).
+- **Only changed images rebuild:** a `changes` job diffs `before..head` and
+  selects affected images (`control-plane`: app + `crates/domain` +
+  `crates/secrets` + `packages/api/openapi.yaml` + Cargo files; `operator`:
+  service + `crates/domain` + `crates/secrets` + Cargo files; `gateway`:
+  service + `crates/domain` + Cargo files; `wake-proxy`: service;
+  `rust-base`: `deploy/images/rust`; `php-base`: `deploy/images/php`).
+  `workflow_dispatch` force-builds everything. Verified with a workflow-only
+  push: `Images` run **50217802546** passed in **8s** with all build jobs
+  skipped; local change-selection checks selected only `control-plane` for
+  `5a0a7a2..9346012` and all four first-party images for `1eaf685..5a0a7a2`.
+- **CI and publishing verification:** local `make ci` passed end to end
+  (domain 64, control-plane 373, operator 36, gateway 50, client 5, secrets 10,
+  provider, SBOM/secret scan, docs site, shell/YAML, chart). GitHub Actions
+  `CI` runs **50216156111** on `9346012` (5m16s) and **50217802539** on
+  `7c5e25b` (7m22s) passed all jobs. `Images` run **50216156320** on
+  `9346012` passed all 9 jobs and published multi-arch OCI indexes for
+  `ghcr.io/flakolefluk/stratus/{control-plane,operator,gateway,wake-proxy}`
+  (tags `0.1.0`, `main`, `sha-9346012`; wake-proxy also `sha-5a0a7a2`),
+  `rust:1.100-bookworm`, and
+  `php:{8.5-fpm,8.6-fpm,8.5-octane,8.6-octane}-bookworm`. Anonymous GHCR
+  pull tokens listed the tags for all six repositories, confirming public
+  visibility.
+- **Next candidate:** keyless cosign signing/verification in the Images
+  workflow plus chart OCI publishing to `ghcr.io/flakolefluk/stratus/charts`
+  (GitHub OIDC is now available), and an install rehearsal from the published
+  GHCR image defaults with pinned digests. Remaining host/HA/DNS-01 blockers
+  stay decision-bound.

@@ -1,12 +1,12 @@
 # Current state and session handoff
 
-> Snapshot: **2026-12-17**. Local kind validation environment.
+> Snapshot: **2026-12-18**. Local kind validation environment.
 > This file is the source of truth for resuming work after a context
 > compaction or a machine restart.
 
 ## Compaction checkpoint
 
-> Snapshot after **825 loops**. Loops 610-633 completed multi-cluster end to
+> Snapshot after **826 loops**. Loops 610-633 completed multi-cluster end to
 > end, closed the egress-enforcement proof, finished route telemetry, added
 > ACME issuance, completed the MySQL/Postgres story, and verified a CNPG
 > install. Loops 634-649 implemented the agent-first program (ADR-0010) end to
@@ -228,9 +228,9 @@
 > - **823** gateway `www.`→apex plus `forceHttps` single-hop redirect fix (`www.example.test` plain HTTP redirects straight to `https://example.test/...` when the apex forces HTTPS; global `GATEWAY_REDIRECT_HTTPS` too; gateway image rebuilt/imported/rolled, live custom-domain probe with local-CA TLS, cleanup)
 > - **824** full `make ci` parity with SSD target (all checks passed, no source drift; domain 64, control plane 372, operator 36, gateway 49, client 5, secrets 10, provider, docs-site 53/54; live API/staging 200, cleanup)
 > - **825** HTTPS `www.<apex>` custom-domain certificates (apex cert SANs include `www.<apex>` for local CA + cert-manager; gateway SNI resolves `www.<apex>` to the apex cert; control plane 373, gateway 50; live throwaway app cert SAN/CA verified and HTTPS www 308→apex 200 in one redirect, cleanup)
+> - **826** repository made public (Apache-2.0) + GHCR image publishing (registry decision: `ghcr.io/flakolefluk/stratus/*`; Images workflow logs in and pushes multi-arch control-plane/operator/gateway/wake-proxy + Rust/PHP base images; CI/Images green)
 
-> Remaining v1.0: published images, a real host, keyless cosign, and
-> multi-node HA.
+> Remaining v1.0: a real host, keyless cosign, and multi-node HA.
 >
 > The agent-first interface is live for **external** agents and has grown into
 > a fleet surface: remote MCP with profiles, effect annotations, scopes,
@@ -276,11 +276,12 @@
   per-org secrets and delivery inspection, MCP profiles/resources/prompts,
   `stratus fleet`, retention jobs, and the docs 13/14/15/16/17/20/21/22/25/26/
   27/28/29/30/31/32/33/34 set.
-- **CI:** GitHub Actions stays on the free tier (no billing); hosted CI cannot
-  gate anything. `make ci` and `make doctor` locally are the proof; both
-  passed on the loop-775 release gate, and `make ci` now also runs the
-  Terraform provider Go step from the workflow. The Terraform provider release
-  workflow has never run.
+- **CI:** Repository is public (`github.com/flakolefluk/stratus`, Apache-2.0)
+  since loop 826, so GitHub Actions runs on the free public tier. `CI` and
+  `Images` workflow results are recorded on `main`; `make ci` and `make doctor`
+  remain the local release gate (both passed loop 807/824, and `make ci` local
+  passed loop 826 after the GHCR switch). The Images workflow publishes
+  `ghcr.io/flakolefluk/stratus/*` on pushes to `main`.
 - **Live dev environment:** kind `stratus` (v1.32.2), one operator process, one
   control plane (control plane restarted detached at loop 825 with the apex
   `www.` certificate SAN issuance source, rebuilt via watchdog on the SSD
@@ -415,6 +416,37 @@
   `make ci` had drifted since the earlier loops (6 files unformatted plus 8
   clippy warnings in control-plane/operator code); this loop fixed them and
   `make ci` now passes end to end.
+- **Loop 826 shipped:** made the repository public under Apache-2.0 and
+  switched official publishing to GHCR (`ghcr.io/flakolefluk/stratus/*`).
+  Recorded the registry decision in ADR-0008 and `docs/33`; updated runtime
+  specs, domain/control-plane build defaults, chart values/README/Chart
+  metadata, k3s installer defaults (now always applying `STRATUS_IMAGE_TAG`),
+  chart publish/sign defaults, image/PHP fixtures, tests, and docs/01/03/04/10/
+  12/23/37 to the new namespace. Rewrote `.github/workflows/images.yml` to log
+  in with `GITHUB_TOKEN`, build multiarch (`linux/amd64,linux/arm64`) and push
+  `control-plane`, `operator`, `gateway`, and `wake-proxy` tagged with the
+  chart version, `main`, and `sha-<short>`, plus `rust:1.100-bookworm` and all
+  four `php:{8.5,8.6}-{fpm,octane}-bookworm` images, uploading SBOM/secret-scan
+  artifacts (also fixed duplicate PHP SBOM artifact names). Fixed broken
+  Dockerfiles exposed by the first real workflow runs: control-plane copies
+  `crates/secrets` and `packages/api/openapi.yaml`, operator copies
+  `crates/secrets`, gateway drops racing shared cargo cache mounts, and
+  wake-proxy builds a static musl binary in an Alpine multi-stage builder from
+  the repo root. Added changed-image detection (`changes` job) so pushes build
+  only affected images while `workflow_dispatch` force-builds all (workflow-only
+  push run 50217802546 passed in 8s with all builds skipped). Verified repo
+  public via `gh repo view` (Apache-2.0); GitHub Actions CI runs **50216156111**
+  on `9346012` (5m16s) and **50217802539** on `7c5e25b` (7m22s) passed;
+  Images run **50216156320** on `9346012` passed all 9 jobs and published
+  multi-arch OCI indexes to GHCR: first-party tags `0.1.0`, `main`,
+  `sha-9346012` (wake-proxy also `sha-5a0a7a2`), `rust:1.100-bookworm`, and
+  `php:{8.5-fpm,8.6-fpm,8.5-octane,8.6-octane}-bookworm`, all publicly
+  readable via anonymous GHCR tokens. Local `make ci` passed (domain 64,
+  control plane 373, operator 36, gateway 50, client 5, secrets 10, provider,
+  SBOM/secret scan, docs site, shell/YAML, chart); no local live-stack rebuild
+  was needed because only registry defaults, Dockerfiles, workflow, and docs
+  changed. Next candidate: keyless cosign signing/verification in Images +
+  chart OCI publishing, and install rehearsal from published GHCR defaults.
 - **Loop 825 shipped:** covered HTTPS `www.<apex>` custom-domain certificates.
   `apps/control-plane/src/services/certificates.rs::dns_names` adds
   `www.<apex>` for apex hostnames (not `www.*`, single-label, or IP
@@ -4274,11 +4306,15 @@ target to confirm fmt/clippy/test parity (all checks passed, no drift), and
 loop 825 covered HTTPS `www.<apex>` custom-domain certificates (apex cert
 SANs include the `www.` alias, gateway SNI serves the apex cert for
 `www.<apex>`, live throwaway cert + HTTPS redirect verified and cleaned up).
-No unblocked candidate is known: the publishing/cold-install blockers
-(registry decision still open in `docs/33-decision-log.md`, fresh-host
-acceptance, keyless cosign, multi-node HA, Actions billing, DNS-01) remain
-blocked/decision-bound. If nothing new is unblocked, reply
-`NO_UNBLOCKED_CANDIDATES` and edit no files.
+loop 826 made the repository public and published multi-arch images to GHCR
+(`ghcr.io/flakolefluk/stratus/*`), resolving the registry/publishing decision
+and restoring GitHub Actions. Next unblocked candidates: keyless cosign
+signing/verification in the Images workflow plus chart OCI publishing to
+`ghcr.io/flakolefluk/stratus/charts`, and an install rehearsal from the
+published GHCR image defaults with pinned digests. Remaining blockers are
+host/HA/DNS-01/keyless-identity decisions (fresh-host acceptance, multi-node
+HA, DNS-01 credentials, Zot/BuildKit install-path decision); if nothing new
+is unblocked, reply `NO_UNBLOCKED_CANDIDATES` and edit no files.
 Keep the 750k stop rule in mind.
 
 ## Restart recipe
@@ -5079,8 +5115,9 @@ vertical slice.
    verified with a local CA ClusterIssuer; a public ACME issuer still needs a
    real domain/DNS.
 3. **Multi-node / HA validation.** Single-node kind today.
-4. **GitHub Actions billing.** Every run since loop 503 is rejected at startup
-   by the spending limit, so CI cannot gate anything until billing is restored.
+4. ~~**GitHub Actions billing.**~~ Resolved in loop 826 by making the
+   repository public (Apache-2.0): CI and Images workflows run on the free
+   public tier and CI passed on `main`.
 
 ### Next loop candidates (post-596)
 

@@ -154,8 +154,14 @@ helm upgrade --install stratus deploy/helm/stratus \
   --set gateway.tls.certManagerIssuer=letsencrypt-prod
 ```
 
-Or install the published chart: `helm upgrade --install stratus oci://ghcr.io/flakolefluk/stratus/charts/stratus --version 0.1.0 ...`
-(`make chart-publish` pushes it after credentials are configured).
+Or publish the Helm chart with `make chart-publish` (after
+`helm registry login ghcr.io` with `packages:write`) and install it:
+
+```sh
+make chart-publish
+helm upgrade --install stratus oci://ghcr.io/flakolefluk/stratus/charts/stratus \
+  --version 0.1.0 --namespace stratus-system --create-namespace ...
+```
 
 Leave a digest empty to fall back to its `tag`. Keep `controlPlane.replicas=1`
 until the first install finishes: the migration runs in an init container, so

@@ -2,7 +2,7 @@
 
 **An open-source Laravel Cloud.** Environments, previews, managed resources, scale-to-zero, and a first-class CLI/API/MCP — on infrastructure you own.
 
-> Status: **M1 dogfood** on a local kind cluster. Siren (Laravel Rust) deploys, serves, broadcasts through a control-plane-provisioned Reverb server, and uses managed Postgres/Valkey/queues; previews, backups, roles, audit, autoscaling, SSO, importers, and a dashboard are wired end to end. Remaining hardening: first install on a real host, published multi-arch images, shared Reverb presence, a publicly trusted ACME issuer, SAML, and multi-node/HA validation. Git-source builds run in an in-cluster Job with a shared BuildKit cache. v0.1 is Laravel Rust only.
+> Status: **M1 dogfood** on a local kind cluster. Siren (Laravel Rust) deploys, serves, broadcasts through a control-plane-provisioned Reverb server, and uses managed Postgres/Valkey/queues; previews, backups, roles, audit, autoscaling, SSO, importers, and a dashboard are wired end to end. Remaining hardening: first install on a real host, shared Reverb presence, a publicly trusted ACME issuer, SAML, and multi-node/HA validation. Multi-arch runtime and PHP base images publish to `ghcr.io/flakolefluk/stratus/*` from the public repository's `Images` workflow. Git-source builds run in an in-cluster Job with a shared BuildKit cache. v0.1 is Laravel Rust only.
 
 ---
 

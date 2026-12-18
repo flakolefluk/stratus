@@ -38,21 +38,13 @@ and Pods.
 
 ## Image
 
-The binary is statically linked and the image is `FROM scratch`:
+The image is `FROM scratch` with a statically linked musl binary. Build it
+from the repository root (the `Images` workflow publishes
+`ghcr.io/flakolefluk/stratus/wake-proxy`):
 
 ```sh
-RUSTFLAGS="-C linker=rust-lld" \
-  cargo build --target aarch64-unknown-linux-musl \
-  --manifest-path services/wake-proxy/Cargo.toml
-
-cp target/aarch64-unknown-linux-musl/debug/stratus-wake-proxy services/wake-proxy/
-docker build -t stratus-wake-proxy:local services/wake-proxy
+docker build -f services/wake-proxy/Dockerfile -t stratus-wake-proxy:local .
 ```
-
-Cross-compiling `ring` needs a musl C compiler; on macOS, point
-`CC_aarch64_unknown_linux_musl` at a `zig cc -target aarch64-linux-musl`
-wrapper. Import the image into kind with `docker save` → `docker cp` →
-`ctr -n k8s.io images import`.
 
 Do not add a TCP readiness probe on the proxy port: the kubelet probe would
 connect every few seconds, reset the idle timer, and keep the workload awake.

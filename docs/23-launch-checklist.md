@@ -14,7 +14,10 @@
   with SBOM/secret-scan artifacts (loop 826, ADR-0008).
 - [ ] **blocked — decision** Put Zot/BuildKit in the install path (today the
   local harness loads binaries directly).
-- [ ] **blocked — OIDC** Keyless cosign signing and verification in the chart.
+- [ ] Keyless cosign signing and verification in the chart: GitHub Actions
+  OIDC is now available from the public repository, so enabling keyless
+  signing/attestations in the Images workflow and chart verification is an
+  unblocked follow-up (local key signing is verified).
 - [x] SBOM generation and secret scan in CI are present (`make ci`); attach
   them to the release. `scripts/secret-scan.py` writes a redacted JSON report
   and fails closed; `scripts/release-artifacts.py` wires the SBOM, scan,
