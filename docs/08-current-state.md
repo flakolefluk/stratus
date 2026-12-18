@@ -5577,15 +5577,22 @@ vertical slice.
 > ergonomics, and base-image digest pinning from release manifests (loops
 > 831-843) are shipped locally. **No unblocked candidates remain.**
 >
-> **Blocked/owner-bound:** first real `v0.1.0` tag push (owner decision),
-> real-host cold install/acceptance, multi-node/HA validation, public ACME/DNS
-> credentials, Zot/BuildKit install-path decision, and shared Reverb presence.
-> Legacy GHCR cleanup execution was approved and run on 2026-12-18 (plan
-> **50319525485**, apply **50319640187**: deleted 6 legacy versions — short
-> `sha-9346012` / `sha-5a0a7a2` snapshots and chart `0.1.0`; runtime `0.1.0`
-> tags remain on protected `main` versions until the next rebuild moves
-> `main`, then rerun plan/apply). A fresh loop should exit with
-> `NO_UNBLOCKED_CANDIDATES` unless a decision unlocks one.
+> **Next candidate (loop 844+):** **external application-registry mode
+> hardening** (ADR-0012 decision made: bundled Zot + BuildKit default for
+> single-host; external registry/BuildKit first-class). Wire registry
+> push/pull credentials into chart/control-plane build Jobs and environment
+> pull secrets, add k3s installer env flags for external mode, validate
+> against an external/private registry (e.g. local host Zot as external),
+> update docs/12/23/33/38 and add workflow snapshot/chart tests. Remaining
+> items stay owner/environment-bound: first real `v0.1.0` tag push (owner
+> decision), real-host cold install/acceptance, multi-node/HA validation,
+> public ACME/DNS credentials, Zot/BuildKit fresh-install validation and
+> shared Reverb presence. Legacy GHCR cleanup execution was approved and run
+> on 2026-12-18 (plan **50319525485**, apply **50319640187**: deleted 6 legacy
+> versions — short `sha-9346012` / `sha-5a0a7a2` snapshots and chart `0.1.0`;
+> runtime `0.1.0` tags remain on protected `main` versions until the next
+> rebuild moves `main`, then rerun plan/apply). A fresh loop should exit with
+> `NO_UNBLOCKED_CANDIDATES` only if no candidate above is wanted.
 >
 > **Shipped at loop 843:** base-image digest pinning from release manifests —
 > runtime-spec `base_image_manifest_key` declarations, fail-closed

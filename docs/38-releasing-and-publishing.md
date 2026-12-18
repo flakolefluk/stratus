@@ -10,9 +10,12 @@
 Related docs: [`docs/12-first-install.md`](12-first-install.md) for installing
 a cluster, [`docs/18-release-notes.md`](18-release-notes.md) for release
 notes, [`docs/23-launch-checklist.md`](23-launch-checklist.md) for launch
-gates, [`docs/28-upgrade-guide.md`](28-upgrade-guide.md) for upgrades, and
+gates, [`docs/28-upgrade-guide.md`](28-upgrade-guide.md) for upgrades,
 [`docs/adr/0008-image-and-chart-distribution.md`](adr/0008-image-and-chart-distribution.md)
-for the registry decision.
+for the platform image/chart registry decision, and
+[`docs/adr/0012-application-registry-bundled-or-external.md`](adr/0012-application-registry-bundled-or-external.md)
+for the tenant application registry choice (bundled Zot default vs external
+registry).
 
 ## 1. Terminology: dev builds vs releases
 

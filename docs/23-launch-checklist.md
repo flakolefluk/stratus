@@ -22,8 +22,14 @@
   release manifest via `STRATUS_BASE_IMAGE_MANIFEST` (runtime specs declare
   their manifest keys; malformed manifests fail closed and explicit registry
   overrides still win; loop 843).
-- [ ] **blocked — decision** Put Zot/BuildKit in the install path (today the
-  local harness loads binaries directly).
+- [ ] **decision made (ADR-0012) — implementation hardening pending** Put
+  Zot/BuildKit in the install path: bundled Zot + rootless BuildKit is the
+  default for single-host/quickstart installs (single-cluster/non-HA), while
+  external registry/BuildKit is a first-class configurable mode
+  (`registry.enabled=false` + `registry.url`, `buildkit.enabled=false` +
+  `buildkit.addr`). Remaining: external push/pull credentials and automatic
+  pull-secret wiring, k3s installer flags, live validation with an external
+  registry, and runbook migration note.
 - [x] Keyless cosign signing and verification: the `Images` workflow signs
   every pushed image (runtime + base) and the published OCI chart keyless with
   GitHub Actions OIDC (Fulcio/Rekor), verifies each signature against the exact

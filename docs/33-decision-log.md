@@ -15,6 +15,7 @@
 | 0009 | Terraform provider in Go (plugin protocol) | Accepted |
 | 0010 | Agent-first interface and security model | Accepted, shipped through loop 729 |
 | 0011 | Laravel PHP is the v0.3 second runtime; development enabled ahead of real-host install | Accepted |
+| 0012 | Tenant app images: bundled Zot default for single-host, external registry/BuildKit supported | Accepted |
 
 ## How decisions map to code
 
@@ -25,6 +26,8 @@
 - 0008: `deploy/images/`, `make install-local`, chart publish scripts.
 - 0009: `packages/terraform-provider/`.
 - 0010: `services/tokens`, `effects`, `approvals`, `api_usage`, MCP, docs 13/14/21/25.
+- 0011: `packages/runtime-specs/php-laravel.yaml`, `deploy/images/php/`, docs/37.
+- 0012: `deploy/helm/stratus/values.yaml` (`registry.*`, `buildkit.*`), `deploy/install/k3s.sh`, `docs/12`.
 
 ## Open decisions
 
@@ -40,6 +43,13 @@
   `scripts/cosign-release.sh` reproduces sign/verify and
   `attest-sbom`/`verify-sbom` for operators and local key signing remains
   supported.
+- ~~Zot/BuildKit install path.~~ Decided (ADR-0012, 2026-12-18): bundled Zot +
+  rootless BuildKit is the default for single-host/quickstart installs;
+  external registry/BuildKit is a first-class configurable mode
+  (`registry.enabled=false` + `registry.url`,
+  `buildkit.enabled=false` + `buildkit.addr`). Remaining implementation
+  hardening is tracked in docs/08 (external credentials/pull-secret wiring,
+  k3s installer flags, live validation).
 - HA topology and Postgres HA operator choice.
 - DNS-01 provider and credential model.
 - Billing/invoice scope for v1.0 (usage attribution exists today).

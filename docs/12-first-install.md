@@ -197,6 +197,29 @@ override; `rehearse-ghcr-install.sh` accepts `STRATUS_CHART_VERSION` and
 [`docs/38-releasing-and-publishing.md`](38-releasing-and-publishing.md) for the
 complete publishing and release runbook (no releases exist yet).
 
+### Application registry: bundled Zot or external
+
+Platform images (control plane, operator, gateway, wake proxy, base images)
+come from GHCR. **Tenant app images built by Stratus from Git** go to the
+application registry chosen at install time (ADR-0012):
+
+| Mode | Chart values | Good for | Limits |
+|---|---|---|---|
+| **Bundled Zot (default)** | `registry.enabled=true`, `buildkit.enabled=true` (defaults) | Single-host/quickstart installs; no extra registry account | Single-cluster/single-node; RWO PVC; non-HA; images lost if the cluster/PVC is lost (rebuild from Git) |
+| **External registry** | `--set registry.enabled=false --set registry.url=<registry> --set buildkit.enabled=false --set buildkit.addr=<addr>` | Multi-node/HA, multi-cluster, durable/shared registry (ECR/Harbor/GHCR/OCIR/central Zot) | Requires TLS/credentials and image pull secrets; node/build network access; operator owns registry HA/backups |
+
+The chart renders the bundled Zot Deployment/PVC and rootless BuildKit only
+when enabled; external mode wires `STRATUS_REGISTRY` and `STRATUS_BUILDKIT_ADDR`
+from the values. `STRATUS_REGISTRY_URL`, `STRATUS_REGISTRY_USERNAME`, and
+`STRATUS_REGISTRY_PASSWORD` configure the control-plane registry API (prune)
+for an external registry; private image pulls use environment registry
+credentials (`imagePullSecrets`). Switching modes does not copy existing
+images: rebuild/redeploy existing environments after switching.
+
+> External-registry credential/pull-secret automation, k3s installer flags,
+> and live validation are tracked in `docs/08`/`docs/23`; the bundled-Zot
+> default is the supported single-host path for the first cold install.
+
 Rehearse the published release on a local kind cluster before installing on a
 real host: `scripts/rehearse-ghcr-install.sh` (`make ghcr-rehearsal`) resolves
 the chart and four image digests from GHCR, verifies the chart (and image)
