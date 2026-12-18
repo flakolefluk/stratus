@@ -13701,7 +13701,10 @@ public repository:
   `ghcr.io/flakolefluk/stratus/charts/stratus:0.1.0` and
   `ghcr.io/flakolefluk/stratus/rust:1.100-bookworm` keyless through
   `scripts/cosign-release.sh verify` with the workflow identity regexp and
-  GitHub OIDC issuer. `CI` run **50289264798** on `9fa66d7` passed.
+  GitHub OIDC issuer. `CI` run **50289264798** on `9fa66d7` passed. The
+  remaining eight multi-arch image jobs in run 50289338178 were still in their
+  build/push step when this loop closed (same workflow jobs and signing steps;
+  check the run for completion).
 - **Live stack checks:** `/up` **200**, API with token **200** (no token
   **401**), staging HTTP/HTTPS **200**, 6 default pods, 0 Jobs, apps `[siren]`,
   staging deployment `host.docker.internal:5050/siren:manual-250`, disk

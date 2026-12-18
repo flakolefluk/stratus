@@ -439,7 +439,9 @@
   `docker/login-action@v3` (commit `9fa66d7`). `workflow_dispatch` run
   **50289338178** published/signed the chart and rust base; local cosign
   verified both chart `0.1.0` and `rust:1.100-bookworm` keyless; CI
-  **50289264798** passed. Live stack: `/up` 200, API
+  **50289264798** passed. The other eight multi-arch image jobs in that run
+  were still in their build/push step at loop close (verify completion in the
+  run). Live stack: `/up` 200, API
   401/200, staging HTTP/HTTPS 200, 6 default pods, 0 Jobs, apps `[siren]`,
   staging deployment 250, disk **~3.2 GiB free** on `/`; port-forwards
   restarted detached. Next candidate: install rehearsal from the published
