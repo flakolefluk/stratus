@@ -1,6 +1,6 @@
 # Current state and session handoff
 
-> Snapshot: **2026-12-18** (loop 840). Local kind validation environment.
+> Snapshot: **2026-12-18** (loop 841). Local kind validation environment.
 > This file is the source of truth for resuming work after a context
 > compaction or a machine restart.
 
@@ -243,6 +243,7 @@
 - **838** verification index refresh (loops 831-837 indexed in `docs/19` with current `docs/07` headings/offsets; retitled loop 831 heading, added the docs-only loop 832 publishing/release procedure record, indexed 835-837; `make docs-check` passed)
 - **839** GitHub Actions pinned to full commit SHAs (58 remote `uses:` refs across 10 actions in 4 workflows with version comments; `scripts/check-action-pins.py` in `make ci`/CI; workflow pin snapshot + failure fixtures in `test-release-publishing.py`; docs 38/23/20; offline yaml/shell/py/docs checks passed, no service restart)
 - **840** dependency/image vulnerability scanning gate (`scripts/vulnerability-policy.json`, `scripts/vuln-gate.py`, offline `scripts/test-vuln-gate.py`; Trivy scans repo dependencies in CI and every pushed runtime/base image digest in Images/Release, policy gate fails on CRITICAL or fixable HIGH with <=90-day justified exceptions and fail-closed malformed input; docs 20/23/38; action pins now 64 refs/11 actions; no service restart)
+- **841** legacy GHCR tag cleanup tooling (`scripts/ghcr-legacy-cleanup.py` plan/apply with base-image/release/`main`/full-SHA protection, `ghcr-cleanup.yml` guarded workflow_dispatch, offline fake-API `scripts/test-ghcr-cleanup.py`; docs 20/23/38/07/19; action pins 65 refs/11 actions/6 files; actual deletion owner-bound; no service restart)
 
 > Remaining v1.0: a real host and multi-node HA (keyless cosign shipped loop 827).
 >
@@ -409,7 +410,7 @@
   operator process with that cluster's kubeconfig and the shared sealing key.
 - **Tests:** domain **64**, **373** control-plane + 36 operator, **5** generated Rust client,
   gateway 50 (33 lib + 17 bin), Siren 93, secrets 10, 9 Go provider unit tests + 2 acceptance, php-image 1,
-  release-publishing 1, release verifier 9, 291 MCP tools, CLI 6, fleet rehearsal 2, secret-scan/release-artifacts 7,
+  release-publishing 1, release verifier 9, ghcr cleanup 1, 291 MCP tools, CLI 6, fleet rehearsal 2, secret-scan/release-artifacts 7,
   docs-site 5; Rust client 243 models / 362 methods; 363 REST
   operations, 256 schemas (264 OpenAPI component definitions), 307 CLI
   commands, 14 static + 14 templated MCP resources, 11 prompts.
@@ -437,6 +438,34 @@
   `make ci` had drifted since the earlier loops (6 files unformatted plus 8
   clippy warnings in control-plane/operator code); this loop fixed them and
   `make ci` now passes end to end.
+- **Loop 841 shipped:** legacy GHCR tag cleanup tooling. Added
+  `scripts/ghcr-legacy-cleanup.py` (`plan` default; `apply` requires
+  `--confirm-delete-legacy`) listing versions of `stratus/control-plane`,
+  `operator`, `gateway`, `wake-proxy`, and `charts/stratus` through the GitHub
+  Packages API. Base-image packages `stratus/rust`/`stratus/php` are never
+  queried; `main`, full 40-char `sha-*`, untagged/unknown tags, and versions
+  matching local `vX.Y.Z` git tags (plus any version carrying a protected tag)
+  are kept; only versions whose tags are all legacy short `sha-*`/`0.1.0` are
+  deleted, and API errors abort non-zero. Added
+  `.github/workflows/ghcr-cleanup.yml` (`workflow_dispatch` only, `apply`
+  default false, typed `confirm=delete-legacy-ghcr-tags` guard, pinned
+  checkout `fetch-depth: 0`, `contents: read`/`packages: write`) and
+  `scripts/test-ghcr-cleanup.py` fake-API suite (plan/pagination, release
+  protection, auth failures without token leakage, unconfirmed/confirmed
+  apply, delete-failure abort, workflow/CI wiring, pin count). Wired test
+  into `ci-local.sh`/`ci.yml`; docs 20/23/38 updated, docs 07/19 record added.
+  Verified: `legacy GHCR cleanup checks passed`,
+  `release publishing checks passed`,
+  `action pins ok: 65 references (11 actions) in 6 files`,
+  `vulnerability gate checks passed`, secret-scan 7 tests OK, docs-site 5
+  tests OK (54 pages/55 links deterministic), Ruby YAML parse of all 5
+  workflows ok, `bash -n scripts/ci-local.sh`. No deletion executed against
+  GHCR; live stack unchanged (6 default pods, 0 Jobs, 0 CronJobs, apps
+  `[siren]`, health 401/200 **ok**, staging HTTP/HTTPS **200**, Zot catalog
+  `[siren, stratus/php, stratus/rust]`, disk **~2.9 GiB free** on `/`); no
+  service rebuild/restart. Next candidate: publishing workflow
+  ergonomics/speed (optional dispatch inputs / caching). Actual legacy `0.1.0`
+  GHCR deletion remains owner-bound.
 - **Loop 840 shipped:** dependency/image vulnerability scanning gate.
   Added `scripts/vulnerability-policy.json` (`stratus-default`: block
   CRITICAL always, block HIGH when a fix exists, report MEDIUM/LOW/UNKNOWN
@@ -5483,28 +5512,36 @@ vertical slice.
 > new starts, so a running loop finishes) and stops on a no-commit iteration.
 > See `docs/09-session-performance.md` → **Ralph mode**.
 >
-> **Next candidates (loop 841+):** the release workflow, local release dry
+> **Next candidates (loop 842+):** the release workflow, local release dry
 > run, offline release verifier, full CI parity, GitHub Actions SHA pinning,
-> and the vulnerability scanning gate from loops 831-840 are shipped locally.
-> These code-only follow-ups are still unblocked:
+> vulnerability scanning gate, and legacy GHCR cleanup tooling from loops
+> 831-841 are shipped locally. These code-only follow-ups are still
+> unblocked:
 >
-> 1. **Legacy GHCR tag cleanup tooling.** Add a reviewed script or
->    workflow_dispatch job to delete pre-policy GHCR tags/versions (`0.1.0`,
->    short `sha-*`, chart `0.1.0`) while protecting release tags and base
->    images; execution still needs owner go-ahead and `delete:packages`.
-> 2. **Publishing workflow ergonomics/speed (optional).** Add
+> 1. **Publishing workflow ergonomics/speed (optional).** Add
 >    `workflow_dispatch` inputs to select images / opt into force-all instead
 >    of always rebuilding all, and/or native arm64 runners/build caching to
 >    shorten full multi-arch publishes.
-> 3. **Base-image digest pinning in runtime specs (optional).** Release
+> 2. **Base-image digest pinning in runtime specs (optional).** Release
 >    manifests already record base-image digests; pin Rust/PHP base images by
 >    digest in runtime specs when ready.
 >
-> **Still blocked/owner-bound:** first real `v0.1.0` tag push and legacy tag
-> cleanup execution (owner decision), real-host cold install/acceptance,
-> multi-node/HA validation, public ACME/DNS credentials, Zot/BuildKit
-> install-path decision, and shared Reverb presence. If no candidate above is
-> wanted, a fresh loop should exit with `NO_UNBLOCKED_CANDIDATES`.
+> **Still blocked/owner-bound:** first real `v0.1.0` tag push and execution of
+> the legacy GHCR cleanup (tooling shipped loop 841; owner decision),
+> real-host cold install/acceptance, multi-node/HA validation, public
+> ACME/DNS credentials, Zot/BuildKit install-path decision, and shared Reverb
+> presence. If no candidate above is wanted, a fresh loop should exit with
+> `NO_UNBLOCKED_CANDIDATES`.
+>
+> **Shipped at loop 841:** legacy GHCR tag cleanup tooling —
+> `scripts/ghcr-legacy-cleanup.py` (dry-run plan, guarded apply, base-image /
+> release-tag / `main` / full-SHA protection, all-legacy-only deletion),
+> `.github/workflows/ghcr-cleanup.yml` (guarded manual dispatch), and
+> `scripts/test-ghcr-cleanup.py` (fake-API pagination/plan/apply/auth/error
+> tests + workflow assertions); docs 20/23/38/07/19 updated; verification:
+> `legacy GHCR cleanup checks passed`, action pins 65 refs (11 actions) in 6
+> files, YAML parsed for 5 workflows, no GHCR deletion run, live stack
+> unchanged, disk ~2.9 GiB free on `/`.
 >
 > **Shipped at loop 840:** dependency and image vulnerability scanning gate —
 > `scripts/vulnerability-policy.json` (CRITICAL always; HIGH with a fix;

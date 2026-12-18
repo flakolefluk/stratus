@@ -104,6 +104,16 @@ gateway 47, domain 37, MCP 7, CLI 5, client 5.
   Trivy scan of repository dependencies (CI) and pushed image digests
   (Images/Release); workflow wiring is asserted in
   `scripts/test-vuln-gate.py` and `scripts/test-release-publishing.py`.
+- `scripts/ghcr-legacy-cleanup.py` — plan-first legacy GHCR tag/version
+  cleanup via the GitHub Packages API: protects base images
+  (`stratus/rust`, `stratus/php`), `main`, full 40-char `sha-*` tags, and
+  versions matching local `vX.Y.Z` release tags; deletes only package
+  versions whose tags are all legacy short `sha-*`/`0.1.0` tags; `apply`
+  requires `--confirm-delete-legacy`. The `ghcr-cleanup.yml`
+  `workflow_dispatch` job defaults to the read-only plan and requires
+  `apply=true` + the typed confirmation phrase; offline tests in
+  `scripts/test-ghcr-cleanup.py` cover planning, release/base protection,
+  pagination, auth errors, apply guards, and workflow assertions.
 - `make secret-scan` — offline scan for committed credentials (writes a
   redacted `dist/secret-scan.json` and fails on findings).
 - `make docs-check` — offline docs-site tests plus a reproducible build that

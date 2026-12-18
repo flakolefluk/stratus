@@ -73,6 +73,8 @@ jobs:
       - run: python3 -m py_compile scripts/vuln-gate.py scripts/test-vuln-gate.py
       - run: python3 scripts/vuln-gate.py --check-policy
       - run: python3 scripts/test-vuln-gate.py
+      - run: python3 -m py_compile scripts/ghcr-legacy-cleanup.py scripts/test-ghcr-cleanup.py
+      - run: python3 scripts/test-ghcr-cleanup.py
 
   vulnerability:
     name: Vulnerability policy gate

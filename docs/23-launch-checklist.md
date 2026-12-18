@@ -41,6 +41,11 @@
   blocks with a fix, exceptions require justification and <=90-day expiry,
   malformed reports fail closed; offline tests + workflow assertions; loop
   840).
+- [x] Legacy GHCR tag cleanup tooling: `scripts/ghcr-legacy-cleanup.py`
+  (plan-first, protects base images/release tags/`main`/full SHAs) and
+  confirmation-guarded `workflow_dispatch` job in `ghcr-cleanup.yml`
+  (offline tests in `scripts/test-ghcr-cleanup.py`; execution still needs
+  owner go-ahead; loop 841).
 - [x] Local release dry run (`make release-dry-run`): works the complete
   release manifest/bundle path against a throwaway local Zot repository with
   local-key cosign and stubbed image manifests, then cleans up (loop 834;

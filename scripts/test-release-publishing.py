@@ -27,6 +27,7 @@ VERIFY_RELEASE = ROOT / "scripts" / "verify-release.py"
 CI_LOCAL = ROOT / "scripts" / "ci-local.sh"
 CI_WORKFLOW = ROOT / ".github" / "workflows" / "ci.yml"
 PROVIDER_WORKFLOW = ROOT / ".github" / "workflows" / "provider-release.yml"
+GHCR_CLEANUP_WORKFLOW = ROOT / ".github" / "workflows" / "ghcr-cleanup.yml"
 CHECK_ACTION_PINS = ROOT / "scripts" / "check-action-pins.py"
 DIGEST = "sha256:" + "a" * 64
 
@@ -96,6 +97,7 @@ def main() -> int:
     ci_local = CI_LOCAL.read_text()
     ci_workflow = CI_WORKFLOW.read_text()
     provider_workflow = PROVIDER_WORKFLOW.read_text()
+    cleanup_workflow = GHCR_CLEANUP_WORKFLOW.read_text()
     scripts = [COSIGN_RELEASE, CHART_SIGN, CHART_PUBLISH]
 
     check(executable(COSIGN_RELEASE), "cosign-release.sh should be executable")
@@ -210,6 +212,8 @@ def main() -> int:
     check(release.count(TRIVY_ACTION) == 1, "Release should scan images with the pinned Trivy action")
     check(provider_workflow.count(CHECKOUT) == 1, "Provider release should use the pinned checkout action")
     check(provider_workflow.count(SETUP_GO) == 1, "Provider release should use the pinned setup-go action")
+    check(cleanup_workflow.count(CHECKOUT) == 1, "GHCR cleanup should use the pinned checkout action")
+    check("workflow_dispatch:" in cleanup_workflow, "GHCR cleanup should be manually dispatched")
     check(ci_workflow.count(CHECKOUT) == 8, "CI should use the pinned checkout action")
     check(ci_workflow.count(RUST_TOOLCHAIN) == 3, "CI should use the pinned Rust toolchain action")
     check(ci_workflow.count(UPLOAD_ARTIFACT) == 2, "CI should use the pinned upload-artifact action")

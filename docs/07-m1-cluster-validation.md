@@ -14218,3 +14218,49 @@ reports, and wired Trivy scanning into CI, Images, and Release:
   disk **~2.9 GiB free** on `/`.
 - **Next candidate:** legacy GHCR tag cleanup tooling (reviewed dry-run-first
   script + workflow_dispatch job; actual deletion remains an owner decision).
+
+## Legacy GHCR tag cleanup tooling (loop 841)
+
+Added plan-first legacy GHCR tag/version cleanup and a confirmation-guarded
+manual workflow:
+
+- `scripts/ghcr-legacy-cleanup.py` lists versions of the four runtime
+  packages and `stratus/charts/stratus` through the GitHub Packages API and
+  classifies tags. Removable legacy tags are short lowercase
+  `sha-<1..39 hex>` tags and `0.1.0` unless a `v0.1.0` git tag exists. Base
+  image packages (`stratus/rust`, `stratus/php`) are never queried; `main`,
+  full 40-char `sha-*` tags, untagged versions, unknown tags, and any version
+  that also carries a protected tag are kept. `plan` is the read-only default;
+  `apply` refuses without `--confirm-delete-legacy`, deletes only versions
+  whose tags are all legacy, and aborts on the first API error.
+- `.github/workflows/ghcr-cleanup.yml` is a `workflow_dispatch` job with
+  pinned checkout (`fetch-depth: 0` so release tags are visible),
+  `contents: read` + `packages: write`, `apply` defaulting to `false`, and a
+  typed `confirm=delete-legacy-ghcr-tags` guard before the apply command.
+- `scripts/test-ghcr-cleanup.py` runs the script against an in-process fake
+  GitHub Packages API (paginated): default plan (6 legacy versions, 8 kept),
+  base-image exclusion, release-tag protection (`0.1.0` kept when `v0.1.0`
+  exists), missing/wrong-token failures without leaking the token, refused
+  unconfirmed apply, guarded apply deleting only the 6 legacy versions across
+  5 packages, delete API failure abort, workflow/CI wiring assertions, and
+  action-pin check. Wired into `scripts/ci-local.sh` and the CI `shell` job;
+  docs 20/23/38 updated.
+- **Offline verification:** `python3 scripts/test-ghcr-cleanup.py` ->
+  `legacy GHCR cleanup checks passed`; `python3 scripts/check-action-pins.py`
+  -> `action pins ok: 65 references (11 actions) in 6 files`;
+  `python3 scripts/test-release-publishing.py` ->
+  `release publishing checks passed`; `python3 scripts/test-vuln-gate.py` ->
+  `vulnerability gate checks passed`; `python3 scripts/test-secret-scan.py`
+  -> 7 tests OK; `python3 scripts/test-docs-site.py` -> 5 tests OK;
+  `python3 scripts/docs-site.py --check` -> 54 pages, 55 links verified,
+  deterministic; Ruby YAML parse of all 5 workflows ok; `bash -n
+  scripts/ci-local.sh` ok.
+- **Live stack:** unchanged; no deletion executed against GHCR and no service
+  rebuild or restart. Final checks: 6 default pods, 0 Jobs, 0 CronJobs, apps
+  `[siren]`, API health **401/200** (`{"status":"ok","database":true,
+  "organizations":1,"version":"0.1.0"}`), staging HTTP/HTTPS **200** on
+  `staging.siren.local`, Zot catalog `[siren, stratus/php, stratus/rust]`,
+  disk **~2.9 GiB free** on `/`.
+- **Next candidate:** publishing workflow ergonomics/speed (optional
+  `workflow_dispatch` image selection/force-all inputs and/or arm64/build
+  caching); actual legacy GHCR `0.1.0` deletion still needs owner go-ahead.

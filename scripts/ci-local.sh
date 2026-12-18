@@ -96,6 +96,8 @@ python3 scripts/check-action-pins.py
 python3 -m py_compile scripts/vuln-gate.py scripts/test-vuln-gate.py
 python3 scripts/vuln-gate.py --check-policy
 python3 scripts/test-vuln-gate.py
+python3 -m py_compile scripts/ghcr-legacy-cleanup.py scripts/test-ghcr-cleanup.py
+python3 scripts/test-ghcr-cleanup.py
 
 step "CLI, MCP, gateway, generated client"
 cargo check --manifest-path apps/cli/Cargo.toml

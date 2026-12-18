@@ -1,0 +1,47 @@
+name: GHCR legacy cleanup
+
+on:
+  workflow_dispatch:
+    inputs:
+      apply:
+        description: "Delete legacy GHCR versions (leave off for a read-only plan)"
+        required: true
+        type: boolean
+        default: false
+      confirm:
+        description: "For apply: type delete-legacy-ghcr-tags"
+        required: false
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  cleanup:
+    name: Plan or delete legacy GHCR tags
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+      - name: Require deletion confirmation
+        if: inputs.apply
+        env:
+          CONFIRM: ${{ inputs.confirm }}
+        run: |
+          if [ "$CONFIRM" != "delete-legacy-ghcr-tags" ]; then
+            echo "error: set confirm to delete-legacy-ghcr-tags before applying" >&2
+            exit 1
+          fi
+      - name: Run legacy GHCR cleanup
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          APPLY: ${{ inputs.apply }}
+        run: |
+          if [ "$APPLY" = "true" ]; then
+            python3 scripts/ghcr-legacy-cleanup.py apply --confirm-delete-legacy
+          else
+            python3 scripts/ghcr-legacy-cleanup.py plan
+          fi
