@@ -19,22 +19,76 @@ permissions:
   packages: write
 
 jobs:
+  changes:
+    name: Detect changed images
+    runs-on: ubuntu-latest
+    outputs:
+      first_party: ${{ steps.changed.outputs.first_party }}
+      has_first_party: ${{ steps.changed.outputs.has_first_party }}
+      rust_base: ${{ steps.changed.outputs.rust_base }}
+      php_base: ${{ steps.changed.outputs.php_base }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: changed
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BEFORE_SHA: ${{ github.event.before }}
+          HEAD_SHA: ${{ github.sha }}
+        run: |
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import json, os, re, subprocess
+
+          def changed_files():
+              if os.environ.get("EVENT_NAME") == "workflow_dispatch":
+                  return None
+              before = os.environ.get("BEFORE_SHA") or ""
+              head = os.environ["HEAD_SHA"]
+              base = before
+              if not before or subprocess.call(
+                  ["git", "cat-file", "-e", f"{before}^{{commit}}"],
+                  stdout=subprocess.DEVNULL,
+                  stderr=subprocess.DEVNULL,
+              ) != 0:
+                  base = f"{head}^"
+              try:
+                  out = subprocess.check_output(["git", "diff", "--name-only", base, head], text=True)
+              except Exception:
+                  return []
+              return [line for line in out.splitlines() if line]
+
+          files = changed_files()
+          force = files is None
+
+          def changed(*patterns):
+              return force or any(re.search(pattern, path) for path in files for pattern in patterns)
+
+          first_party = []
+          if changed(r"^apps/control-plane/", r"^crates/domain/", r"^crates/secrets/", r"^packages/api/openapi\.yaml$", r"^Cargo\.toml$", r"^Cargo\.lock$"):
+              first_party.append({"name": "control-plane", "dockerfile": "apps/control-plane/Dockerfile"})
+          if changed(r"^services/operator/", r"^crates/domain/", r"^crates/secrets/", r"^Cargo\.toml$", r"^Cargo\.lock$"):
+              first_party.append({"name": "operator", "dockerfile": "services/operator/Dockerfile"})
+          if changed(r"^services/gateway/", r"^crates/domain/", r"^Cargo\.toml$", r"^Cargo\.lock$"):
+              first_party.append({"name": "gateway", "dockerfile": "services/gateway/Dockerfile"})
+          if changed(r"^services/wake-proxy/"):
+              first_party.append({"name": "wake-proxy", "dockerfile": "services/wake-proxy/Dockerfile"})
+
+          print(f"first_party={json.dumps({'include': first_party}, separators=(',', ':'))}")
+          print(f"has_first_party={'true' if first_party else 'false'}")
+          print(f"rust_base={'true' if changed(r'^deploy/images/rust/') else 'false'}")
+          print(f"php_base={'true' if changed(r'^deploy/images/php/') else 'false'}")
+          PY
+
   multiarch:
     name: ${{ matrix.name }} (amd64 + arm64)
+    needs: changes
+    if: needs.changes.outputs.has_first_party == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 180
     strategy:
       fail-fast: false
-      matrix:
-        include:
-          - name: control-plane
-            dockerfile: apps/control-plane/Dockerfile
-          - name: operator
-            dockerfile: services/operator/Dockerfile
-          - name: gateway
-            dockerfile: services/gateway/Dockerfile
-          - name: wake-proxy
-            dockerfile: services/wake-proxy/Dockerfile
+      matrix: ${{ fromJSON(needs.changes.outputs.first_party) }}
     steps:
       - uses: actions/checkout@v4
       - name: Resolve chart version
@@ -72,6 +126,8 @@ jobs:
 
   rust-base:
     name: rust-base 1.100 (amd64 + arm64)
+    needs: changes
+    if: needs.changes.outputs.rust_base == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -105,6 +161,8 @@ jobs:
 
   php-base:
     name: php-base ${{ matrix.tag }} (amd64 + arm64)
+    needs: changes
+    if: needs.changes.outputs.php_base == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 120
     strategy:
