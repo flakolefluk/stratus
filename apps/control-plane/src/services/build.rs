@@ -10,7 +10,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::Serialize;
 use stratus_domain::{
-    BuildRuntime, BuildSpec, PhpServer, RuntimeKind, non_secret_build_env, normalize_root_directory, render_dockerfile,
+    BuildRuntime, BuildSpec, PhpServer, RuntimeKind, non_secret_build_env, normalize_root_directory,
     render_dockerfile_with_base,
 };
 
@@ -19,6 +19,8 @@ pub struct BuildPlan {
     pub image: String,
     pub binary: String,
     pub binary_path: String,
+    /// Effective base image used by the generated Dockerfile's `FROM`.
+    pub base_image: String,
     pub dockerfile: String,
     /// Default pre-rollout command for the generated image.
     pub deploy_command: String,
@@ -113,6 +115,162 @@ pub fn base_image_override(runtime: &str, lookup: impl Fn(&str) -> Option<String
         Some(RuntimeKind::LaravelPhp) => value("STRATUS_BUILD_BASE_IMAGE_PHP"),
         _ => value("STRATUS_BUILD_BASE_IMAGE"),
     }
+}
+
+/// Environment variable pointing at a `release-manifest.json` whose
+/// `release.base_images` entries pin toolchain base images by digest.
+pub const BASE_IMAGE_MANIFEST_ENV: &str = "STRATUS_BASE_IMAGE_MANIFEST";
+
+/// Release-manifest base image keys and their expected tagged suffixes.
+/// Mirrors `scripts/verify-release.py` and `scripts/assemble-release.sh`.
+pub const MANIFEST_BASE_IMAGES: [(&str, &str); 5] = [
+    ("rust", "rust:1.100-bookworm"),
+    ("php-8.5-fpm", "php:8.5-fpm-bookworm"),
+    ("php-8.5-octane", "php:8.5-octane-bookworm"),
+    ("php-8.6-fpm", "php:8.6-fpm-bookworm"),
+    ("php-8.6-octane", "php:8.6-octane-bookworm"),
+];
+
+/// Release-manifest key for a build runtime (`rust` or `php-<version>-<server>`).
+pub fn base_image_manifest_key(runtime: &BuildRuntime) -> String {
+    match runtime {
+        BuildRuntime::LaravelRust { .. } => "rust".to_string(),
+        BuildRuntime::LaravelPhp {
+            php_version, server, ..
+        } => format!("php-{php_version}-{}", server.as_str()),
+    }
+}
+
+fn valid_sha256_digest(value: &str) -> bool {
+    value
+        .strip_prefix("sha256:")
+        .is_some_and(|hex| hex.len() == 64 && hex.bytes().all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f')))
+}
+
+fn manifest_reference_suffix_matches(local: &str, suffix: &str) -> bool {
+    local == suffix || local.ends_with(&format!("/{suffix}"))
+}
+
+/// Parse `release.base_images` from a release manifest into digest-pinned
+/// references keyed by base image name (`rust`, `php-8.6-fpm`, ...).
+///
+/// Fails closed on malformed JSON, unexpected/missing keys, non-sha256
+/// digests, mismatched reference/digest pairs, or references whose tag does
+/// not match the expected toolchain image.
+pub fn parse_base_image_manifest(contents: &str, source: &str) -> Result<BTreeMap<String, String>, String> {
+    let manifest: serde_json::Value = serde_json::from_str(contents)
+        .map_err(|error| format!("base image manifest {source} is not valid JSON: {error}"))?;
+    if manifest.get("schema").and_then(serde_json::Value::as_u64) != Some(1) {
+        return Err(format!("base image manifest {source} must have schema 1"));
+    }
+    if manifest
+        .get("tool")
+        .and_then(|tool| tool.get("name"))
+        .and_then(serde_json::Value::as_str)
+        != Some("scripts/release-artifacts.py")
+    {
+        return Err(format!(
+            "base image manifest {source} was not produced by scripts/release-artifacts.py"
+        ));
+    }
+    let base_images = manifest
+        .get("release")
+        .and_then(|release| release.get("base_images"))
+        .and_then(serde_json::Value::as_object)
+        .ok_or_else(|| format!("base image manifest {source} is missing release.base_images"))?;
+    if base_images.len() != MANIFEST_BASE_IMAGES.len()
+        || !MANIFEST_BASE_IMAGES
+            .iter()
+            .all(|(key, _)| base_images.contains_key(*key))
+    {
+        return Err(format!(
+            "base image manifest {source} release.base_images must be exactly: {}",
+            MANIFEST_BASE_IMAGES
+                .iter()
+                .map(|(key, _)| *key)
+                .collect::<Vec<_>>()
+                .join(", ")
+        ));
+    }
+    let mut pins = BTreeMap::new();
+    for (name, suffix) in MANIFEST_BASE_IMAGES {
+        let entry = base_images
+            .get(name)
+            .and_then(serde_json::Value::as_object)
+            .ok_or_else(|| format!("base image manifest {source} base image {name} must be an object"))?;
+        let digest = entry
+            .get("digest")
+            .and_then(serde_json::Value::as_str)
+            .filter(|digest| valid_sha256_digest(digest))
+            .ok_or_else(|| {
+                format!("base image manifest {source} base image {name} must be pinned to sha256:<64 hex>")
+            })?;
+        let reference = entry
+            .get("reference")
+            .and_then(serde_json::Value::as_str)
+            .ok_or_else(|| format!("base image manifest {source} base image {name} is missing a reference"))?;
+        if reference.trim() != reference || reference.matches('@').count() != 1 {
+            return Err(format!(
+                "base image manifest {source} base image {name} reference must be <reference>@<digest>: {reference:?}"
+            ));
+        }
+        let Some((local, reference_digest)) = reference.rsplit_once('@') else {
+            return Err(format!(
+                "base image manifest {source} base image {name} reference must be <reference>@<digest>: {reference:?}"
+            ));
+        };
+        if reference_digest != digest {
+            return Err(format!(
+                "base image manifest {source} base image {name} reference digest does not match its digest field"
+            ));
+        }
+        if local.is_empty() || local.ends_with('/') || !manifest_reference_suffix_matches(local, suffix) {
+            return Err(format!(
+                "base image manifest {source} base image {name} reference should end with /{suffix}: {reference}"
+            ));
+        }
+        pins.insert(name.to_string(), reference.to_string());
+    }
+    Ok(pins)
+}
+
+/// Load digest-pinned base-image references from a release manifest file.
+pub fn load_base_image_manifest(path: &str) -> Result<BTreeMap<String, String>, String> {
+    let path = path.trim();
+    let contents =
+        std::fs::read_to_string(path).map_err(|error| format!("could not read base image manifest {path}: {error}"))?;
+    parse_base_image_manifest(&contents, path)
+}
+
+/// Resolve the manifest-pinned base image for a runtime.
+pub fn pinned_base_image_for(runtime: &BuildRuntime, manifest_path: &str) -> Result<String, String> {
+    let pins = load_base_image_manifest(manifest_path)?;
+    let key = base_image_manifest_key(runtime);
+    pins.get(&key)
+        .cloned()
+        .ok_or_else(|| format!("base image manifest has no `{key}` base image"))
+}
+
+/// Validate a configured base-image manifest for a runtime before a deploy is
+/// enqueued. An unset/blank path is a no-op; a bad manifest fails closed.
+pub fn validate_base_image_manifest(
+    runtime: &str,
+    variables: Option<&BTreeMap<String, String>>,
+    manifest_path: Option<&str>,
+) -> Result<(), String> {
+    let Some(path) = manifest_path.map(str::trim).filter(|path| !path.is_empty()) else {
+        return Ok(());
+    };
+    let runtime = RuntimeKind::parse(runtime).unwrap_or(RuntimeKind::DEFAULT);
+    let spec_runtime = match runtime {
+        RuntimeKind::LaravelRust => BuildRuntime::laravel_rust(),
+        RuntimeKind::LaravelPhp => {
+            let php_version = resolve_php_version(runtime.as_str(), variables)?;
+            let server = resolve_php_runtime(runtime.as_str(), variables)?;
+            BuildRuntime::laravel_php_with(php_version, server)
+        }
+    };
+    pinned_base_image_for(&spec_runtime, path).map(|_| ())
 }
 
 /// Resolve whether a runtime bakes Laravel's config cache at build time.
@@ -329,6 +487,35 @@ pub fn plan_for_runtime_with_root(
     build_env: Option<&BTreeMap<String, String>>,
     root_directory: Option<&str>,
 ) -> Result<BuildPlan, String> {
+    let manifest = std::env::var(BASE_IMAGE_MANIFEST_ENV).ok();
+    plan_for_runtime_with_manifest(
+        runtime,
+        application_slug,
+        commit,
+        binary,
+        registry,
+        base_image,
+        commands,
+        build_env,
+        root_directory,
+        manifest.as_deref(),
+    )
+}
+
+/// Build a plan with an explicit manifest path (used by tests and the env wrapper).
+#[allow(clippy::too_many_arguments)]
+fn plan_for_runtime_with_manifest(
+    runtime: &str,
+    application_slug: &str,
+    commit: &str,
+    binary: &str,
+    registry: &str,
+    base_image: Option<&str>,
+    commands: Option<Vec<String>>,
+    build_env: Option<&BTreeMap<String, String>>,
+    root_directory: Option<&str>,
+    manifest_path: Option<&str>,
+) -> Result<BuildPlan, String> {
     let runtime = RuntimeKind::parse(runtime).unwrap_or(RuntimeKind::DEFAULT);
     let mut spec = BuildSpec::for_runtime(runtime, binary);
     if let Some(commands) = commands {
@@ -349,15 +536,27 @@ pub fn plan_for_runtime_with_root(
         spec.config_cache = config_cache_override(runtime.as_str(), |key| std::env::var(key).ok());
     }
 
-    let dockerfile = match base_image {
-        Some(base_image) => render_dockerfile_with_base(&spec, base_image),
-        None => render_dockerfile(&spec),
+    // An explicit local/private registry override wins over digest pins from a
+    // release manifest; otherwise the manifest supplies the pinned reference.
+    let pinned_base = match base_image {
+        Some(_) => None,
+        None => manifest_path
+            .map(str::trim)
+            .filter(|path| !path.is_empty())
+            .map(|path| pinned_base_image_for(&spec.runtime, path))
+            .transpose()?,
     };
+    let resolved_base = base_image
+        .map(ToString::to_string)
+        .or(pinned_base)
+        .unwrap_or_else(|| spec.runtime.base_image());
+    let dockerfile = render_dockerfile_with_base(&spec, &resolved_base);
 
     Ok(BuildPlan {
         image: format!("{registry}/{application_slug}:{commit}"),
         binary: spec.binary.clone(),
         binary_path: spec.binary_path(),
+        base_image: resolved_base,
         dockerfile,
         deploy_command: spec.deploy_command(),
         build_env: spec.build_env.clone(),
@@ -1124,5 +1323,279 @@ mod tests {
         let result = build_with_retry(&backend, &plan, &root).await;
 
         assert!(matches!(result, Err(BuildError::BuildKit { .. })));
+    }
+
+    fn pin_manifest(registry: &str) -> serde_json::Value {
+        let keys = [
+            ("rust", "rust:1.100-bookworm", 'a'),
+            ("php-8.5-fpm", "php:8.5-fpm-bookworm", 'b'),
+            ("php-8.5-octane", "php:8.5-octane-bookworm", 'c'),
+            ("php-8.6-fpm", "php:8.6-fpm-bookworm", 'd'),
+            ("php-8.6-octane", "php:8.6-octane-bookworm", 'e'),
+        ];
+        let base_images = keys
+            .into_iter()
+            .map(|(name, suffix, hex)| {
+                let digest = format!("sha256:{}", hex.to_string().repeat(64));
+                let reference = format!("{registry}/{suffix}@{digest}");
+                (
+                    name.to_string(),
+                    serde_json::json!({"reference": reference, "digest": digest}),
+                )
+            })
+            .collect::<serde_json::Map<_, _>>();
+        serde_json::json!({
+            "schema": 1,
+            "tool": {"name": "scripts/release-artifacts.py"},
+            "release": {"base_images": base_images}
+        })
+    }
+
+    fn write_pin_manifest(name: &str, value: &serde_json::Value) -> PathBuf {
+        let root = test_root(name);
+        let path = root.join("release-manifest.json");
+        fs::write(&path, value.to_string()).expect("write manifest");
+        path
+    }
+
+    #[test]
+    fn manifest_pins_default_rust_and_php_base_images() {
+        let manifest = write_pin_manifest("manifest-default-pins", &pin_manifest("ghcr.io/flakolefluk/stratus"));
+        let manifest_path = manifest.to_str().expect("manifest path");
+
+        let rust = plan_for_runtime_with_manifest(
+            "laravel-rust",
+            "siren",
+            "abc123",
+            "siren",
+            "stratus-registry:5000",
+            None,
+            None,
+            None,
+            None,
+            Some(manifest_path),
+        )
+        .expect("rust plan");
+        let rust_pin = format!(
+            "ghcr.io/flakolefluk/stratus/rust:1.100-bookworm@sha256:{}",
+            "a".repeat(64)
+        );
+        assert_eq!(rust.base_image, rust_pin);
+        assert!(rust.dockerfile.starts_with(&format!("FROM {rust_pin}\n")));
+        assert!(!rust.dockerfile.contains("stratus/rust:1.100-bookworm\n"));
+
+        let env = BTreeMap::from([
+            ("PHP_VERSION".to_string(), "8.5".to_string()),
+            ("PHP_RUNTIME".to_string(), "octane".to_string()),
+        ]);
+        let php = plan_for_runtime_with_manifest(
+            "php-laravel",
+            "acme-php",
+            "abc123",
+            "acme-php",
+            "stratus-registry:5000",
+            None,
+            None,
+            Some(&env),
+            None,
+            Some(manifest_path),
+        )
+        .expect("php plan");
+        let php_pin = format!(
+            "ghcr.io/flakolefluk/stratus/php:8.5-octane-bookworm@sha256:{}",
+            "c".repeat(64)
+        );
+        assert_eq!(php.base_image, php_pin);
+        assert!(php.dockerfile.starts_with(&format!("FROM {php_pin}\n")));
+
+        let default = plan_for_runtime_with_manifest(
+            "php-laravel",
+            "acme-php",
+            "abc123",
+            "acme-php",
+            "stratus-registry:5000",
+            None,
+            None,
+            None,
+            None,
+            Some(manifest_path),
+        )
+        .expect("default php plan");
+        assert_eq!(
+            default.base_image,
+            format!(
+                "ghcr.io/flakolefluk/stratus/php:8.6-fpm-bookworm@sha256:{}",
+                "d".repeat(64)
+            )
+        );
+
+        let blank = plan_for_runtime_with_manifest(
+            "laravel-rust",
+            "siren",
+            "abc123",
+            "siren",
+            "stratus-registry:5000",
+            None,
+            None,
+            None,
+            None,
+            Some("  "),
+        )
+        .expect("blank manifest");
+        assert_eq!(blank.base_image, "ghcr.io/flakolefluk/stratus/rust:1.100-bookworm");
+    }
+
+    #[test]
+    fn manifest_pins_accept_custom_registry_and_override_still_wins() {
+        let manifest = write_pin_manifest(
+            "manifest-custom-registry",
+            &pin_manifest("registry.example.test/stratus"),
+        );
+        let manifest_path = manifest.to_str().expect("manifest path");
+
+        let pinned = plan_for_runtime_with_manifest(
+            "php-laravel",
+            "acme-php",
+            "abc123",
+            "acme-php",
+            "stratus-registry:5000",
+            None,
+            None,
+            None,
+            None,
+            Some(manifest_path),
+        )
+        .expect("custom registry plan");
+        assert_eq!(
+            pinned.base_image,
+            format!(
+                "registry.example.test/stratus/php:8.6-fpm-bookworm@sha256:{}",
+                "d".repeat(64)
+            )
+        );
+
+        let overridden = plan_for_runtime_with_manifest(
+            "php-laravel",
+            "acme-php",
+            "abc123",
+            "acme-php",
+            "stratus-registry:5000",
+            Some("host.docker.internal:5050/stratus/php:8.6-fpm-bookworm"),
+            None,
+            None,
+            None,
+            Some(manifest_path),
+        )
+        .expect("override plan");
+        assert_eq!(
+            overridden.base_image,
+            "host.docker.internal:5050/stratus/php:8.6-fpm-bookworm"
+        );
+        assert!(
+            overridden
+                .dockerfile
+                .starts_with("FROM host.docker.internal:5050/stratus/php:8.6-fpm-bookworm\n")
+        );
+    }
+
+    #[test]
+    fn invalid_base_image_manifest_fails_closed() {
+        let valid = pin_manifest("ghcr.io/flakolefluk/stratus");
+        assert!(parse_base_image_manifest("not json", "test.json").is_err());
+
+        let mut cases = Vec::new();
+        let mut schema = valid.clone();
+        schema["schema"] = serde_json::json!(2);
+        cases.push(("schema", schema, "must have schema 1"));
+
+        let mut tool = valid.clone();
+        tool["tool"]["name"] = serde_json::json!("other.py");
+        cases.push(("tool", tool, "scripts/release-artifacts.py"));
+
+        let mut missing = valid.clone();
+        missing["release"]["base_images"]
+            .as_object_mut()
+            .expect("base images")
+            .remove("php-8.6-octane");
+        cases.push(("missing key", missing, "must be exactly"));
+
+        let mut extra = valid.clone();
+        extra["release"]["base_images"]["php-8.7-fpm"] = serde_json::json!({
+            "reference": format!("ghcr.io/flakolefluk/stratus/php:8.7-fpm-bookworm@sha256:{}", "f".repeat(64)),
+            "digest": format!("sha256:{}", "f".repeat(64))
+        });
+        cases.push(("extra key", extra, "must be exactly"));
+
+        let mut uppercase = valid.clone();
+        uppercase["release"]["base_images"]["rust"]["digest"] = serde_json::json!(format!("sha256:{}", "A".repeat(64)));
+        cases.push(("uppercase digest", uppercase, "sha256:<64 hex>"));
+
+        let mut mismatch = valid.clone();
+        mismatch["release"]["base_images"]["rust"]["reference"] = serde_json::json!(format!(
+            "ghcr.io/flakolefluk/stratus/rust:1.100-bookworm@sha256:{}",
+            "b".repeat(64)
+        ));
+        cases.push(("digest mismatch", mismatch, "does not match"));
+
+        let mut wrong_tag = valid.clone();
+        let wrong_digest = format!("sha256:{}", "a".repeat(64));
+        wrong_tag["release"]["base_images"]["rust"]["reference"] =
+            serde_json::json!(format!("ghcr.io/flakolefluk/stratus/rust:1.99-bookworm@{wrong_digest}"));
+        cases.push(("wrong tag", wrong_tag, "should end with /rust:1.100-bookworm"));
+
+        let mut double_at = valid.clone();
+        double_at["release"]["base_images"]["rust"]["reference"] = serde_json::json!(format!(
+            "ghcr.io/flakolefluk/stratus/rust:1.100-bookworm@sha256:{}@{wrong_digest}",
+            "a".repeat(64)
+        ));
+        cases.push(("double @", double_at, "<reference>@<digest>"));
+
+        for (label, value, expected) in cases {
+            let error =
+                parse_base_image_manifest(&value.to_string(), "test.json").expect_err(&format!("{label} should fail"));
+            assert!(error.contains(expected), "{label}: expected `{expected}` in `{error}`");
+        }
+
+        let valid_text = valid.to_string();
+        let pins = parse_base_image_manifest(&valid_text, "test.json").expect("valid manifest");
+        assert_eq!(pins.len(), 5);
+        assert_eq!(base_image_manifest_key(&BuildRuntime::laravel_rust()), "rust");
+        assert_eq!(
+            base_image_manifest_key(&BuildRuntime::laravel_php_with("8.5", PhpServer::Octane)),
+            "php-8.5-octane"
+        );
+    }
+
+    #[test]
+    fn manifest_validation_checks_path_and_runtime_before_deploy() {
+        assert_eq!(validate_base_image_manifest("laravel-rust", None, None), Ok(()));
+        assert_eq!(validate_base_image_manifest("php-laravel", None, Some("  ")), Ok(()));
+        let missing = validate_base_image_manifest("laravel-rust", None, Some("/nonexistent/stratus-manifest.json"))
+            .expect_err("missing file");
+        assert!(missing.contains("could not read base image manifest"));
+
+        let manifest = write_pin_manifest("manifest-validation", &pin_manifest("ghcr.io/flakolefluk/stratus"));
+        let manifest_path = manifest.to_str().expect("manifest path");
+        assert_eq!(
+            validate_base_image_manifest("laravel-rust", None, Some(manifest_path)),
+            Ok(())
+        );
+        assert_eq!(
+            validate_base_image_manifest("php-laravel", None, Some(manifest_path)),
+            Ok(())
+        );
+        let invalid_env = BTreeMap::from([("PHP_VERSION".to_string(), "8.2".to_string())]);
+        assert!(validate_base_image_manifest("php-laravel", Some(&invalid_env), Some(manifest_path)).is_err());
+    }
+
+    #[test]
+    fn runtime_specs_document_base_image_manifest_keys() {
+        let rust_spec = include_str!("../../../../packages/runtime-specs/laravel-rust.yaml");
+        let php_spec = include_str!("../../../../packages/runtime-specs/php-laravel.yaml");
+
+        assert!(rust_spec.contains("base_image_manifest_key: rust"));
+        assert!(rust_spec.contains(BASE_IMAGE_MANIFEST_ENV));
+        assert!(php_spec.contains("base_image_manifest_key: \"php-{php_version}-{server}\""));
+        assert!(php_spec.contains(BASE_IMAGE_MANIFEST_ENV));
     }
 }

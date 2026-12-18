@@ -51,6 +51,12 @@ the complete publishing and release runbook.
   `assemble-release.sh`, validates the manifest/checksums/bundle, and cleans
   up — exercising the full release path without a git tag or GitHub release
   (loop 834).
+- **Base-image digest pinning:** set `STRATUS_BASE_IMAGE_MANIFEST` to a
+  `release-manifest.json` and build plans pin `FROM` to
+  `release.base_images` digests for Rust and PHP 8.5/8.6 FPM/Octane (fail
+  closed on malformed manifests); runtime specs declare their manifest keys,
+  explicit `STRATUS_BUILD_BASE_IMAGE[_PHP]` registry overrides still win, and
+  the build-plan API exposes the effective `base_image` (loop 843).
 
 ## Laravel PHP runtime (v0.3 preview, loops 780-815)
 

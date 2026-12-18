@@ -14309,3 +14309,70 @@ multi-arch image to rebuild:
 - **Next candidate:** base-image digest pinning in runtime specs (optional,
   using release-manifest base-image digests when ready); the first `v0.1.0`
   tag push/legacy GHCR cleanup remain owner decisions.
+
+## Base-image digest pinning from the release manifest (loop 843)
+
+Added optional digest pinning for build base images sourced from a release
+manifest:
+
+- `packages/runtime-specs/laravel-rust.yaml` and `php-laravel.yaml` declare
+  `base_image_manifest_key` (`rust` and `php-{php_version}-{server}`) and
+  document `STRATUS_BASE_IMAGE_MANIFEST`; explicit
+  `STRATUS_BUILD_BASE_IMAGE` / `STRATUS_BUILD_BASE_IMAGE_PHP` overrides still
+  win for local/private registries.
+- `apps/control-plane/src/services/build.rs` parses
+  `release.base_images` from a schema-1 `scripts/release-artifacts.py`
+  manifest (`parse_base_image_manifest` / `load_base_image_manifest` /
+  `pinned_base_image_for`). It requires exactly the five base-image keys
+  (`rust`, `php-8.5-fpm`, `php-8.5-octane`, `php-8.6-fpm`,
+  `php-8.6-octane`), `sha256:<64 lowercase hex>` digests matching the
+  reference digest, and references ending in the expected toolchain tag. A
+  malformed/unreadable manifest fails closed; a blank manifest path is
+  ignored. When set and no explicit base-image override is present, build
+  plans render `FROM <manifest reference>` and expose the resolved reference
+  as `base_image` in the build-plan API. `deploy.rs` validates the manifest in
+  preflight (when no override is set) so a bad manifest returns 422 before a
+  deployment is enqueued; `build_plans.rs` returns 422 through the plan.
+- Build-plan OpenAPI schema and generated Rust client now include the
+  `base_image` field. `docs/17`, `docs/18`, `docs/20`, `docs/23`, and
+  `docs/38` document the pinning contract. `scripts/test-php-image.py` checks
+  the runtime-spec keys (and its Images workflow matrix assertions were
+  updated to the loop-842 JSON matrix entries); `scripts/test-release-publishing.py`
+  checks the runtime-spec keys.
+- **Offline verification:** `python3 scripts/test-php-image.py` -> `ok: php
+  base image matrix ...`; `python3 scripts/test-release-publishing.py` ->
+  `release publishing checks passed`; control-plane unit tests cover manifest
+  parsing, fail-closed validation, Rust/PHP/custom-registry pins, override
+  precedence, deploy validation, and runtime-spec keys. Full SSD `make ci`
+  (`STRATUS_CI_SKIP_DISK_CHECK=1
+  STRATUS_CI_TARGET=/Volumes/PortableSSD/stratus-ci-target make ci`) passed
+  through `==> All CI checks passed` (domain 64, control plane **378** (+5),
+  operator 36, gateway 50, client 5, secrets 10, docs site 54 pages/55 links
+  deterministic, secret scan/SBOM clean).
+- **Live verification:** rebuilt the control plane release on the SSD target
+  (`STRATUS_TARGET_DIR=/Volumes/PortableSSD/stratus-release-target`, watchdog
+  `elapsed=140.9s`) and copied it to `/tmp/stratus-control-plane` on a new
+  inode. Temporarily launched it with a local-Zot `release-manifest.json`
+  (`STRATUS_BASE_IMAGE_MANIFEST=/tmp/stratus-release-manifest-loop843.json`)
+  and no base overrides: `GET /api/applications/siren/build-plan` returned
+  `base_image: host.docker.internal:5050/stratus/rust:1.100-bookworm@sha256:35acc30ae2883a72913f6f69607876cc7d63eb29b23da92be8ec2d6413035d45`
+  with the matching `FROM` line; a throwaway PHP app `loop843-pin` returned
+  `host.docker.internal:5050/stratus/php:8.6-fpm-bookworm@sha256:c7931801ea9b2b2cd5f4de08aeed3ef7599f940fc0d45ccc0e9f13211e321aac`,
+  then was deleted (204, apps `[siren]`). With
+  `STRATUS_BASE_IMAGE_MANIFEST=/tmp/stratus-release-manifest-bad.json`
+  (`{"schema":2}`), `GET .../build-plan` and
+  `POST /api/environments/staging/deploy` both returned **422**
+  `base image manifest ... must have schema 1`, and staging's latest
+  deployment remained 250 `succeeded` (no row enqueued). Restored
+  `nohup /tmp/start-cp-keyfile.sh` (explicit overrides): siren build-plan shows
+  the override tag `host.docker.internal:5050/stratus/rust:1.100-bookworm`.
+  Final checks: API health **401/200**
+  (`{"status":"ok","database":true,"organizations":1,"version":"0.1.0"}`),
+  staging HTTP/HTTPS **200**, 6 default pods, 0 Jobs, 0 CronJobs, 4 certs,
+  apps `[siren]`, Zot catalog `[siren, stratus/php, stratus/rust]`, disk
+  **~2.9 GiB free** on `/`.
+- **Next candidate:** none unblocked — remaining items are owner/environment
+  decisions (first `v0.1.0` tag push/legacy GHCR cleanup, real-host install,
+  multi-node HA, public ACME/DNS, Zot/BuildKit install path, shared Reverb
+  presence); a fresh loop should exit with `NO_UNBLOCKED_CANDIDATES` unless a
+  decision unlocks one.

@@ -68,6 +68,8 @@ def main() -> int:
     check('user: "1000:1000"' in spec, "runtime spec user")
     check('base_image: "ghcr.io/flakolefluk/stratus/php:{php_version}-fpm-bookworm"' in spec, "runtime spec base image template")
     check('octane_base_image: "ghcr.io/flakolefluk/stratus/php:{php_version}-octane-bookworm"' in spec, "runtime spec octane base image template")
+    check('base_image_manifest_key: "php-{php_version}-{server}"' in spec, "runtime spec base image manifest key")
+    check("STRATUS_BASE_IMAGE_MANIFEST" in spec, "runtime spec documents base image manifest pin")
     check("env: PHP_RUNTIME" in spec, "runtime spec runtime toggle")
     check("OCTANE_WORKERS" in spec and "LARAVEL_CLOUD_OCTANE_WORKERS" in spec, "runtime spec octane worker overrides")
     check('command: "php artisan reverb:start"' in spec, "runtime spec Reverb command")
@@ -200,12 +202,12 @@ def main() -> int:
                 f"octane base image tag: {tag['base_image']}",
             )
         check(
-            'for version in ("8.5", "8.6")' in workflow,
-            "workflow matrix missing PHP 8.5/8.6 loop",
+            '"php_version": "8.5"' in workflow and '"php_version": "8.6"' in workflow,
+            "workflow matrix missing PHP 8.5/8.6 entries",
         )
         check(
-            f'f"{{version}}-{server}-bookworm"' in workflow,
-            f"workflow matrix missing tag template {{version}}-{server}-bookworm",
+            f'"tag": "{php_version}-{server}-bookworm"' in workflow,
+            f"workflow matrix missing tag {php_version}-{server}-bookworm",
         )
     check(f'"node_version": "{fixture["default_node_version"]}"' in workflow, "workflow matrix missing default Node")
 

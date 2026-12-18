@@ -144,8 +144,21 @@ following supply-chain artifacts:
 These keep semantic toolchain tags (they are build/runtime infrastructure, not
 per-commit app releases), are signed/attested the same way, and are rebuilt
 only when their Dockerfiles/config inputs change. Runtime specs reference them
-by tag today; a future release manifest should record the exact base-image
-digests used.
+by tag and declare their `base_image_manifest_key` (`rust` or
+`php-{php_version}-{server}`).
+
+The control plane can pin build base images to the digests in a release
+manifest. Point `STRATUS_BASE_IMAGE_MANIFEST` at a downloaded
+`release-manifest.json` (or a mounted copy): build plans look up
+`release.base_images` for the runtime, render
+`FROM <reference>@sha256:<digest>`, and expose the resolved reference as
+`base_image` on the build-plan API alongside the Dockerfile. The manifest must
+be a schema-1 `scripts/release-artifacts.py` manifest with exactly the five
+base-image entries and matching toolchain suffixes; a malformed or unreadable
+manifest fails build plans and deploys (422) instead of silently falling back
+to tags. For local/private registries the explicit
+`STRATUS_BUILD_BASE_IMAGE` / `STRATUS_BUILD_BASE_IMAGE_PHP` override still
+wins over the manifest, and may itself be a `@sha256:` reference.
 
 **Helm chart:**
 
@@ -542,6 +555,11 @@ scripts/cosign-release.sh verify-sbom ghcr.io/flakolefluk/stratus/control-plane@
   and `force_all=true`; an empty dispatch diffs the HEAD commit instead of
   rebuilding everything, invalid selectors fail closed, and the selection
   logic is covered in `scripts/test-release-publishing.py` (loop 842).
+- [x] Optional base-image digest pinning from a release manifest: runtime specs
+  declare `base_image_manifest_key`, the control plane resolves
+  `STRATUS_BASE_IMAGE_MANIFEST` (all five `release.base_images` entries,
+  fail-closed) into `FROM ...@sha256:...`, explicit registry overrides still
+  win, and build plans expose `base_image` (loop 843).
 - [ ] First release run on a real `vX.Y.Z` tag and GHCR rehearsal of its
   published digests recorded in `docs/07`.
 - [ ] Real-host cold-install acceptance recorded in `docs/07`.

@@ -105,6 +105,7 @@ pub struct BuildPlan {
     pub image: String,
     pub binary: String,
     pub binary_path: String,
+    pub base_image: String,
     pub dockerfile: String,
     pub deploy_command: String,
     pub build_env: serde_json::Value,

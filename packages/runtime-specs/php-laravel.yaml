@@ -22,6 +22,12 @@ versions:
 
 base_image: "ghcr.io/flakolefluk/stratus/php:{php_version}-fpm-bookworm"
 octane_base_image: "ghcr.io/flakolefluk/stratus/php:{php_version}-octane-bookworm"
+# Optional release-manifest digest pin: set STRATUS_BASE_IMAGE_MANIFEST to a
+# release-manifest.json and builds render `FROM <base_image>@sha256:<digest>`
+# using release.base_images.php-<php_version>-<server>.
+# STRATUS_BUILD_BASE_IMAGE_PHP still overrides the full reference for
+# local/private registries.
+base_image_manifest_key: "php-{php_version}-{server}"
 workdir: /workspace
 port: 8080
 user: "1000:1000"

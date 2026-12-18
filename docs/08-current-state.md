@@ -1,6 +1,6 @@
 # Current state and session handoff
 
-> Snapshot: **2026-12-18** (loop 842). Local kind validation environment.
+> Snapshot: **2026-12-18** (loop 843). Local kind validation environment.
 > This file is the source of truth for resuming work after a context
 > compaction or a machine restart.
 
@@ -245,6 +245,7 @@
 - **840** dependency/image vulnerability scanning gate (`scripts/vulnerability-policy.json`, `scripts/vuln-gate.py`, offline `scripts/test-vuln-gate.py`; Trivy scans repo dependencies in CI and every pushed runtime/base image digest in Images/Release, policy gate fails on CRITICAL or fixable HIGH with <=90-day justified exceptions and fail-closed malformed input; docs 20/23/38; action pins now 64 refs/11 actions; no service restart)
 - **841** legacy GHCR tag cleanup tooling (`scripts/ghcr-legacy-cleanup.py` plan/apply with base-image/release/`main`/full-SHA protection, `ghcr-cleanup.yml` guarded workflow_dispatch, offline fake-API `scripts/test-ghcr-cleanup.py`; docs 20/23/38/07/19; action pins 65 refs/11 actions/6 files; actual deletion owner-bound; no service restart)
 - **842** Images `workflow_dispatch` image selection and `force_all` inputs (empty dispatch diffs HEAD commit instead of rebuilding all, explicit selectors fail closed, workflow selection logic executed against temp git repos in `test-release-publishing.py`; docs 38/20/23/18/07/19 updated; no workflow dispatched, no service restart)
+- **843** base-image digest pinning from release manifests (`STRATUS_BASE_IMAGE_MANIFEST`; runtime specs declare `base_image_manifest_key`; control plane parses `release.base_images` fail-closed, pins Rust/PHP `FROM ...@sha256:...` unless explicit registry override wins; build-plan API exposes `base_image`; deploy preflight rejects bad manifests with 422; live kind API/cleanup verified)
 
 > Remaining v1.0: a real host and multi-node HA (keyless cosign shipped loop 827).
 >
@@ -306,7 +307,9 @@
   (started 11:50Z) was still building at loop close, so the signed
   `0.1.0` control-plane digest and the default-verified rehearsal await it.
 - **Live dev environment:** kind `stratus` (v1.32.2), one operator process, one
-  control plane (control plane restarted detached at loop 825 with the apex
+  control plane (control plane restarted detached at loop 843 with the
+  base-image manifest pinning binary, restored `/tmp/start-cp-keyfile.sh`
+  overrides; manifest test launchers removed; prior loop 825 apex
   `www.` certificate SAN issuance source, rebuilt via watchdog on the SSD
   warm target and copied to `/tmp`; same `/tmp/start-cp-keyfile.sh` and
   `/tmp/stratus-key`; loop 825 HTTPS `www.<apex>` certificate probe (gateway
@@ -409,7 +412,7 @@
 - **Tooling:** `kind` v0.33.0 is installed in `~/.local/bin` (a real second
   cluster is now easy); Helm is available. A second cluster needs its own
   operator process with that cluster's kubeconfig and the shared sealing key.
-- **Tests:** domain **64**, **373** control-plane + 36 operator, **5** generated Rust client,
+- **Tests:** domain **64**, **378** control-plane + 36 operator, **5** generated Rust client,
   gateway 50 (33 lib + 17 bin), Siren 93, secrets 10, 9 Go provider unit tests + 2 acceptance, php-image 1,
   release-publishing 1, release verifier 9, ghcr cleanup 1, 291 MCP tools, CLI 6, fleet rehearsal 2, secret-scan/release-artifacts 7,
   docs-site 5; Rust client 243 models / 362 methods; 363 REST
@@ -439,6 +442,35 @@
   `make ci` had drifted since the earlier loops (6 files unformatted plus 8
   clippy warnings in control-plane/operator code); this loop fixed them and
   `make ci` now passes end to end.
+- **Loop 843 shipped:** optional base-image digest pinning sourced from a
+  release manifest. `packages/runtime-specs/{laravel-rust,php-laravel}.yaml`
+  declare `base_image_manifest_key` (`rust`, `php-{php_version}-{server}`) and
+  document `STRATUS_BASE_IMAGE_MANIFEST`. `apps/control-plane/src/services/build.rs`
+  parses `release.base_images` from a schema-1 `scripts/release-artifacts.py`
+  manifest, requires exactly the five keys with `sha256:<64 lowercase hex>`
+  digests matching the reference digest and expected toolchain suffixes, and
+  fails closed on malformed/unreadable input. Without an explicit
+  `STRATUS_BUILD_BASE_IMAGE[_PHP]` override, build plans render
+  `FROM <manifest reference>` and expose the resolved `base_image` (added to
+  BuildPlan, OpenAPI, and the regenerated Rust client). Deploy preflight
+  validates the manifest before enqueue (422, no deployment row). Tests: 5 new
+  control-plane build tests; `test-php-image.py` updated for the loop-842
+  workflow matrix entries and new spec keys; `test-release-publishing.py`
+  checks spec keys. Live verified on kind: rebuilt control plane on SSD
+  (`elapsed=140.9s`, copied new inode), manifest launcher pinned siren
+  `rust:1.100-bookworm@sha256:35acc30…` and throwaway PHP app
+  `php:8.6-fpm-bookworm@sha256:c7931801…`; malformed manifest returned 422 for
+  build-plan and staging deploy preflight with latest deployment unchanged;
+  throwaway app deleted; restored launcher overrides and health/staging
+  HTTP/HTTPS **200**; 6 default pods, 0 Jobs, 0 CronJobs, 4 certs, apps
+  `[siren]`, Zot catalog `[siren, stratus/php, stratus/rust]`, disk
+  **~2.9 GiB free** on `/`. Full SSD `make ci` passed through
+  `==> All CI checks passed` (domain 64, control plane 378, operator 36,
+  gateway 50, client 5, secrets 10, docs 54 pages/55 links deterministic).
+  Next candidate: none unblocked — remaining items are owner/environment
+  decisions (first `v0.1.0` tag push/legacy GHCR cleanup, real-host install,
+  multi-node HA, public ACME/DNS, Zot/BuildKit install decision, shared Reverb
+  presence).
 - **Loop 842 shipped:** Images `workflow_dispatch` ergonomics. `images.yml`
   now takes `images` (comma/space-separated: `all`, `control-plane`,
   `operator`, `gateway`, `wake-proxy`, `rust-base`, `php-base`,
@@ -5539,23 +5571,28 @@ vertical slice.
 > new starts, so a running loop finishes) and stops on a no-commit iteration.
 > See `docs/09-session-performance.md` → **Ralph mode**.
 >
-> **Next candidates (loop 843+):** the release workflow, local release dry
+> **Next candidates (loop 844+):** the release workflow, local release dry
 > run, offline release verifier, full CI parity, GitHub Actions SHA pinning,
-> vulnerability scanning gate, legacy GHCR cleanup tooling, and Images
-> dispatch ergonomics from loops 831-842 are shipped locally. This code-only
-> follow-up is still unblocked:
+> vulnerability scanning gate, legacy GHCR cleanup tooling, Images dispatch
+> ergonomics, and base-image digest pinning from release manifests (loops
+> 831-843) are shipped locally. **No unblocked candidates remain.**
 >
-> 1. **Base-image digest pinning in runtime specs (optional).** Release
->    manifests already record base-image digests; pin Rust/PHP base images by
->    digest in runtime specs when ready (or support digest-pinned selectors /
->    defaults sourced from the release manifest).
+> **Blocked/owner-bound:** first real `v0.1.0` tag push and execution of the
+> legacy GHCR cleanup (tooling shipped loop 841; owner decision), real-host
+> cold install/acceptance, multi-node/HA validation, public ACME/DNS
+> credentials, Zot/BuildKit install-path decision, and shared Reverb presence.
+> A fresh loop should exit with `NO_UNBLOCKED_CANDIDATES` unless a decision
+> unlocks one.
 >
-> **Still blocked/owner-bound:** first real `v0.1.0` tag push and execution of
-> the legacy GHCR cleanup (tooling shipped loop 841; owner decision),
-> real-host cold install/acceptance, multi-node/HA validation, public
-> ACME/DNS credentials, Zot/BuildKit install-path decision, and shared Reverb
-> presence. If no candidate above is wanted, a fresh loop should exit with
-> `NO_UNBLOCKED_CANDIDATES`.
+> **Shipped at loop 843:** base-image digest pinning from release manifests —
+> runtime-spec `base_image_manifest_key` declarations, fail-closed
+> `STRATUS_BASE_IMAGE_MANIFEST` parsing of the five `release.base_images`
+> digests, Rust/PHP `FROM ...@sha256:...` pinning with explicit registry
+> overrides winning, `base_image` in BuildPlan/OpenAPI/generated Rust client,
+> deploy preflight 422 before enqueue; control-plane unit tests + spec/script
+> checks; live kind build-plan pins for siren (Rust) and a throwaway PHP app,
+> malformed-manifest 422 fail-closed, restored launcher, staging HTTP/HTTPS
+> 200, disk ~2.9 GiB free on `/`.
 >
 > **Shipped at loop 842:** Images `workflow_dispatch` ergonomics —
 > `images` selector (`all`, four runtime images, `rust-base`, `php-base`,

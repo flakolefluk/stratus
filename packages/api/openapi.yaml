@@ -8803,7 +8803,7 @@ components:
           description: Runtime identifier; unknown values are rejected with 422
     BuildPlan:
       type: object
-      required: [image, binary, binary_path, dockerfile, deploy_command, build_env, build_secrets, config_cache, root_directory]
+      required: [image, binary, binary_path, base_image, dockerfile, deploy_command, build_env, build_secrets, config_cache, root_directory]
       properties:
         image:
           type: string
@@ -8811,6 +8811,9 @@ components:
           type: string
         binary_path:
           type: string
+        base_image:
+          type: string
+          description: Effective base image reference used by the generated Dockerfile's FROM (includes a digest pin when STRATUS_BASE_IMAGE_MANIFEST is configured)
         dockerfile:
           type: string
         deploy_command:

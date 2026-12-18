@@ -18,6 +18,10 @@
   documented in `docs/38-releasing-and-publishing.md`; no releases exist yet.
   Manual dispatch of `images.yml` supports `images=<targets>` and
   `force_all=true` so recovery rebuilds only what is needed (loop 842).
+  Optional base-image digest pinning reads `release.base_images` from a
+  release manifest via `STRATUS_BASE_IMAGE_MANIFEST` (runtime specs declare
+  their manifest keys; malformed manifests fail closed and explicit registry
+  overrides still win; loop 843).
 - [ ] **blocked — decision** Put Zot/BuildKit in the install path (today the
   local harness loads binaries directly).
 - [x] Keyless cosign signing and verification: the `Images` workflow signs

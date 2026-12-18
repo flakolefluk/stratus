@@ -9,8 +9,9 @@ use crate::models::{Application, Deployment, Environment};
 use crate::services::access::{self, Access};
 use crate::services::audit;
 use crate::services::build::{
-    BuildBackendKind, BuildKitBackend, PrebuiltBuildBackend, base_image_override, build_secret_values,
-    plan_for_runtime_with_root, resolve_octane_workers, resolve_php_app_key, resolve_php_runtime, resolve_php_version,
+    BASE_IMAGE_MANIFEST_ENV, BuildBackendKind, BuildKitBackend, PrebuiltBuildBackend, base_image_override,
+    build_secret_values, plan_for_runtime_with_root, resolve_octane_workers, resolve_php_app_key, resolve_php_runtime,
+    resolve_php_version, validate_base_image_manifest,
 };
 use crate::services::build_job::InClusterBuildBackend;
 use crate::services::deployment::{DatabaseDeploymentStore, OperatorDeployTarget};
@@ -489,11 +490,17 @@ async fn deploy(
         } else {
             Vec::new()
         };
+    let manifest_path = if base_image_override(&application.runtime, |key| std::env::var(key).ok()).is_some() {
+        None
+    } else {
+        std::env::var(BASE_IMAGE_MANIFEST_ENV).ok()
+    };
     for result in [
         resolve_php_version(&application.runtime, Some(&variables)).map(|_| ()),
         resolve_php_runtime(&application.runtime, Some(&variables)).map(|_| ()),
         resolve_octane_workers(&application.runtime, Some(&variables)).map(|_| ()),
         resolve_php_app_key(&application.runtime, &variables, &secret_keys),
+        validate_base_image_manifest(&application.runtime, Some(&variables), manifest_path.as_deref()),
     ] {
         if let Err(error) = result {
             return Err((StatusCode::UNPROCESSABLE_ENTITY, error).into_response());

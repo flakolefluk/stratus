@@ -25,6 +25,7 @@ CHART_PUBLISH = ROOT / "scripts" / "chart-publish.sh"
 ASSEMBLE_RELEASE = ROOT / "scripts" / "assemble-release.sh"
 VERIFY_RELEASE_TAG = ROOT / "scripts" / "verify-release-tag.py"
 VERIFY_RELEASE = ROOT / "scripts" / "verify-release.py"
+RUNTIME_SPECS = ROOT / "packages" / "runtime-specs"
 CI_LOCAL = ROOT / "scripts" / "ci-local.sh"
 CI_WORKFLOW = ROOT / ".github" / "workflows" / "ci.yml"
 PROVIDER_WORKFLOW = ROOT / ".github" / "workflows" / "provider-release.yml"
@@ -178,6 +179,18 @@ def main() -> int:
     check("Digest: " in chart_publish, "chart-publish should parse helm push's digest line")
     check("scripts/test-release-publishing.py" in ci_local, "ci-local should run the release publishing test")
     check("test-release-publishing.py" in ci_workflow, "CI should run the release publishing test")
+
+    # Runtime specs document the release-manifest digest pin keys used by the
+    # control plane (rust / php-<version>-<server>) and the manifest env var.
+    rust_spec = (RUNTIME_SPECS / "laravel-rust.yaml").read_text()
+    php_spec = (RUNTIME_SPECS / "php-laravel.yaml").read_text()
+    check("base_image_manifest_key: rust" in rust_spec, "Rust runtime spec base image manifest key")
+    check("STRATUS_BASE_IMAGE_MANIFEST" in rust_spec, "Rust runtime spec documents the manifest env var")
+    check(
+        'base_image_manifest_key: "php-{php_version}-{server}"' in php_spec,
+        "PHP runtime spec base image manifest key",
+    )
+    check("STRATUS_BASE_IMAGE_MANIFEST" in php_spec, "PHP runtime spec documents the manifest env var")
 
     # Images workflow_dispatch selection: explicit selectors, all, force_all,
     # changed-commit detection, and invalid selector rejection.
