@@ -17,6 +17,8 @@ public/build
 .dev
 .DS_Store
 *.log
+# Extracted taste canvases stay local (not published)
+taste/
 .idea
 .vscode
 
