@@ -237,6 +237,7 @@
 - **832** publishing and release procedure documented in `docs/38-releasing-and-publishing.md`
 - **833** tag-triggered release workflow (`.github/workflows/release.yml`, `scripts/verify-release-tag.py`, `scripts/assemble-release.sh`, digest-pinned `release-manifest.json`, keyless tag identity, ref-independent publish concurrency, offline tests + stubbed end-to-end assembly; no `v*` tag pushed yet)
 - **834** local release dry run (`make release-dry-run` / `scripts/release-dry-run.sh`, `scripts/stub-oci-image.py`, `scripts/test-release-dry-run.py`): tag validation, chart publish at explicit `X.Y.Z` into throwaway local Zot repo, stubbed runtime/base manifests, local-key sign/attest, `assemble-release.sh`, manifest/checksum/bundle validation, cleanup; live verified against local Zot, no service restart
+- **835** full `make ci` parity with the SSD target (`STRATUS_CI_SKIP_DISK_CHECK=1 STRATUS_CI_TARGET=/Volumes/PortableSSD/stratus-ci-target make ci`): all checks passed including the new release dry-run shell/Python checks, no source drift, live stack unchanged
 
 > Remaining v1.0: a real host and multi-node HA (keyless cosign shipped loop 827).
 >
@@ -431,6 +432,27 @@
   `make ci` had drifted since the earlier loops (6 files unformatted plus 8
   clippy warnings in control-plane/operator code); this loop fixed them and
   `make ci` now passes end to end.
+- **Loop 835 shipped:** ran the full local CI gate with the SSD target:
+  `STRATUS_CI_SKIP_DISK_CHECK=1
+  STRATUS_CI_TARGET=/Volumes/PortableSSD/stratus-ci-target make ci` exited 0
+  through `All CI checks passed`. Domain fmt/clippy/test **64**; shell/YAML
+  syntax; backup-control-plane tests; fleet rehearsal **2**; capacity-plan
+  **7**; secret-scan/release-artifacts **7**; docs-site **5** (54 pages,
+  55 links, 734695 archive bytes, deterministic); PHP image matrix; release
+  publishing; GHCR rehearsal; release dry-run checks; CLI/MCP/gateway
+  fmt+check/tests (gateway **50** = 33 lib + 17 bin); generated Rust client
+  **5** and zero `git diff` after regeneration; Terraform provider gofmt/vet/
+  tests + release package; SBOM check + secret scan; secrets **10**; control
+  plane clippy/fmt/tests **373**; operator clippy/fmt/tests **36**. No source
+  drift (`git status` clean) and no service rebuild/restart. Final live state:
+  6 default pods, 0 Jobs, 0 CronJobs, apps `[siren]`, API health
+  **401/200** (`{"status":"ok","database":true,"organizations":1,"version":"0.1.0"}`),
+  staging HTTP/HTTPS **200**, Zot catalog `[siren, stratus/php,
+  stratus/rust]`, disk **~2.9 GiB free** on `/`. Next candidate: add an
+  offline release-artifact verifier (`scripts/verify-release.py` + test)
+  that validates a downloaded release bundle (`release-manifest.json`
+  refs/digests, `SHA256SUMS`, bundle file list) so users and CI can check a
+  GitHub Release before installing; wire it into CI/docs.
 - **Loop 834 shipped:** added the local release drill `make release-dry-run`
   (`scripts/release-dry-run.sh`, helper `scripts/stub-oci-image.py`, offline
   test `scripts/test-release-dry-run.py`). The drill validates the tag via
@@ -5338,12 +5360,16 @@ vertical slice.
 > new starts, so a running loop finishes) and stops on a no-commit iteration.
 > See `docs/09-session-performance.md` → **Ralph mode**.
 >
-> **Next candidate (loop 835):** run full `make ci` with the SSD target
-> (`STRATUS_CI_SKIP_DISK_CHECK=1
-> STRATUS_CI_TARGET=/Volumes/PortableSSD/stratus-ci-target make ci`) to
-> confirm the new release dry-run shell/Python checks and all previous checks
-> pass together. First real `v0.1.0` tag push/legacy GHCR tag cleanup remains
+> **Next candidate (loop 836):** add an offline release-artifact verifier
+> (`scripts/verify-release.py` + test) that validates a downloaded release
+> bundle (`release-manifest.json` refs/digests, `SHA256SUMS`, bundle file
+> list) so users and CI can check a GitHub Release before installing; wire it
+> into CI/docs. First real `v0.1.0` tag push/legacy GHCR tag cleanup remains
 > an owner decision.
+>
+> **Shipped at loop 835:** full `make ci` with the SSD target passed end to
+> end (all checks green, no source drift, live stack unchanged, disk ~2.9 GiB
+> free on `/`); details in docs/07 and the loop 835 entry above.
 >
 > **Shipped at loop 834:** local release drill `make release-dry-run`
 > (`scripts/release-dry-run.sh`, `scripts/stub-oci-image.py`,

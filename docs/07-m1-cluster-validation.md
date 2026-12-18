@@ -14008,3 +14008,32 @@ passed (exit 0) for tag `v0.1.0` / commit `8fac21d7915d8afdf0c03b4b6be256bc34c4f
   6 default pods, 0 Jobs, apps `[siren]`, API health **401/200**, staging
   HTTP/HTTPS **200**, Zot catalog `[siren, stratus/php, stratus/rust]`, disk
   **~2.9 GiB free** on `/`.
+
+## Full local CI parity (loop 835)
+
+Ran the complete local CI gate against the warm SSD target after the loop 834
+release dry run:
+
+```sh
+STRATUS_CI_SKIP_DISK_CHECK=1 \
+STRATUS_CI_TARGET=/Volumes/PortableSSD/stratus-ci-target \
+make ci
+```
+
+Result: exit 0, `==> All CI checks passed`. Every step passed in sequence:
+domain fmt/clippy/test **64**; YAML syntax and helm templates; shell syntax
+plus backup-control-plane tests; Python checks for fleet rehearsal (**2**),
+capacity plan (**7**), secret scan/release artifacts (**7**), docs site
+(**5**, 54 pages / 55 links / 734695 archive bytes / deterministic), PHP
+image matrix, release publishing, GHCR rehearsal, and the new release
+dry-run test; CLI/MCP/gateway fmt+check/tests (gateway **50** = 33 lib + 17
+bin); generated Rust client fmt/test (**5**) and deterministic regeneration
+(no `git diff`); Terraform provider gofmt/vet/tests and release package;
+SBOM check and secret scan; secrets **10**; control plane clippy/fmt/tests
+**373**; operator clippy/fmt/tests **36**.
+
+- **Live stack:** unchanged; no service rebuild or restart. Final checks:
+  6 default pods, 0 Jobs, 0 CronJobs, apps `[siren]`, API health **401/200**
+  (`{"status":"ok","database":true,"organizations":1,"version":"0.1.0"}`),
+  staging HTTP/HTTPS **200**, Zot catalog `[siren, stratus/php, stratus/rust]`,
+  disk **~2.9 GiB free** on `/` (~1.5 TiB free on the SSD).
