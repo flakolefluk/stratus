@@ -384,6 +384,8 @@ image:
   repository: ${REGISTRY_PULL}/stratus/control-plane
   tag: ${TAG}
   pullPolicy: IfNotPresent
+mcp:
+  enabled: false
 operator:
   enabled: true
   image:

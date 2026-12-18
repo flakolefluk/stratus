@@ -35,10 +35,14 @@ for binary in stratus-control-plane stratus-operator stratus-gateway stratus-wak
     exit 1
   fi
 done
+MCP_MODE="${STRATUS_INSTALL_MCP:-auto}"
+if [ "$MCP_MODE" = "auto" ] && [ -x "$BIN_DIR/stratus-mcp" ]; then
+  MCP_MODE=1
+fi
 
 STAGE="$ROOT/dist/local-images"
 rm -rf "$STAGE"
-mkdir -p "$STAGE"/{control-plane,operator,gateway,wake-proxy}
+mkdir -p "$STAGE"/{control-plane,operator,gateway,wake-proxy,mcp}
 
 cp "$BIN_DIR/stratus-control-plane" "$STAGE/control-plane/stratus-control-plane"
 cp -R "$ROOT/apps/control-plane/database" "$STAGE/control-plane/database"
@@ -47,6 +51,9 @@ cp -R "$ROOT/apps/control-plane/public" "$STAGE/control-plane/public"
 cp "$BIN_DIR/stratus-operator" "$STAGE/operator/stratus-operator"
 cp "$BIN_DIR/stratus-gateway" "$STAGE/gateway/stratus-gateway"
 cp "$BIN_DIR/stratus-wake-proxy" "$STAGE/wake-proxy/stratus-wake-proxy"
+if [ "$MCP_MODE" = "1" ] || [ "$MCP_MODE" = "true" ]; then
+  cp "$BIN_DIR/stratus-mcp" "$STAGE/mcp/stratus-mcp"
+fi
 
 # COPY preserves host modes; the images run as uid 1000.
 chmod 0755 "$STAGE"/*/stratus-* 
@@ -57,9 +64,16 @@ docker build -q -t stratus/control-plane:local -f "$ROOT/deploy/images/local/con
 docker build -q -t stratus/operator:local -f "$ROOT/deploy/images/local/operator.Dockerfile" "$STAGE/operator"
 docker build -q -t stratus/gateway:local -f "$ROOT/deploy/images/local/gateway.Dockerfile" "$STAGE/gateway"
 docker build -q -t stratus/wake-proxy:local -f "$ROOT/deploy/images/local/wake-proxy.Dockerfile" "$STAGE/wake-proxy"
+if [ "$MCP_MODE" = "1" ] || [ "$MCP_MODE" = "true" ]; then
+  docker build -q -t stratus/mcp:local -f "$ROOT/deploy/images/local/mcp.Dockerfile" "$STAGE/mcp"
+fi
 
 echo "==> loading images into kind/$KIND_CLUSTER"
-kind load docker-image stratus/control-plane:local stratus/operator:local stratus/gateway:local stratus/wake-proxy:local --name "$KIND_CLUSTER"
+LOAD_IMAGES=(stratus/control-plane:local stratus/operator:local stratus/gateway:local stratus/wake-proxy:local)
+if [ "$MCP_MODE" = "1" ] || [ "$MCP_MODE" = "true" ]; then
+  LOAD_IMAGES+=(stratus/mcp:local)
+fi
+kind load docker-image "${LOAD_IMAGES[@]}" --name "$KIND_CLUSTER"
 
 HELM_ARGS=(
   --set image.repository=stratus/control-plane --set image.tag=local --set image.pullPolicy=Never
@@ -71,6 +85,11 @@ HELM_ARGS=(
   --set ingress.enabled=false --set ingress.host="console.$DOMAIN"
   --set domain="$DOMAIN" --set secrets.dashboardPassword="$PASSWORD"
 )
+if [ "$MCP_MODE" = "1" ] || [ "$MCP_MODE" = "true" ]; then
+  HELM_ARGS+=(--set mcp.image.repository=stratus/mcp --set mcp.image.tag=local --set mcp.image.pullPolicy=Never)
+else
+  HELM_ARGS+=(--set mcp.enabled=false)
+fi
 
 if [ "$REGISTRY_MODE" = "1" ] || [ "$REGISTRY_MODE" = "true" ]; then
   echo "==> loading $REGISTRY_IMAGE for the bundled registry"

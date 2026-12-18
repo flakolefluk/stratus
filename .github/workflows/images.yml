@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       images:
-        description: "Comma-separated targets: all, control-plane, operator, gateway, wake-proxy, rust-base, php-base, php:8.5-fpm, php:8.5-octane, php:8.6-fpm, php:8.6-octane, chart. Empty detects images changed by the HEAD commit."
+        description: "Comma-separated targets: all, control-plane, operator, gateway, wake-proxy, mcp, rust-base, php-base, php:8.5-fpm, php:8.5-octane, php:8.6-fpm, php:8.6-octane, chart. Empty detects images changed by the HEAD commit."
         required: false
         default: ""
         type: string
@@ -70,6 +70,7 @@ jobs:
               "operator": {"name": "operator", "dockerfile": "services/operator/Dockerfile"},
               "gateway": {"name": "gateway", "dockerfile": "services/gateway/Dockerfile"},
               "wake-proxy": {"name": "wake-proxy", "dockerfile": "services/wake-proxy/Dockerfile"},
+              "mcp": {"name": "mcp", "dockerfile": "apps/mcp/Dockerfile"},
           }
           PHP_ENTRIES = {
               "8.5-fpm": {
@@ -162,6 +163,8 @@ jobs:
                   first_party.append(FIRST_PARTY["gateway"])
               if changed(r"^services/wake-proxy/"):
                   first_party.append(FIRST_PARTY["wake-proxy"])
+              if changed(r"^apps/mcp/"):
+                  first_party.append(FIRST_PARTY["mcp"])
 
               php_entries = []
               if changed(r"^deploy/images/php/(Dockerfile|nginx\.conf|php-fpm\.conf|php\.ini|php-entrypoint)$"):

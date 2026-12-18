@@ -1,0 +1,97 @@
+{{- if .Values.mcp.enabled }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "stratus.fullname" . }}-mcp
+  namespace: {{ include "stratus.namespace" . }}
+  labels:
+    {{- include "stratus.labels" . | nindent 4 }}
+    app.kubernetes.io/component: mcp
+spec:
+  replicas: {{ .Values.mcp.replicas }}
+  selector:
+    matchLabels:
+      {{- include "stratus.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: mcp
+  template:
+    metadata:
+      labels:
+        {{- include "stratus.selectorLabels" . | nindent 8 }}
+        app.kubernetes.io/component: mcp
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      {{- with .Values.common.priorityClassName }}
+      priorityClassName: {{ . | quote }}
+      {{- end }}
+      {{- with .Values.common.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.common.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.topologySpreadConstraints }}
+      topologySpreadConstraints:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: mcp
+          image: {{ include "stratus.image" .Values.mcp.image | quote }}
+          imagePullPolicy: {{ .Values.mcp.image.pullPolicy | default .Values.image.pullPolicy }}
+          command: ["stratus-mcp", "--http", "0.0.0.0:8080"]
+          ports:
+            - name: http
+              containerPort: 8080
+          env:
+            - name: STRATUS_API_URL
+              value: "http://{{ include "stratus.fullname" . }}-control-plane.{{ include "stratus.namespace" . }}.svc.cluster.local"
+            - name: STRATUS_MCP_ADDR
+              value: "0.0.0.0:8080"
+            - name: STRATUS_MCP_PROFILE
+              value: {{ .Values.mcp.profile | quote }}
+            {{- if .Values.mcp.allowedOrigins }}
+            - name: STRATUS_MCP_ALLOWED_ORIGINS
+              value: {{ .Values.mcp.allowedOrigins | quote }}
+            {{- end }}
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            initialDelaySeconds: 1
+            periodSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          resources:
+            {{- toYaml .Values.mcp.resources | nindent 12 }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "stratus.fullname" . }}-mcp
+  namespace: {{ include "stratus.namespace" . }}
+  labels:
+    {{- include "stratus.labels" . | nindent 4 }}
+    app.kubernetes.io/component: mcp
+spec:
+  selector:
+    {{- include "stratus.selectorLabels" . | nindent 4 }}
+    app.kubernetes.io/component: mcp
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
+{{- end }}

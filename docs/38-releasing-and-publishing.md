@@ -21,7 +21,7 @@ registry).
 
 | Artifact | Current dev publishing (`main`) | Release publishing (planned) |
 |---|---|---|
-| Runtime images (`control-plane`, `operator`, `gateway`, `wake-proxy`) | `:main` moving alias + `:sha-<full 40-char commit SHA>` immutable tag | `:X.Y.Z` immutable version tag from a `vX.Y.Z` git tag, plus `sha-<full SHA>` |
+| Runtime images (`control-plane`, `operator`, `gateway`, `wake-proxy`, `mcp`) | `:main` moving alias + `:sha-<full 40-char commit SHA>` immutable tag | `:X.Y.Z` immutable version tag from a `vX.Y.Z` git tag, plus `sha-<full SHA>` |
 | Helm chart | `oci://ghcr.io/flakolefluk/stratus/charts/stratus:<chart-version>-dev.g<full SHA>` | `oci://ghcr.io/flakolefluk/stratus/charts/stratus:<version>` |
 | Base images (`rust:1.100-bookworm`, `php:*-bookworm`) | Toolchain tags rebuilt on base-image changes | Same toolchain tags; record digests in the release manifest |
 | GitHub Release / git tag | None | Annotated tag `vX.Y.Z` + GitHub Release with artifacts and checksums |
@@ -52,7 +52,7 @@ release artifacts. New dev pushes never publish a chart-version tag.
   Terraform provider archives, SBOM, secret scan, manifest, and checksums. No
   such tag has been pushed yet.
 - **`.github/workflows/release.yml`** runs on `v*` tags. It validates the tag
-  against `deploy/helm/stratus/Chart.yaml`, builds and publishes all four
+  against `deploy/helm/stratus/Chart.yaml`, builds and publishes all five
   runtime images with immutable `X.Y.Z` and `sha-<full SHA>` tags, scans every
   published image digest with Trivy before the image job succeeds, publishes
   the chart at `X.Y.Z`, signs and attests every artifact keyless with the
@@ -197,7 +197,7 @@ Main pushes never publish `0.1.0` for runtime images or the chart. Version
   tagged-release path against a throwaway local Zot repository without pushing
   a git tag: validates the tag with `scripts/verify-release-tag.py`, publishes
   the chart at an explicit `X.Y.Z` version with `scripts/chart-publish.sh`,
-  pushes minimal stub manifests for the four runtime and five base images,
+  pushes minimal stub manifests for the five runtime and five base images,
   signs and attests every artifact with a throwaway local cosign key, runs
   `scripts/assemble-release.sh` against the real registry, validates
   `release-manifest.json`, `SHA256SUMS`, and the release bundle, and removes
@@ -272,7 +272,7 @@ letting the scanner's own defaults decide:
 - **Images:** each runtime image (matrix job) and the Rust/PHP base-image jobs
   scan the pushed image **by digest** (`@${{ steps.sign.outputs.digest }}`)
   and enforce the policy before the job succeeds.
-- **Release:** the four runtime-image jobs scan each published digest the
+- **Release:** the five runtime-image jobs scan each published digest the
   same way; the `publish` job depends on `images`, so a blocking vulnerability
   stops the GitHub Release before anything is uploaded. The Helm chart is
   configuration, not a container image; it is covered by the repository scan,
@@ -382,7 +382,7 @@ tooled in `scripts/ghcr-legacy-cleanup.py` (offline-tested by
 
 - **Read-only plan (default):**
   `python3 scripts/ghcr-legacy-cleanup.py plan` uses `GH_TOKEN`/`GITHUB_TOKEN`
-  (`read:packages`) to list versions of the four runtime packages and
+  (`read:packages`) to list versions of the five runtime packages and
   `stratus/charts/stratus`, printing which versions would be deleted and why
   each other version is kept.
 - **Guarded apply:**
@@ -440,7 +440,7 @@ tag is the only `0.1.0` artifact.
    - **Validate:** `scripts/verify-release-tag.py` requires the tag to be
      `vX.Y.Z` and to match `Chart.yaml` `version`; a mismatch fails the run
      before anything is published.
-   - **Images:** the `images` matrix builds and publishes all four runtime
+   - **Images:** the `images` matrix builds and publishes all five runtime
      images from the tagged commit with immutable `X.Y.Z` and
      `sha-<full SHA>` tags (never `main`), signs and verifies each image and
      attests/verifies its CycloneDX SBOM keyless with the
@@ -453,7 +453,7 @@ tag is the only `0.1.0` artifact.
      packages and pushes the chart, docs archive, SBOM, secret scan, manifest,
      checksums, and bundle; the job signs/verifies and attests/verifies the
      chart SBOM keyless with the tag identity.
-   - **Publish:** `scripts/assemble-release.sh` verifies the four image
+   - **Publish:** `scripts/assemble-release.sh` verifies the five image
      digests, the chart digest, and the five pinned base-image digests
      (`rust:1.100-bookworm` and `php:{8.5,8.6}-{fpm,octane}-bookworm`,
      verified against the main `images.yml` identity). It runs

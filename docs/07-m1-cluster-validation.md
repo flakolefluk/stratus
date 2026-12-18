@@ -14590,3 +14590,39 @@ Verification (2026-12-18, live dev stack):
   header action; environment/organization long-form sections visually reviewed.
 - Status: **owner-approved for v0.1** (2026-12-18) — `docs/23` UI gate marked
   complete; commits pushed to `main`; no release/tag created yet.
+
+## Agent-first fresh-install MCP and E2E acceptance (loop 848)
+
+
+Packaged `stratus/mcp` for fresh installs and proved the agent-first surface
+end to end on kind (`stratus`, arm64):
+
+- Added `apps/mcp/Dockerfile`; chart `mcp.enabled`/replicas/profile/
+  allowedOrigins/resources/image (values, schema, `templates/mcp.yaml`),
+  console ingress `/mcp` route to the MCP Service, control-plane
+  `STRATUS_MCP_URL=https://<ingress host>/mcp`, and control-plane
+  `STRATUS_TRUSTED_HOSTS` for the in-cluster Service DNS names (new
+  `STRATUS_TRUSTED_HOSTS` handling in `app.rs` with `url_host` unit test).
+  `mcp.enabled=false` omits deployment/route/URL.
+- Images workflow selector/detection builds `/stratus/mcp`; Release matrix,
+  `assemble-release.sh`, `release-dry-run.sh`, `release-artifacts` verifier,
+  GHCR cleanup packages, k3s installer repository/digest flags, local-image
+  install harness, and chart/script tests cover the fifth runtime image.
+  Docs 10/12/13/18/23/38 refreshed (docs/13 stale limits removed).
+- Live verification: built the MCP Linux binary in the Zot Rust builder and
+  loaded `stratus/mcp:local` into kind; rendered the chart's MCP
+  Deployment/Service in throwaway namespace `loop848-mcp` and ran against the
+  restarted control plane (`STRATUS_TRUSTED_HOSTS=host.docker.internal`).
+  Packaged MCP: `initialize` 200, admin `tools/list` 291 tools,
+  `list_applications` tool call 200, no-token 401, GET /mcp 405, `/healthz`
+  200. End-to-end probes through the packaged pod + API: agent token client
+  pin 403 `client_not_allowed` vs allowed 200; destructive delete returned
+  `approval_required` (approval 88), agent decision with allowed client 403
+  `agent_cannot_decide`, human approve 200, MCP `_approval` retry deleted the
+  app and consumed the approval once; agent `create_api_token` produced
+  `actor=agent`; `read` scope write 403 `insufficient_scope`; budget 1 gave
+  200 then 429 `budget_exhausted`; usage attribution listed the agent token.
+- Cleanup: deleted throwaway apps/tokens/approvals/usage rows and namespace,
+  restored original launcher, local images removed; final 6 default pods,
+  0 Jobs, apps `[siren]`, API health 401/200, staging HTTP/HTTPS 200, disk
+  ~3.8 GiB free on `/`.

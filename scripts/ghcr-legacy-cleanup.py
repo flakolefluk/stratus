@@ -38,6 +38,7 @@ RUNTIME_PACKAGES = (
     "stratus/operator",
     "stratus/gateway",
     "stratus/wake-proxy",
+    "stratus/mcp",
 )
 CHART_PACKAGE = "stratus/charts/stratus"
 TARGET_PACKAGES = RUNTIME_PACKAGES + (CHART_PACKAGE,)

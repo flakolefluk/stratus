@@ -4,7 +4,7 @@
 #   scripts/rehearse-ghcr-install.sh
 #
 # Resolves the published chart and image manifest digests, verifies their
-# keyless cosign signatures, installs the signed OCI chart with all four
+# keyless cosign signatures, installs the signed OCI chart with all five
 # first-party images pinned by digest into a throwaway namespace, smoke-checks
 # the control plane, gateway, operator, and wake-proxy pods, then removes the
 # release, namespace, and databases. The operator Deployment stays disabled so
@@ -42,11 +42,13 @@ CP_REPO="$REGISTRY/control-plane"
 OP_REPO="$REGISTRY/operator"
 GW_REPO="$REGISTRY/gateway"
 WP_REPO="$REGISTRY/wake-proxy"
+MCP_REPO="$REGISTRY/mcp"
 
 CP_DIGEST="${STRATUS_IMAGE_DIGEST:-}"
 OP_DIGEST="${STRATUS_OPERATOR_IMAGE_DIGEST:-}"
 GW_DIGEST="${STRATUS_GATEWAY_IMAGE_DIGEST:-}"
 WP_DIGEST="${STRATUS_WAKE_PROXY_IMAGE_DIGEST:-}"
+MCP_DIGEST="${STRATUS_MCP_IMAGE_DIGEST:-}"
 
 [[ "$DATABASE" =~ ^[A-Za-z0-9_]+$ ]] || { echo "invalid database name: $DATABASE" >&2; exit 1; }
 
@@ -117,17 +119,19 @@ CP_DIGEST="$(resolve_digest "$CP_REPO" "$CP_DIGEST")"
 OP_DIGEST="$(resolve_digest "$OP_REPO" "$OP_DIGEST")"
 GW_DIGEST="$(resolve_digest "$GW_REPO" "$GW_DIGEST")"
 WP_DIGEST="$(resolve_digest "$WP_REPO" "$WP_DIGEST")"
+MCP_DIGEST="$(resolve_digest "$MCP_REPO" "$MCP_DIGEST")"
 echo "    chart  $CHART_REPO@$CHART_DIGEST"
 echo "    control-plane $CP_REPO@$CP_DIGEST"
 echo "    operator      $OP_REPO@$OP_DIGEST"
 echo "    gateway       $GW_REPO@$GW_DIGEST"
 echo "    wake-proxy    $WP_REPO@$WP_DIGEST"
+    echo "    mcp           $MCP_REPO@$MCP_DIGEST"
 
 step "verify keyless signatures"
 verify_signature "${CHART_REPO}@${CHART_DIGEST}"
 echo "    verified ${CHART_REPO}@${CHART_DIGEST}"
 if [ "$VERIFY_IMAGES" = "1" ] || [ "$VERIFY_IMAGES" = "true" ]; then
-  for reference in "${CP_REPO}@${CP_DIGEST}" "${OP_REPO}@${OP_DIGEST}" "${GW_REPO}@${GW_DIGEST}" "${WP_REPO}@${WP_DIGEST}"; do
+  for reference in "${CP_REPO}@${CP_DIGEST}" "${OP_REPO}@${OP_DIGEST}" "${GW_REPO}@${GW_DIGEST}" "${WP_REPO}@${WP_DIGEST}" "${MCP_REPO}@${MCP_DIGEST}"; do
     verify_signature "$reference"
     echo "    verified $reference"
   done
@@ -153,6 +157,7 @@ helm upgrade --install "$RELEASE" "oci://${CHART_REPO}@${CHART_DIGEST}" \
   --set operator.image.repository="$OP_REPO" --set operator.image.digest="$OP_DIGEST" \
   --set operator.wakeProxyImage.repository="$WP_REPO" --set operator.wakeProxyImage.digest="$WP_DIGEST" \
   --set gateway.image.repository="$GW_REPO" --set gateway.image.digest="$GW_DIGEST" \
+  --set mcp.image.repository="$MCP_REPO" --set mcp.image.digest="$MCP_DIGEST" \
   --set postgres.mode=external --set postgres.url="$PG_URL" \
   --set valkey.enabled=false --set valkey.url="$REDIS_URL" \
   --set registry.enabled=false \
@@ -161,6 +166,7 @@ helm upgrade --install "$RELEASE" "oci://${CHART_REPO}@${CHART_DIGEST}" \
 
 kubectl --context "kind-${KIND_CLUSTER}" -n "$NAMESPACE" rollout status "deploy/${RELEASE}-control-plane" --timeout=180s >/dev/null
 kubectl --context "kind-${KIND_CLUSTER}" -n "$NAMESPACE" rollout status "deploy/${RELEASE}-gateway" --timeout=180s >/dev/null
+kubectl --context "kind-${KIND_CLUSTER}" -n "$NAMESPACE" rollout status "deploy/${RELEASE}-mcp" --timeout=180s >/dev/null
 
 step "check every running container is pinned by digest"
 images="$(kubectl --context "kind-${KIND_CLUSTER}" -n "$NAMESPACE" get pods -o jsonpath='{range .items[*].spec.containers[*]}{.image}{"\n"}{end}')"

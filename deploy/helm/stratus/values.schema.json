@@ -162,6 +162,27 @@
         }
       }
     },
+    "mcp": {
+      "type": "object",
+      "additionalProperties": true,
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "replicas": { "type": "integer", "minimum": 1 },
+        "profile": { "type": "string", "enum": ["admin", "deploy", "read"] },
+        "allowedOrigins": { "type": "string" },
+        "resources": { "type": "object", "additionalProperties": true },
+        "image": {
+          "type": "object",
+          "additionalProperties": true,
+          "properties": {
+            "repository": { "type": "string" },
+            "tag": { "type": "string" },
+            "digest": { "type": "string", "pattern": "^(sha256:[a-fA-F0-9]{64})?$" },
+            "pullPolicy": { "type": "string", "enum": ["Always", "IfNotPresent", "Never"] }
+          }
+        }
+      }
+    },
     "postgres": {
       "type": "object",
       "additionalProperties": true,

@@ -136,6 +136,12 @@ spec:
           env:
             - name: APP_URL
               value: "https://{{ .Values.ingress.host }}"
+            {{- if .Values.mcp.enabled }}
+            - name: STRATUS_MCP_URL
+              value: "https://{{ .Values.ingress.host }}/mcp"
+            - name: STRATUS_TRUSTED_HOSTS
+              value: "{{ include "stratus.fullname" . }}-control-plane.{{ include "stratus.namespace" . }}.svc.cluster.local,{{ include "stratus.fullname" . }}-control-plane.{{ include "stratus.namespace" . }}.svc,{{ include "stratus.fullname" . }}-control-plane"
+            {{- end }}
             - name: STRATUS_API_RATE_LIMIT_PER_MINUTE
               value: {{ .Values.security.apiRateLimitPerMinute | quote }}
             {{- if .Values.metrics.token }}

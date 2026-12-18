@@ -6,7 +6,7 @@
 #   $STRATUS_RELEASE_ARTIFACTS/release-chart/chart-digest.txt
 #   $STRATUS_RELEASE_ARTIFACTS/release-chart/stratus-<version>.tgz
 #   $STRATUS_RELEASE_ARTIFACTS/release-chart/stratus-docs-<version>.tar.gz
-# verifies the keyless signatures and SBOM attestations of the four release
+# verifies the keyless signatures and SBOM attestations of the five release
 # images, the chart, and the pinned base images, then writes the manifest,
 # checksums, SBOM/secret scan, and release bundle to $STRATUS_RELEASE_OUTPUT.
 
@@ -39,7 +39,7 @@ verify_reference() {
 }
 
 image_args=()
-for name in control-plane operator gateway wake-proxy; do
+for name in control-plane operator gateway wake-proxy mcp; do
   metadata="$ARTIFACTS_DIR/release-build-${name}/build-${name}.json"
   [ -f "$metadata" ] || fail "missing build metadata for $name: $metadata"
   digest="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["containerimage.digest"])' "$metadata")"

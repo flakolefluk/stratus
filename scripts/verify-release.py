@@ -29,7 +29,7 @@ COMMIT_RE = re.compile(r"^[0-9a-f]{40}$")
 VERSION_RE = re.compile(r"^\d+\.\d+\.\d+$")
 TAG_RE = re.compile(r"^v(\d+\.\d+\.\d+)$")
 
-RUNTIME_IMAGES = ("control-plane", "operator", "gateway", "wake-proxy")
+RUNTIME_IMAGES = ("control-plane", "operator", "gateway", "wake-proxy", "mcp")
 BASE_SUFFIXES = {
     "rust": "rust:1.100-bookworm",
     "php-8.5-fpm": "php:8.5-fpm-bookworm",

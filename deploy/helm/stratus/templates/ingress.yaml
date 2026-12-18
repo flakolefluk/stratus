@@ -18,6 +18,15 @@ spec:
     - host: {{ .Values.ingress.host }}
       http:
         paths:
+          {{- if .Values.mcp.enabled }}
+          - path: /mcp
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ include "stratus.fullname" . }}-mcp
+                port:
+                  number: 80
+          {{- end }}
           - path: /
             pathType: Prefix
             backend:

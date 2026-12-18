@@ -34,6 +34,28 @@ RUBY
 helm lint "$CHART" --set secrets.dashboardPassword=ci-test
 
 render default
+ruby - "$OUT/default.yaml" <<'RUBY'
+require "yaml"
+docs = YAML.load_stream(File.read(ARGV[0])).compact
+deployments = docs.select { |d| d.is_a?(Hash) && d["kind"] == "Deployment" }.to_h { |d| [d.dig("metadata", "name"), d] }
+mcp = deployments["stratus-mcp"] or raise "missing stratus-mcp Deployment"
+image = mcp.dig("spec", "template", "spec", "containers", 0, "image")
+raise "mcp default image wrong: #{image.inspect}" unless image == "ghcr.io/flakolefluk/stratus/mcp:0.1.0"
+service = docs.find { |d| d.is_a?(Hash) && d["kind"] == "Service" && d.dig("metadata", "name") == "stratus-mcp" }
+raise "missing stratus-mcp Service" unless service
+ingress = docs.find { |d| d.is_a?(Hash) && d["kind"] == "Ingress" && d.dig("metadata", "name") == "stratus-console" }
+paths = ingress.dig("spec", "rules", 0, "http", "paths") || []
+mcp_path = paths.find { |p| p["path"] == "/mcp" }
+raise "ingress missing /mcp route" unless mcp_path && mcp_path.dig("backend", "service", "name") == "stratus-mcp"
+cp_env = deployments["stratus-control-plane"].dig("spec", "template", "spec", "containers", 0, "env") || []
+mcp_url = cp_env.find { |e| e["name"] == "STRATUS_MCP_URL" }
+raise "control plane missing STRATUS_MCP_URL" unless mcp_url
+raise "STRATUS_MCP_URL wrong: #{mcp_url["value"].inspect}" unless mcp_url["value"] == "https://console.apps.example.com/mcp"
+trusted = cp_env.find { |e| e["name"] == "STRATUS_TRUSTED_HOSTS" }
+raise "control plane missing STRATUS_TRUSTED_HOSTS" unless trusted
+raise "STRATUS_TRUSTED_HOSTS wrong: #{trusted["value"].inspect}" unless trusted["value"].include?("stratus-control-plane.stratus-system.svc.cluster.local")
+puts "    mcp deployment, service, ingress route, and STRATUS_MCP_URL verified"
+RUBY
 render hardened \
     --set controlPlane.replicas=2 \
     --set gateway.replicas=2 \
@@ -111,6 +133,7 @@ DIGEST_CP="sha256:$(printf '1%.0s' {1..64})"
 DIGEST_GATEWAY="sha256:$(printf '2%.0s' {1..64})"
 DIGEST_OPERATOR="sha256:$(printf '3%.0s' {1..64})"
 DIGEST_WAKE="sha256:$(printf '4%.0s' {1..64})"
+DIGEST_MCP="sha256:$(printf '5%.0s' {1..64})"
 render digest-pinned \
     --set image.repository=registry.example.com/stratus/control-plane \
     --set image.digest="$DIGEST_CP" \
@@ -119,9 +142,11 @@ render digest-pinned \
     --set operator.image.repository=registry.example.com/stratus/operator \
     --set operator.image.digest="$DIGEST_OPERATOR" \
     --set operator.wakeProxyImage.repository=registry.example.com/stratus/wake-proxy \
-    --set operator.wakeProxyImage.digest="$DIGEST_WAKE"
+    --set operator.wakeProxyImage.digest="$DIGEST_WAKE" \
+    --set mcp.image.repository=registry.example.com/stratus/mcp \
+    --set mcp.image.digest="$DIGEST_MCP"
 DIGEST_CP="$DIGEST_CP" DIGEST_GATEWAY="$DIGEST_GATEWAY" \
-DIGEST_OPERATOR="$DIGEST_OPERATOR" DIGEST_WAKE="$DIGEST_WAKE" \
+DIGEST_OPERATOR="$DIGEST_OPERATOR" DIGEST_WAKE="$DIGEST_WAKE" DIGEST_MCP="$DIGEST_MCP" \
 ruby - "$OUT/digest-pinned.yaml" <<'RUBY'
 require "yaml"
 docs = YAML.load_stream(File.read(ARGV[0])).compact
@@ -130,7 +155,8 @@ deployments = docs.select { |d| d.is_a?(Hash) && d["kind"] == "Deployment" }
 expected = {
   "stratus-control-plane" => "registry.example.com/stratus/control-plane@#{ENV.fetch('DIGEST_CP')}",
   "stratus-gateway" => "registry.example.com/stratus/gateway@#{ENV.fetch('DIGEST_GATEWAY')}",
-  "stratus-operator" => "registry.example.com/stratus/operator@#{ENV.fetch('DIGEST_OPERATOR')}"
+  "stratus-operator" => "registry.example.com/stratus/operator@#{ENV.fetch('DIGEST_OPERATOR')}",
+  "stratus-mcp" => "registry.example.com/stratus/mcp@#{ENV.fetch('DIGEST_MCP')}"
 }
 expected.each do |name, image|
   deployment = deployments.fetch(name)
@@ -143,7 +169,7 @@ operator_env = deployments.fetch("stratus-operator").dig("spec", "template", "sp
 wake = operator_env.find { |e| e["name"] == "STRATUS_WAKE_PROXY_IMAGE" }
 wake_image = "registry.example.com/stratus/wake-proxy@#{ENV.fetch('DIGEST_WAKE')}"
 raise "wake proxy image: expected #{wake_image}, got #{wake.inspect}" unless wake && wake["value"] == wake_image
-puts "    digest-pinned images verified for control plane, gateway, operator, wake proxy"
+puts "    digest-pinned images verified for control plane, gateway, operator, wake proxy, mcp"
 RUBY
 if helm template stratus "$CHART" --namespace stratus-system \
     --set secrets.dashboardPassword=ci-test --set image.digest=not-a-digest >/dev/null 2>&1; then
@@ -151,6 +177,21 @@ if helm template stratus "$CHART" --namespace stratus-system \
     exit 1
 fi
 echo "==> rejected malformed digest"
+render mcp-disabled \
+    --set mcp.enabled=false
+ruby - "$OUT/mcp-disabled.yaml" <<'RUBY'
+require "yaml"
+docs = YAML.load_stream(File.read(ARGV[0])).compact
+names = docs.map { |d| [d["kind"], d.dig("metadata", "name")] }
+raise "mcp disabled still rendered mcp resources: #{names.select { |n| n[1].to_s.include?("mcp") }.inspect}" if names.any? { |(_, n)| n.to_s.include?("mcp") }
+cp = docs.find { |d| d.is_a?(Hash) && d["kind"] == "Deployment" && d.dig("metadata", "name") == "stratus-control-plane" }
+env = cp.dig("spec", "template", "spec", "containers", 0, "env") || []
+raise "mcp disabled still sets STRATUS_MCP_URL" if env.any? { |e| e["name"] == "STRATUS_MCP_URL" }
+ingress = docs.find { |d| d.is_a?(Hash) && d["kind"] == "Ingress" }
+paths = ingress.dig("spec", "rules", 0, "http", "paths") || []
+raise "mcp disabled still routes /mcp" if paths.any? { |p| p["path"] == "/mcp" }
+puts "    mcp disabled omits deployment, route, and STRATUS_MCP_URL"
+RUBY
 render second-release \
     --set operator.enabled=false \
     --set ingress.enabled=false

@@ -28,7 +28,7 @@ SUMS = "SHA256SUMS"
 SBOM = "sbom.cdx.json"
 SCAN = "secret-scan.json"
 COMMIT = "a" * 40
-RUNTIME_IMAGES = ("control-plane", "operator", "gateway", "wake-proxy")
+RUNTIME_IMAGES = ("control-plane", "operator", "gateway", "wake-proxy", "mcp")
 BASE_SUFFIXES = {
     "rust": "rust:1.100-bookworm",
     "php-8.5-fpm": "php:8.5-fpm-bookworm",

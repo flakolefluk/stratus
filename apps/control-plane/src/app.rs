@@ -32,6 +32,9 @@ pub fn configure() -> ApplicationBuilder {
             routing.web(routes::web::routes).api(routes::api::routes).health("/up");
         })
         .with_middleware(|middleware, _| {
+            if let Some(hosts) = trusted_hosts() {
+                middleware.trust_hosts(hosts);
+            }
             middleware.web(|web| {
                 web.append(inertia::middleware(HandleInertiaRequests));
                 web.prepend(track_http_metrics);
@@ -41,6 +44,49 @@ pub fn configure() -> ApplicationBuilder {
                 api.append(track_http_metrics);
             });
         })
+}
+
+/// Hosts trusted for absolute URL generation, extending the default `APP_URL`
+/// host with `STRATUS_TRUSTED_HOSTS` (comma-separated hostnames/patterns).
+///
+/// In-cluster clients such as the chart-managed MCP server call the control
+/// plane by Service DNS name, which must be explicitly trusted when the public
+/// `APP_URL` is a different domain. Returns `None` to keep the framework default
+/// (`APP_URL` host and its subdomains) when nothing is configured.
+fn trusted_hosts() -> Option<Vec<String>> {
+    let configured = std::env::var("STRATUS_TRUSTED_HOSTS").unwrap_or_default();
+    let extra: Vec<String> = configured
+        .split(',')
+        .map(str::trim)
+        .filter(|host| !host.is_empty())
+        .map(str::to_ascii_lowercase)
+        .collect();
+    if extra.is_empty() {
+        return None;
+    }
+
+    let mut hosts = Vec::new();
+    if let Ok(app_url) = std::env::var("APP_URL")
+        && let Some(host) = url_host(&app_url)
+    {
+        hosts.push(host.to_ascii_lowercase());
+        hosts.push(format!("*.{}", host.to_ascii_lowercase()));
+    }
+    hosts.extend(extra);
+    Some(hosts)
+}
+
+/// Extract the hostname from an absolute URL, ignoring scheme, port, and path.
+fn url_host(url: &str) -> Option<String> {
+    let rest = url.split_once("://").map_or(url, |(_, after)| after);
+    let authority = rest.split('/').next()?;
+    let host = if let Some(bracketed) = authority.strip_prefix('[') {
+        bracketed.split(']').next()?
+    } else {
+        authority.split(':').next()?
+    };
+
+    (!host.is_empty()).then(|| host.to_string())
 }
 
 /// Send panics and error-level events to Sentry when `SENTRY_DSN` is set.
@@ -59,4 +105,20 @@ fn init_error_tracking() {
 
 pub fn create() -> Application {
     configure().create()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn extracts_hosts_from_absolute_urls() {
+        assert_eq!(
+            url_host("https://console.apps.example.com").as_deref(),
+            Some("console.apps.example.com")
+        );
+        assert_eq!(url_host("http://127.0.0.1:8000/path").as_deref(), Some("127.0.0.1"));
+        assert_eq!(url_host("https://[::1]:8000").as_deref(), Some("::1"));
+        assert_eq!(url_host(""), None);
+    }
 }

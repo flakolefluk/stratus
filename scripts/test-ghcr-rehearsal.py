@@ -24,6 +24,7 @@ DIGESTS = {
     "operator": "sha256:" + "2" * 64,
     "gateway": "sha256:" + "3" * 64,
     "wake-proxy": "sha256:" + "4" * 64,
+    "mcp": "sha256:" + "5" * 64,
 }
 
 
@@ -55,6 +56,7 @@ case "$*" in
   *operator*) printf '%s' {DIGESTS["operator"]!r} ;;
   *gateway*) printf '%s' {DIGESTS["gateway"]!r} ;;
   *wake-proxy*) printf '%s' {DIGESTS["wake-proxy"]!r} ;;
+  *stratus/mcp*) printf '%s' {DIGESTS["mcp"]!r} ;;
   *) exit 1 ;;
 esac
 """
@@ -134,13 +136,13 @@ def main() -> int:
         check(result.returncode == 0, f"default rehearsal failed: {result.stdout}\n{result.stderr}")
         calls = log.read_text().splitlines()
         verify_calls = [c for c in calls if c.startswith("cosign verify ")]
-        check(len(verify_calls) == 5, f"expected chart + 4 image verifications, got {len(verify_calls)}")
+        check(len(verify_calls) == 6, f"expected chart + 5 image verifications, got {len(verify_calls)}")
         chart = DIGESTS["charts/stratus"]
         check(
             any(f"ghcr.io/flakolefluk/stratus/charts/stratus@{chart}" in c for c in verify_calls),
             "chart digest should be verified",
         )
-        for component in ("control-plane", "operator", "gateway", "wake-proxy"):
+        for component in ("control-plane", "operator", "gateway", "wake-proxy", "mcp"):
             check(
                 any(f"ghcr.io/flakolefluk/stratus/{component}@{DIGESTS[component]}" in c for c in verify_calls),
                 f"{component} digest should be verified",
@@ -157,6 +159,7 @@ def main() -> int:
             ("operator", "operator.image.digest"),
             ("gateway", "gateway.image.digest"),
             ("wake-proxy", "operator.wakeProxyImage.digest"),
+            ("mcp", "mcp.image.digest"),
         ):
             check(f"--set {flag}={DIGESTS[component]}" in helm_call, f"helm should pin {flag}")
         for flag in (

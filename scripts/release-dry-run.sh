@@ -6,7 +6,7 @@
 #
 # Runs the release validation, packages and publishes the chart at an
 # explicit X.Y.Z version with scripts/chart-publish.sh, pushes minimal stub
-# manifests for the four runtime images and five base images, signs and
+# manifests for the five runtime images and five base images, signs and
 # attests every artifact with a throwaway local cosign key, then runs
 # scripts/assemble-release.sh against the real registry. It validates the
 # resulting release-manifest.json, SHA256SUMS, and release bundle with
@@ -136,7 +136,7 @@ sign_and_attest "$REGISTRY/charts/stratus@$CHART_DIGEST" "$SBOM_PREDICATE"
 echo "    signed and attested chart $CHART_DIGEST"
 
 step "push and attest stub runtime and base images in $REGISTRY"
-for name in control-plane operator gateway wake-proxy; do
+for name in control-plane operator gateway wake-proxy mcp; do
     build_dir="$ARTIFACTS/release-build-$name"
     mkdir -p "$build_dir"
     digest="$(python3 "$ROOT/scripts/stub-oci-image.py" push \
@@ -146,7 +146,7 @@ for name in control-plane operator gateway wake-proxy; do
         --build-metadata "$build_dir/build-$name.json")"
     sign_and_attest "$REGISTRY/$name@$digest" "$SBOM_PREDICATE"
 done
-echo "    signed and attested 4 runtime images"
+echo "    signed and attested 5 runtime images"
 
 : > "$TMP/base-refs.txt"
 for entry in \

@@ -488,6 +488,7 @@
 | 845 | Authenticated external-registry push/pull deploy | 14440 |
 | 846 | Form-first operator UI pass 1 (awaiting owner approval) | 14502 |
 | 847 | Form-first operator UI pass 2 — all remaining pages migrated (awaiting approval) | 14548 |
+| 848 | Agent-first fresh-install MCP and E2E acceptance | 14594 |
 
 The handoff and live state are in `docs/08-current-state.md`; the fleet
 runbook is `docs/14-agent-fleet-operations.md` and the failure-recovery runbook

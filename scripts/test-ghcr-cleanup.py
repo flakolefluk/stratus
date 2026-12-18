@@ -50,6 +50,9 @@ FIXTURE = {
         {"id": 401, "tags": ["0.1.0"]},
         {"id": 402, "tags": ["sha-" + "c" * 40]},
     ],
+    "stratus/mcp": [
+        {"id": 601, "tags": ["0.1.0"]},
+    ],
     "stratus/charts/stratus": [
         {"id": 501, "tags": ["0.1.0"]},
         {"id": 502, "tags": ["0.1.0-dev.g" + "d" * 40]},
@@ -229,8 +232,8 @@ def check_plan():
         )
         check(result.returncode == 0, f"plan failed: {result.stderr}")
         out = result.stdout
-        check("plan: 6 versions to delete, 8 kept" in out, f"unexpected plan summary: {out}")
-        for version_id in (102, 103, 202, 301, 401, 501):
+        check("plan: 7 versions to delete, 8 kept" in out, f"unexpected plan summary: {out}")
+        for version_id in (102, 103, 202, 301, 401, 501, 601):
             check(
                 f"delete {version_id}:" in out,
                 f"legacy version {version_id} should be deleted in the plan: {out}",
@@ -245,6 +248,7 @@ def check_plan():
             "stratus/operator",
             "stratus/gateway",
             "stratus/wake-proxy",
+            "stratus/mcp",
             "stratus/charts/stratus",
         ):
             check(package + ":" in out, f"plan should list package {package}")
@@ -283,7 +287,7 @@ def check_release_protection():
         check(result.returncode == 0, f"release plan failed: {result.stderr}")
         out = result.stdout
         check("release tags protected: v0.1.0" in out, "released tag should be reported protected")
-        check("plan: 2 versions to delete, 12 kept" in out, f"only short sha tags should be legacy: {out}")
+        check("plan: 2 versions to delete, 13 kept" in out, f"only short sha tags should be legacy: {out}")
         check("delete 102:" in out and "delete 202:" in out, "short sha versions should remain removable")
         for version_id in (103, 201, 301, 401, 501):
             check(f"keep {version_id}:" in out, f"released 0.1.0 version {version_id} must be protected: {out}")
@@ -337,7 +341,7 @@ def check_apply():
         )
         check(applied.returncode == 0, f"apply failed: {applied.stderr}")
         check(
-            "apply: deleted 6 versions across 5 packages; 8 versions kept" in applied.stdout,
+            "apply: deleted 7 versions across 6 packages; 8 versions kept" in applied.stdout,
             f"unexpected apply summary: {applied.stdout}",
         )
         deleted = request_ids(server.requests, "DELETE")
@@ -347,6 +351,7 @@ def check_apply():
             ("stratus/operator", 202),
             ("stratus/gateway", 301),
             ("stratus/wake-proxy", 401),
+            ("stratus/mcp", 601),
             ("stratus/charts/stratus", 501),
         ]
         check(deleted == expected, f"unexpected delete set: {deleted}")
@@ -361,6 +366,7 @@ def check_apply():
                 "stratus/operator": [201, 203],
                 "stratus/gateway": [],
                 "stratus/wake-proxy": [402],
+                "stratus/mcp": [],
                 "stratus/charts/stratus": [502],
             },
             f"unexpected remaining versions: {remaining}",

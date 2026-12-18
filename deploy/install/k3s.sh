@@ -59,7 +59,7 @@ if [ -x "$ROOT/scripts/preflight.sh" ]; then
     bash "$ROOT/scripts/preflight.sh" || true
 fi
 
-helm_args="--set domain=$DOMAIN --set ingress.host=console.$DOMAIN --set secrets.dashboardPassword=$STRATUS_DASHBOARD_PASSWORD --set image.tag=${STRATUS_IMAGE_TAG:-0.1.0} --set operator.image.tag=${STRATUS_IMAGE_TAG:-0.1.0} --set gateway.image.tag=${STRATUS_IMAGE_TAG:-0.1.0} --set operator.wakeProxyImage.tag=${STRATUS_IMAGE_TAG:-0.1.0}"
+helm_args="--set domain=$DOMAIN --set ingress.host=console.$DOMAIN --set secrets.dashboardPassword=$STRATUS_DASHBOARD_PASSWORD --set image.tag=${STRATUS_IMAGE_TAG:-0.1.0} --set operator.image.tag=${STRATUS_IMAGE_TAG:-0.1.0} --set gateway.image.tag=${STRATUS_IMAGE_TAG:-0.1.0} --set operator.wakeProxyImage.tag=${STRATUS_IMAGE_TAG:-0.1.0} --set mcp.image.tag=${STRATUS_IMAGE_TAG:-0.1.0}"
 if [ -n "${STRATUS_IMAGE_DIGEST:-}" ]; then
     helm_args="$helm_args --set image.repository=${STRATUS_IMAGE_REPOSITORY:-ghcr.io/flakolefluk/stratus/control-plane} --set image.digest=$STRATUS_IMAGE_DIGEST"
 elif [ -n "${STRATUS_IMAGE_REPOSITORY:-}" ]; then
@@ -79,6 +79,11 @@ if [ -n "${STRATUS_WAKE_PROXY_IMAGE_DIGEST:-}" ]; then
     helm_args="$helm_args --set operator.wakeProxyImage.repository=${STRATUS_WAKE_PROXY_IMAGE_REPOSITORY:-ghcr.io/flakolefluk/stratus/wake-proxy} --set operator.wakeProxyImage.digest=$STRATUS_WAKE_PROXY_IMAGE_DIGEST"
 elif [ -n "${STRATUS_WAKE_PROXY_IMAGE_REPOSITORY:-}" ]; then
     helm_args="$helm_args --set operator.wakeProxyImage.repository=$STRATUS_WAKE_PROXY_IMAGE_REPOSITORY"
+fi
+if [ -n "${STRATUS_MCP_IMAGE_DIGEST:-}" ]; then
+    helm_args="$helm_args --set mcp.image.repository=${STRATUS_MCP_IMAGE_REPOSITORY:-ghcr.io/flakolefluk/stratus/mcp} --set mcp.image.digest=$STRATUS_MCP_IMAGE_DIGEST"
+elif [ -n "${STRATUS_MCP_IMAGE_REPOSITORY:-}" ]; then
+    helm_args="$helm_args --set mcp.image.repository=$STRATUS_MCP_IMAGE_REPOSITORY"
 fi
 
 helm_escape() {
@@ -134,5 +139,6 @@ helm upgrade --install "$RELEASE" "$CHART" \
 echo
 echo "Stratus installed."
 echo "Console: https://console.$DOMAIN"
+echo "Remote MCP: https://console.$DOMAIN/mcp"
 echo "Point DNS at the node's public IP, or set ingress.host to a domain you control."
 echo "Next: create an organization, connect a repo, and deploy Siren."

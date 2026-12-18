@@ -215,6 +215,8 @@ image:
   repository: stratus/control-plane
   tag: ${tag}
   pullPolicy: Never
+mcp:
+  enabled: false
 operator:
   enabled: false
   wakeProxyImage:

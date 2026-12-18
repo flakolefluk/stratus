@@ -76,11 +76,13 @@ the optional prerequisites; `STRATUS_PREFLIGHT_STRICT=1` makes them fatal.
 
 After k3s, `deploy/install/k3s.sh` installs CNPG, cert-manager, runs preflight,
 and installs the chart. The installer defaults to the published GHCR images
-(`ghcr.io/flakolefluk/stratus/{control-plane,operator,gateway,wake-proxy}`);
+(`ghcr.io/flakolefluk/stratus/{control-plane,operator,gateway,wake-proxy,mcp}`);
 the chart's default tag is `0.1.0` for the first tagged release (no release
 exists yet), so for pre-release `main` builds pass a `sha-<full commit SHA>`
-tag or the four digest env vars. Set the repository overrides to install from
-a mirror:
+tag or the five digest env vars (`STRATUS_IMAGE_DIGEST`,
+`STRATUS_OPERATOR_IMAGE_DIGEST`, `STRATUS_GATEWAY_IMAGE_DIGEST`,
+`STRATUS_WAKE_PROXY_IMAGE_DIGEST`, `STRATUS_MCP_IMAGE_DIGEST`). Set the
+repository overrides to install from a mirror:
 
 ```sh
 STRATUS_DOMAIN=apps.example.com \
@@ -96,20 +98,22 @@ STRATUS_IMAGE_REPOSITORY=registry.example.com/stratus/control-plane \
 STRATUS_OPERATOR_IMAGE_REPOSITORY=registry.example.com/stratus/operator \
 STRATUS_GATEWAY_IMAGE_REPOSITORY=registry.example.com/stratus/gateway \
 STRATUS_WAKE_PROXY_IMAGE_REPOSITORY=registry.example.com/stratus/wake-proxy \
+STRATUS_MCP_IMAGE_REPOSITORY=registry.example.com/stratus/mcp \
   ./deploy/install/k3s.sh
 ```
 
 For an immutable install, set `STRATUS_IMAGE_DIGEST`,
-`STRATUS_OPERATOR_IMAGE_DIGEST`, `STRATUS_GATEWAY_IMAGE_DIGEST`, and
-`STRATUS_WAKE_PROXY_IMAGE_DIGEST` (`sha256:<64 hex>`) instead of
-`STRATUS_IMAGE_TAG`; each takes precedence over its component's tag.
+`STRATUS_OPERATOR_IMAGE_DIGEST`, `STRATUS_GATEWAY_IMAGE_DIGEST`,
+`STRATUS_WAKE_PROXY_IMAGE_DIGEST`, and `STRATUS_MCP_IMAGE_DIGEST`
+(`sha256:<64 hex>`) instead of `STRATUS_IMAGE_TAG`; each takes precedence over
+its component's tag.
 `./deploy/install/k3s.sh --check` runs only the preflight. The password is
 required; an empty value would disable the console login.
 
 ## 7. Install the chart
 
 Official images are published by the `Images` workflow to
-`ghcr.io/flakolefluk/stratus/{control-plane,operator,gateway,wake-proxy}`
+`ghcr.io/flakolefluk/stratus/{control-plane,operator,gateway,wake-proxy,mcp}`
 (tags: moving dev alias `main` and immutable `sha-<full commit SHA>`; version
 tags such as `0.1.0` are reserved for tagged releases published by the tag
 `Release` workflow and none have been published yet) along with the base images
@@ -118,7 +122,7 @@ tags such as `0.1.0` are reserved for tagged releases published by the tag
 defaults to these repositories; override the tag/digest for a mirror, a
 private registry, or a local build.
 
-For a local build or mirror, build and push the four images and point the
+For a local build or mirror, build and push the five images and point the
 chart at them:
 
 ```sh
@@ -126,8 +130,9 @@ docker build -f apps/control-plane/Dockerfile -t registry.example.com/stratus/co
 docker build -f services/operator/Dockerfile    -t registry.example.com/stratus/operator:0.1.0 .
 docker build -f services/gateway/Dockerfile     -t registry.example.com/stratus/gateway:0.1.0 .
 docker build -f services/wake-proxy/Dockerfile  -t registry.example.com/stratus/wake-proxy:0.1.0 .
+docker build -f apps/mcp/Dockerfile             -t registry.example.com/stratus/mcp:0.1.0 .
 docker push registry.example.com/stratus/control-plane:0.1.0
-# ...push the other three
+# ...push the other four
 ```
 
 Record the published manifest digests (one per image) and pin them in the
@@ -155,9 +160,18 @@ helm upgrade --install stratus deploy/helm/stratus \
   --set gateway.image.digest=sha256:<gateway-hex> \
   --set operator.wakeProxyImage.repository=ghcr.io/flakolefluk/stratus/wake-proxy \
   --set operator.wakeProxyImage.digest=sha256:<wake-proxy-hex> \
+  --set mcp.image.repository=ghcr.io/flakolefluk/stratus/mcp \
+  --set mcp.image.digest=sha256:<mcp-hex> \
   --set secrets.dashboardPassword='choose-a-long-password' \
   --set gateway.tls.certManagerIssuer=letsencrypt-prod
 ```
+
+The chart deploys the remote MCP server (`stratus-mcp`, Streamable HTTP) at
+`https://<ingress.host>/mcp` through the console ingress and sets
+`STRATUS_MCP_URL` on the control plane so `GET /llms.txt` and
+`stratus mcp-config` advertise it. `mcp.profile` (`admin` default, `deploy`,
+`read`) curates the tool catalog; `mcp.allowedOrigins` sets browser Origin
+checks; `mcp.enabled=false` omits the deployment, route, and MCP URL.
 
 The `Images` workflow also publishes the Helm chart to
 `oci://ghcr.io/flakolefluk/stratus/charts/stratus` on chart/release changes
@@ -328,7 +342,7 @@ with a real registry end to end.
 ## 10. Upgrade and roll back
 
 v0.1 upgrades are in place with `helm upgrade`; keep the release values in
-`my-values.yaml` (with all four image digests pinned from section 7) so the
+`my-values.yaml` (with all five image digests pinned from section 7) so the
 same config and images can be re-applied or rolled back to.
 
 ```sh
@@ -465,6 +479,6 @@ After the first install:
 
 1. Read `docs/13-agent-quickstart.md` and `/llms.txt` on the control plane.
 2. Create a scoped token (`stratus token-create --name ... --scopes deploy --application ... --actor agent --budget 500 --allowed-clients 'stratus-cli/*'`).
-3. Point agents at `stratus mcp-config claude` (or codex/cursor/opencode/json) for MCP, or the CLI with `STRATUS_TOKEN`.
+3. Point agents at `stratus mcp-config claude` (or codex/cursor/opencode/json) for `https://<console host>/mcp`, or the CLI with `STRATUS_TOKEN`. The chart-managed MCP server validates each request's bearer token against the control plane.
 4. Set the organization `notification_url` (Organizations page) and use `stratus org-webhook-test <org>`; approvals, budget warnings, usage spikes, and token-expiry alerts then retry through the delivery log.
 5. Keep destructive actions behind approvals with `--require-approval`; humans decide with `stratus approval-decide` or the signed email link, and can bulk-decide in the dashboard.

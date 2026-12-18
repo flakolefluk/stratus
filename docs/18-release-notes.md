@@ -12,7 +12,7 @@ See [`docs/38-releasing-and-publishing.md`](38-releasing-and-publishing.md) for
 the complete publishing and release runbook.
 
 - **Public GHCR publishing:** `.github/workflows/images.yml` builds multi-arch
-  `ghcr.io/flakolefluk/stratus/{control-plane,operator,gateway,wake-proxy}`
+  `ghcr.io/flakolefluk/stratus/{control-plane,operator,gateway,wake-proxy,mcp}`
   on `main` with the moving dev alias `main` and immutable full-commit
   `sha-<40 hex>` tags (mutable chart-version tags are reserved for future
   tagged releases; none exist yet), plus `rust:1.100-bookworm` and

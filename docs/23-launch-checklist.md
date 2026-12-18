@@ -8,7 +8,7 @@
 - [x] Local-image second-release install smoke test (`make install-local`).
 - [x] Publish multi-arch images to GHCR: the public repository
   (`github.com/flakolefluk/stratus`) runs the `Images` workflow on `main`,
-  pushing `control-plane`/`operator`/`gateway`/`wake-proxy` (moving dev tag
+  pushing `control-plane`/`operator`/`gateway`/`wake-proxy`/`mcp` (moving dev tag
   `main` + immutable full-commit `sha-<40 hex>` tags; version tags are
   reserved for future tagged releases) and base images
   `rust:1.100-bookworm` + `php:{8.5,8.6}-{fpm,octane}-bookworm` to

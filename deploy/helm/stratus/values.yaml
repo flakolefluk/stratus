@@ -277,6 +277,31 @@ operator:
     # When set, renders repository@digest instead of repository:tag.
     digest: ""
 
+mcp:
+  # Remote MCP (Streamable HTTP) at `<ingress host>/mcp`, authenticated by the
+  # caller's Stratus API token. Exposed through the console ingress `/mcp`
+  # path; set `STRATUS_MCP_URL` on the control plane automatically below.
+  # Disable for installs that only use the CLI/JSON API.
+  enabled: true
+  replicas: 1
+  # Catalog filter: admin (all tools), deploy, or read.
+  profile: admin
+  # Comma-separated browser Origins allowed to call /mcp (empty rejects none).
+  allowedOrigins: ""
+  resources:
+    requests:
+      cpu: 50m
+      memory: 64Mi
+    limits:
+      cpu: 500m
+      memory: 256Mi
+  image:
+    repository: ghcr.io/flakolefluk/stratus/mcp
+    tag: "0.1.0"
+    # When set, renders repository@digest instead of repository:tag.
+    digest: ""
+    pullPolicy: IfNotPresent
+
 postgres:
   # bundled | external
   mode: bundled

@@ -231,7 +231,7 @@ def main() -> int:
         out = changes_outputs(result)
         check(
             [e["name"] for e in out["first_party"]["include"]]
-            == ["control-plane", "operator", "gateway", "wake-proxy"],
+            == ["control-plane", "operator", "gateway", "wake-proxy", "mcp"],
             "all should include every runtime image",
         )
         check(out["rust_base"] is True, "all should include rust base")
@@ -255,7 +255,7 @@ def main() -> int:
         check(result.returncode == 0, f"force_all should succeed: {result.stderr}")
         out = changes_outputs(result)
         check(
-            len(out["first_party"]["include"]) == 4
+            len(out["first_party"]["include"]) == 5
             and out["rust_base"]
             and len(out["php_base"]["include"]) == 4
             and out["chart"],
@@ -336,7 +336,7 @@ def main() -> int:
         check(result.returncode == 0, f"root commit dispatch failed: {result.stderr}")
         out = changes_outputs(result)
         check(
-            len(out["first_party"]["include"]) == 4
+            len(out["first_party"]["include"]) == 5
             and out["rust_base"]
             and len(out["php_base"]["include"]) == 4
             and out["chart"],
@@ -357,6 +357,7 @@ def main() -> int:
         ("operator", "services/operator/Dockerfile"),
         ("gateway", "services/gateway/Dockerfile"),
         ("wake-proxy", "services/wake-proxy/Dockerfile"),
+        ("mcp", "apps/mcp/Dockerfile"),
     ):
         check(f"- name: {name}" in release, f"release matrix should build {name}")
         check(dockerfile in release, f"release matrix should reference {dockerfile}")
@@ -677,6 +678,7 @@ def main() -> int:
             "operator": "sha256:" + "2" * 64,
             "gateway": "sha256:" + "3" * 64,
             "wake-proxy": "sha256:" + "4" * 64,
+            "mcp": "sha256:" + "a" * 64,
         }
         base_images = {
             "rust": ("rust:1.100-bookworm", "sha256:" + "5" * 64),
@@ -775,8 +777,8 @@ exit 0
         cosign_calls = [line for line in asm_log.read_text().splitlines() if " | " in line]
         release_calls = [line for line in cosign_calls if line.startswith("^release-identity$ | ")]
         main_calls = [line for line in cosign_calls if line.startswith("^main-identity$ | ")]
-        check(len(cosign_calls) == 20, f"expected 20 verification calls, got {len(cosign_calls)}")
-        check(len(release_calls) == 10, "release images and chart should verify with the release identity")
+        check(len(cosign_calls) == 22, f"expected 22 verification calls, got {len(cosign_calls)}")
+        check(len(release_calls) == 12, "release images and chart should verify with the release identity")
         check(len(main_calls) == 10, "base images should verify with the main images identity")
         for target in (asm_dir / "release", asm_dir / "release" / "stratus-9.9.9-release.tar.gz"):
             verify_result = subprocess.run(

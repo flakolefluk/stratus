@@ -2,7 +2,7 @@
 """Push or clean up minimal OCI images for the local release dry run.
 
 `scripts/release-dry-run.sh` uses this helper to create throwaway registry
-entries for the four runtime images and five base images without building
+entries for the five runtime images and five base images without building
 real images, then removes every manifest (including cosign signature and
 attestation artifacts) from the throwaway repository prefix.
 

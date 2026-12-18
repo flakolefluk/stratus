@@ -1,6 +1,6 @@
 # Current state and session handoff
 
-> Snapshot: **2026-12-18** (loop 845). Local kind validation environment.
+> Snapshot: **2026-12-18** (loop 848). Local kind validation environment.
 > This file is the source of truth for resuming work after a context
 > compaction or a machine restart.
 
@@ -248,6 +248,23 @@
 - **843** base-image digest pinning from release manifests (`STRATUS_BASE_IMAGE_MANIFEST`; runtime specs declare `base_image_manifest_key`; control plane parses `release.base_images` fail-closed, pins Rust/PHP `FROM ...@sha256:...` unless explicit registry override wins; build-plan API exposes `base_image`; deploy preflight rejects bad manifests with 422; live kind API/cleanup verified)
 - **844** external application-registry mode hardening: build Job push credentials via `DOCKER_CONFIG` (`config.json` Secret), registry CA/insecure buildkitd config for push + base-image hosts, automatic `stratus-registry-pull` dockerconfigjson Secret attached to deployed environment specs/pods/command Jobs, chart `registry.credentials`/`apiUrl`/`insecure`/`caCert` wiring, k3s installer `STRATUS_REGISTRY_MODE=external`/`STRATUS_BUILDKIT_*` flags, build-plan uses configured registry, chart/installer tests; live Job manifest + auth Secret verified, full authenticated push/pull deploy pending (kind node disk exhaustion/OrbStack stop during probe)
 
+> - **848** agent-first fresh-install acceptance: chart-managed `stratus/mcp`
+>   Deployment/Service at console ingress `/mcp` with `STRATUS_MCP_URL` and
+>   `STRATUS_TRUSTED_HOSTS` service-DNS trust (app env override), MCP added to
+>   Images/Release/assemble/dry-run/verifier/GHCR cleanup/k3s installer/chart
+>   checks, `apps/mcp/Dockerfile`; docs/13 limits refreshed. Live kind packaged
+>   MCP pod served initialize (200), 291-tool admin catalog, `list_applications`
+>   tool call, bearer 401, GET /mcp 405, /healthz 200; end-to-end agent probes:
+>   client pin 403/200, destructive 202 approval_required → agent decide 403
+>   `agent_cannot_decide` → human decide/reject 200 → MCP `_approval` retry
+>   consumed once and deleted app, agent token creation forced `actor=agent`,
+>   read scope 403 `insufficient_scope`, budget 200→429 `budget_exhausted`,
+>   usage attribution row present; cleanup removed namespace/apps/approvals/
+>   tokens, restored original launcher, 6 pods, 0 Jobs, health 401/200,
+>   staging HTTP+HTTPS 200, disk ~3.8 GiB free `/`. Next candidate: none
+>   unblocked — remaining items are owner/environment-bound (first `v0.1.0`
+>   tag push / legacy GHCR cleanup, real-host install, multi-node/HA, public
+>   ACME/DNS, shared Reverb presence).
 > - **845** authenticated external-registry push/pull deploy proof (pull-secret `string_data` + Environment CR `imagePullSecrets` string-list fixes, live authenticated Zot build/push, generated pull secret, `/up` + `/fixture` via gateway, kind node containerd snapshot repair)
 >
 > Remaining v1.0: a real host and multi-node HA (keyless cosign shipped loop 827).
@@ -5662,16 +5679,12 @@ vertical slice.
 >    form-first UI for v0.1 on 2026-12-18 (all 31 remaining pages migrated in
 >    loop 847; screenshots in `/tmp/stratus-ui-shots/`; `docs/23` UI gate
 >    checked; commits pushed to `main`). No v0.1.0 tag yet.
-> 2. **Agent-first fresh-install + end-to-end verification** — remote MCP is
->    only a host process in dev (`/tmp/stratus-mcp --http 127.0.0.1:8081`);
->    chart/k3s/Images do not deploy or publish it and control-plane `/mcp` is
->    404 while `mcp-config`/`/llms.txt` advertise `<base>/mcp`. Package/publish
->    the MCP image + chart Deployment/Service/route and `STRATUS_MCP_URL`,
->    refresh stale `docs/13` limits, and live-verify agent token scopes/budgets/
->    pins/`require_approval`, destructive gate (428/dry-run/confirm), 202
->    approval → human decide via dashboard/signed link → single-use
->    `X-Stratus-Approval` retry, agent cannot decide approvals/mint human
->    tokens, usage attribution/spikes/webhooks, and MCP profiles.
+> 2. ~~**Agent-first fresh-install + end-to-end verification**~~ **Shipped
+>    loop 848** — chart-managed `stratus/mcp` Deployment/Service at console
+>    ingress `/mcp`, `STRATUS_MCP_URL` + `STRATUS_TRUSTED_HOSTS`, MCP image in
+>    Images/Release/release verifier/dry-run/k3s installer/GHCR cleanup,
+>    `apps/mcp/Dockerfile`, docs/13 refreshed, live packaged-MCP + agent-token/
+>    pin/budget/scope/approval/single-use/attribution probes passed.
 >
 > Done since: CI provider CVE bump (`553d8c1`), legacy GHCR cleanup, external
 > application-registry hardening (loop 844/845), taste extraction and UI pass 1

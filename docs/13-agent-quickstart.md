@@ -32,8 +32,13 @@ Send it as `Authorization: Bearer <token>`; never put a token in a URL.
 
 ## 2. Connect the agent
 
-Remote MCP (Streamable HTTP) is the preferred interface. Print the snippet for
-your client instead of copying it by hand:
+Remote MCP (Streamable HTTP) is the preferred interface. A fresh install from
+the chart deploys the MCP server (`stratus/mcp`) and routes
+`https://<console host>/mcp` through the console ingress; `/llms.txt` on the
+control plane reports the live URL (override with `STRATUS_MCP_URL` or disable
+the server with `mcp.enabled=false`, `mcp.profile`, and
+`mcp.allowedOrigins` chart values). Print the snippet for your client instead
+of copying it by hand:
 
 ```sh
 stratus mcp-config --client claude --profile deploy
@@ -123,17 +128,31 @@ application's notification email; agent action requests follow the same flow.
 - **Errors are explicit.** Tool results carry `isError: true` and a message
   that says what failed; surface it rather than retrying blindly.
 
-## 5. What agents cannot do yet
+## 5. What agents cannot do
 
-- Agent tokens exist (`actor=agent`), scopes are a `read/deploy/manage/admin`
-  ladder, budgets cap lifetime requests, and deployment approvals are
-  digest-bound with signed links and expiry. Approval gates for arbitrary
-  agent actions (not just deployments) and organization-wide budgets are still
-  pending.
-- Approvals are per environment (`requireApproval`); digest-bound approval
-  links and agent attribution are the next slices.
-- Tool profiles (`read`, `deploy`, `admin`) are not exposed yet; the full
-  catalog is available with effect annotations.
+- **Decide approvals.** Approving, rejecting, amending, or asking a question
+  on an action or deployment approval is a human capability (dashboard, signed
+  email link, or a human token via `stratus approval-decide`). An agent token
+  calling the decision endpoint gets `403`. Agents can request an approval,
+  list/inspect them, and retry with `X-Stratus-Approval` after a human decides.
+- **Mint a human token.** Token creation by an agent principal always creates
+  another `agent` token, so the destructive gate cannot be stepped around.
+- **Read or print secrets.** Secrets are write-only; revealing them is a human
+  capability.
+- **Bypass the control-plane gate.** Scopes (`read` < `deploy` < `manage` <
+  `admin`), per-token budgets, organization budgets, rate limits, client/IP
+  pins, token expiry, the destructive `confirm`/`X-Stratus-Confirm` gate, and
+  body-bound one-shot approvals are enforced server-side for every interface
+  (JSON API, CLI, MCP, Terraform). A `dry_run` really executes nothing.
+
+Implemented and available to agents: scoped/budgeted/expiring agent tokens,
+per-token rate limits, client and IP allowlists, rotation overlap, destructive
+`dry_run`/`confirm` gates, one-shot body-bound action approvals (
+`--require-approval`) and deployment approvals, approval signed email links and
+per-row/bulk dashboard decisions, MCP profiles (`read`, `deploy`, `admin`),
+usage attribution with fleet/env/application/actor/CSV/spike/cost views,
+organization API budgets and warnings, and retrying signed webhooks for
+approvals, budgets, usage spikes, token expiry, and route/queue alerts.
 
 ## Troubleshooting
 
