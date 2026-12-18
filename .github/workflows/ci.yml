@@ -14,8 +14,8 @@ jobs:
     name: Domain (fmt, clippy, test)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
-      - uses: dtolnay/rust-toolchain@1.100
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: dtolnay/rust-toolchain@be52e43a62bf64eb2a436df752ae83cd2f34e88b # 1.100
         with:
           components: rustfmt, clippy
       - run: cargo fmt --manifest-path crates/domain/Cargo.toml -- --check
@@ -26,9 +26,9 @@ jobs:
     name: YAML syntax
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - run: ruby -e 'require "yaml"; files = Dir.glob("{deploy/compose,deploy/dev/kind,deploy/helm/stratus/crds,packages}/**/*.{yaml,yml}") + ["deploy/helm/stratus/values.yaml"]; files.each { |f| YAML.load_file(f); puts "ok " + f }'
-      - uses: azure/setup-helm@v5
+      - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5
       - run: helm template stratus deploy/helm/stratus --namespace stratus-system --set secrets.dashboardPassword=ci-test >/dev/null
       - run: bash scripts/chart-check.sh
       - run: helm package deploy/helm/stratus -d dist
@@ -37,7 +37,7 @@ jobs:
     name: Shell syntax
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - run: sh -n deploy/install/k3s.sh
       - run: sh -n deploy/images/php/php-entrypoint
       - run: bash -n scripts/assemble-release.sh
@@ -68,13 +68,15 @@ jobs:
       - run: python3 scripts/test-verify-release.py
       - run: python3 -m py_compile scripts/stub-oci-image.py scripts/test-release-dry-run.py
       - run: python3 scripts/test-release-dry-run.py
+      - run: python3 -m py_compile scripts/check-action-pins.py
+      - run: python3 scripts/check-action-pins.py
 
   lightweight:
     name: CLI, MCP, gateway
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
-      - uses: dtolnay/rust-toolchain@1.100
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: dtolnay/rust-toolchain@be52e43a62bf64eb2a436df752ae83cd2f34e88b # 1.100
       - run: cargo check --manifest-path apps/cli/Cargo.toml
       - run: cargo fmt --manifest-path apps/cli/Cargo.toml -- --check
       - run: cargo check --manifest-path apps/mcp/Cargo.toml
@@ -93,8 +95,8 @@ jobs:
       run:
         working-directory: packages/terraform-provider
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-go@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
         with:
           go-version: "1.25.8"
           cache-dependency-path: packages/terraform-provider/go.sum
@@ -107,14 +109,14 @@ jobs:
     name: SBOM and secret scan
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - run: python3 scripts/sbom.py --check
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: sbom-cyclonedx
           path: dist/sbom.cdx.json
       - run: python3 scripts/secret-scan.py --output dist/secret-scan.json
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: secret-scan-report
           path: dist/secret-scan.json
@@ -123,8 +125,8 @@ jobs:
     name: Control plane + operator
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
-      - uses: dtolnay/rust-toolchain@1.100
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: dtolnay/rust-toolchain@be52e43a62bf64eb2a436df752ae83cd2f34e88b # 1.100
         with:
           components: clippy
       - run: sudo apt-get update && sudo apt-get install -y pkg-config libssl-dev

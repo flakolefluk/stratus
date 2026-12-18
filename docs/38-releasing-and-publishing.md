@@ -175,6 +175,51 @@ Main pushes never publish `0.1.0` for runtime images or the chart. Version
 - `scripts/cosign-release.sh` — keyless sign/verify and SBOM attest/verify;
   local key mode available with `STRATUS_COSIGN_KEY`.
 
+### 2.6 Pinned GitHub Actions and update procedure
+
+Every remote `uses:` reference in `.github/workflows/*.yml` (and any composite
+action under `.github/actions/`) is pinned to a full 40-character lowercase
+commit SHA with a trailing version comment, for example:
+
+```yaml
+- uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+```
+
+Local actions (`./.github/actions/...`) are exempt. The same action must use
+the same SHA and comment in every workflow. `scripts/check-action-pins.py`
+enforces this offline and runs in `make ci` and the CI `shell` job;
+`scripts/test-release-publishing.py` also holds a workflow snapshot of the
+expected pins and exercises the checker's failure cases. Current pins:
+
+| Action | Version | Commit SHA |
+|---|---|---|
+| `actions/checkout` | `v7` | `3d3c42e5aac5ba805825da76410c181273ba90b1` |
+| `actions/upload-artifact` | `v7` | `cf430e030ddbb5b0abf93d22962f4752f3646cd9` |
+| `actions/download-artifact` | `v8` | `9000827ccba6bdab643e8b6fd33ac0654aef8333` |
+| `actions/setup-go` | `v7` | `d8cbb8045d7f43706b9177cceb36c1f91a6644d5` |
+| `azure/setup-helm` | `v5` | `2f5e7bc67f1f9972ab16657bb795f36d8f04de0e` |
+| `docker/setup-qemu-action` | `v4` | `99012661954931238ded8c8b007157a8430204e1` |
+| `docker/setup-buildx-action` | `v4` | `f87e5991a6d7451dcb8d9637bfbc97413f497069` |
+| `docker/login-action` | `v4` | `8aa5831fb8d48d8f76594c7ddde61ae58019f550` |
+| `sigstore/cosign-installer` | `v4.1.4` | `881c63bd87e38389154debd8331404ce7ca8a3ab` |
+| `dtolnay/rust-toolchain` | `1.100` (branch) | `be52e43a62bf64eb2a436df752ae83cd2f34e88b` |
+
+Update procedure:
+
+1. Choose the target release/tag for the action.
+2. Resolve it to the commit SHA. For an annotated tag, peel it with
+   `git ls-remote https://github.com/<owner>/<repo>.git 'refs/tags/<tag>^{}'`
+   (or `refs/heads/<ref>` for a branch such as `dtolnay/rust-toolchain@1.100`).
+   Use the peeled commit SHA, never the tag object SHA.
+3. Replace the `uses:` SHA and version comment everywhere the action appears.
+4. Update the expected constants/assertions in
+   `scripts/test-release-publishing.py` if the pin snapshot changes.
+5. Run `python3 scripts/check-action-pins.py`,
+   `python3 scripts/test-release-publishing.py`, and `actionlint
+   .github/workflows/*.yml` if `actionlint` is installed; then let CI or
+   `make ci` validate the full gate. Never reintroduce floating major tags.
+   Automation that updates pins must keep the version comment.
+
 ## 3. Consuming and verifying published artifacts
 
 GHCR packages are public (`github.com/flakolefluk/stratus`, Apache-2.0).
@@ -387,6 +432,8 @@ scripts/cosign-release.sh verify-sbom ghcr.io/flakolefluk/stratus/control-plane@
   and bundle members for downloaded releases; wired into the release dry run,
   CI, and the `release.yml` publish job before `gh release create` (loops
   836/837).
+- [x] All GitHub Actions pinned to full commit SHAs with version comments
+  (`scripts/check-action-pins.py` in `make ci`/CI; loop 839).
 - [ ] First release run on a real `vX.Y.Z` tag and GHCR rehearsal of its
   published digests recorded in `docs/07`.
 - [ ] Real-host cold-install acceptance recorded in `docs/07`.

@@ -26,7 +26,20 @@ VERIFY_RELEASE_TAG = ROOT / "scripts" / "verify-release-tag.py"
 VERIFY_RELEASE = ROOT / "scripts" / "verify-release.py"
 CI_LOCAL = ROOT / "scripts" / "ci-local.sh"
 CI_WORKFLOW = ROOT / ".github" / "workflows" / "ci.yml"
+PROVIDER_WORKFLOW = ROOT / ".github" / "workflows" / "provider-release.yml"
+CHECK_ACTION_PINS = ROOT / "scripts" / "check-action-pins.py"
 DIGEST = "sha256:" + "a" * 64
+
+CHECKOUT = "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7"
+UPLOAD_ARTIFACT = "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7"
+DOWNLOAD_ARTIFACT = "actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8"
+RUST_TOOLCHAIN = "dtolnay/rust-toolchain@be52e43a62bf64eb2a436df752ae83cd2f34e88b # 1.100"
+SETUP_HELM = "azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5"
+SETUP_GO = "actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7"
+SETUP_QEMU = "docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4"
+SETUP_BUILDX = "docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4"
+COSIGN_INSTALLER = "sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4"
+DOCKER_LOGIN = "docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4"
 
 
 def check(condition: bool, message: str) -> None:
@@ -81,15 +94,17 @@ def main() -> int:
     assemble_release = ASSEMBLE_RELEASE.read_text()
     ci_local = CI_LOCAL.read_text()
     ci_workflow = CI_WORKFLOW.read_text()
+    provider_workflow = PROVIDER_WORKFLOW.read_text()
     scripts = [COSIGN_RELEASE, CHART_SIGN, CHART_PUBLISH]
 
     check(executable(COSIGN_RELEASE), "cosign-release.sh should be executable")
     check(executable(CHART_SIGN), "chart-sign.sh should be executable")
     check(executable(VERIFY_RELEASE_TAG), "verify-release-tag.py should be executable")
     check(executable(VERIFY_RELEASE), "verify-release.py should be executable")
+    check(executable(CHECK_ACTION_PINS), "check-action-pins.py should be executable")
     check("id-token: write" in workflow, "Images workflow needs id-token: write for keyless signing")
     check("packages: write" in workflow, "Images workflow needs packages: write")
-    check(workflow.count("sigstore/cosign-installer@v4.1.4") == 4, "cosign should be installed in the 4 publishing jobs")
+    check(workflow.count(COSIGN_INSTALLER) == 4, "cosign should be installed in the 4 publishing jobs")
     check(workflow.count('scripts/cosign-release.sh sign "') == 4, "every publishing job should sign keyless")
     check(workflow.count('scripts/cosign-release.sh verify "') == 4, "every publishing job should verify the signature")
     check(workflow.count('scripts/cosign-release.sh attest-sbom "') == 4, "every publishing job should attest its CycloneDX SBOM")
@@ -104,7 +119,7 @@ def main() -> int:
     check("ghcr.io/flakolefluk/stratus/charts/stratus@" in workflow, "chart job should sign the OCI chart digest")
     check("STRATUS_COSIGN_IDENTITY_REGEXP" in workflow, "workflow should pin the expected OIDC identity regexp")
     check("helm registry login ghcr.io" in workflow, "chart job should log in to GHCR with GITHUB_TOKEN")
-    check(workflow.count("docker/login-action@v4") == 4, "every publishing job should write GHCR docker auth for cosign")
+    check(workflow.count(DOCKER_LOGIN) == 4, "every publishing job should write GHCR docker auth for cosign")
     check(workflow.count("cancel-in-progress: false") >= 4, "publishing jobs should serialize per image without canceling in-flight runs")
     check('-t "$image:main"' in workflow, "main branch builds should publish the moving main dev tag")
     check('-t "$image:sha-${GITHUB_SHA}"' in workflow, "runtime images should publish immutable full-SHA tags")
@@ -131,8 +146,8 @@ def main() -> int:
     check("id-token: write" in release, "release workflow needs id-token: write for keyless signing")
     check("packages: write" in release, "release workflow needs packages: write")
     check("contents: write" in release, "release workflow needs contents: write for GitHub Releases")
-    check(release.count("sigstore/cosign-installer@v4.1.4") == 3, "release workflow should install cosign in build and publish jobs")
-    check("docker/setup-qemu-action@v4" in release, "release images should build multi-arch")
+    check(release.count(COSIGN_INSTALLER) == 3, "release workflow should install cosign in build and publish jobs")
+    check(SETUP_QEMU in release, "release images should build multi-arch")
     check("needs: [validate, images, chart]" in release, "release publish should wait for validate, images, and chart")
     for name, dockerfile in (
         ("control-plane", "apps/control-plane/Dockerfile"),
@@ -177,7 +192,94 @@ def main() -> int:
         publish_job.index("scripts/verify-release.py") < publish_job.index('gh release create "$GITHUB_REF_NAME"'),
         "release should verify the assembled bundle before creating the GitHub Release",
     )
-    check("actions/download-artifact@v8" in release, "release publish should download build artifacts")
+    check(DOWNLOAD_ARTIFACT in release, "release publish should download build artifacts")
+
+    # Workflow snapshot: every external action is pinned to a commit SHA with
+    # its human-readable version comment; bump these together with the pin.
+    check(workflow.count(CHECKOUT) == 5, "Images should use the pinned checkout action")
+    check(workflow.count(UPLOAD_ARTIFACT) == 4, "Images should use the pinned upload-artifact action")
+    check(workflow.count(SETUP_QEMU) == 3, "Images should use the pinned QEMU action")
+    check(workflow.count(SETUP_BUILDX) == 3, "Images should use the pinned Buildx action")
+    check(workflow.count(SETUP_HELM) == 1, "Images should use the pinned Helm action")
+    check(release.count(CHECKOUT) == 4, "Release should use the pinned checkout action")
+    check(release.count(UPLOAD_ARTIFACT) == 4, "Release should use the pinned upload-artifact action")
+    check(release.count(SETUP_BUILDX) == 2, "Release should use the pinned Buildx action")
+    check(release.count(SETUP_HELM) == 1, "Release should use the pinned Helm action")
+    check(provider_workflow.count(CHECKOUT) == 1, "Provider release should use the pinned checkout action")
+    check(provider_workflow.count(SETUP_GO) == 1, "Provider release should use the pinned setup-go action")
+    check(ci_workflow.count(CHECKOUT) == 7, "CI should use the pinned checkout action")
+    check(ci_workflow.count(RUST_TOOLCHAIN) == 3, "CI should use the pinned Rust toolchain action")
+    check(ci_workflow.count(UPLOAD_ARTIFACT) == 2, "CI should use the pinned upload-artifact action")
+    check(ci_workflow.count(SETUP_HELM) == 1, "CI should use the pinned Helm action")
+    check(ci_workflow.count(SETUP_GO) == 1, "CI should use the pinned setup-go action")
+    check(
+        "python3 scripts/check-action-pins.py" in ci_local,
+        "ci-local should check that GitHub Actions are pinned to commit SHAs",
+    )
+    check(
+        "python3 scripts/check-action-pins.py" in ci_workflow,
+        "CI should check that GitHub Actions are pinned to commit SHAs",
+    )
+    pins_result = subprocess.run(
+        [sys.executable, str(CHECK_ACTION_PINS)],
+        cwd=ROOT,
+        text=True,
+        capture_output=True,
+    )
+    check(pins_result.returncode == 0, f"repository Actions pins failed: {pins_result.stderr}")
+    check("action pins ok:" in pins_result.stdout, "pin checker should report success")
+
+    with tempfile.TemporaryDirectory() as tmp:
+        pins_root = pathlib.Path(tmp)
+        wf_dir = pins_root / ".github" / "workflows"
+        wf_dir.mkdir(parents=True)
+        good = wf_dir / "good.yml"
+        good.write_text(
+            "jobs:\n"
+            "  test:\n"
+            "    steps:\n"
+            f"      - uses: {CHECKOUT}\n"
+            "      - uses: ./.github/actions/local\n"
+        )
+        good_run = subprocess.run(
+            [sys.executable, str(CHECK_ACTION_PINS), "--root", str(pins_root)],
+            text=True,
+            capture_output=True,
+        )
+        check(good_run.returncode == 0, f"pinned fixture should pass: {good_run.stderr}")
+        check("1 references" in good_run.stdout, "local action should not count as a remote reference")
+
+        for name, contents, expected in (
+            ("tag", "      - uses: actions/checkout@v7\n", "full 40-char"),
+            ("short", "      - uses: actions/checkout@3d3c42e\n", "full 40-char"),
+            ("nocomment", f"      - uses: {CHECKOUT.split(' # ')[0]}\n", "version comment"),
+        ):
+            bad = pins_root / ".github" / "workflows" / f"{name}.yml"
+            bad.write_text("jobs:\n  test:\n    steps:\n" + contents)
+            bad_run = subprocess.run(
+                [sys.executable, str(CHECK_ACTION_PINS), "--root", str(pins_root)],
+                text=True,
+                capture_output=True,
+            )
+            check(bad_run.returncode != 0, f"pin fixture {name} should fail")
+            check(expected in bad_run.stderr, f"pin fixture {name} should explain the failure")
+            bad.unlink()
+
+        conflict = wf_dir / "conflict.yml"
+        conflict.write_text(
+            "jobs:\n"
+            "  test:\n"
+            "    steps:\n"
+            f"      - uses: actions/checkout@{'b' * 40} # v7\n"
+        )
+        conflict_run = subprocess.run(
+            [sys.executable, str(CHECK_ACTION_PINS), "--root", str(pins_root)],
+            text=True,
+            capture_output=True,
+        )
+        check(conflict_run.returncode != 0, "inconsistent action pins should fail")
+        check("pinned to" in conflict_run.stderr, "inconsistent pins should name both pins")
+        conflict.unlink()
 
     tag_result = subprocess.run(
         [sys.executable, str(VERIFY_RELEASE_TAG), "--tag", "v0.1.0", "--chart", str(ROOT / "deploy/helm/stratus/Chart.yaml")],

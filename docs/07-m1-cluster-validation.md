@@ -14123,3 +14123,45 @@ python3 scripts/verify-release.py dist/release \
 - **Live stack:** unchanged; no service rebuild or restart.
 - **Next candidate:** refresh `docs/19-verification-index.md` so loops
   831-837 are indexed with accurate `docs/07` line offsets.
+
+## Pinned GitHub Actions commit SHAs (loop 839)
+
+Pinned every remote `uses:` reference across `.github/workflows/ci.yml`,
+`images.yml`, `provider-release.yml`, and `release.yml` to its full 40-char
+commit SHA with a trailing version comment (58 references, 10 actions):
+
+- `actions/checkout@3d3c42e5... # v7`
+- `actions/upload-artifact@cf430e03... # v7`
+- `actions/download-artifact@9000827c... # v8`
+- `actions/setup-go@d8cbb804... # v7`
+- `azure/setup-helm@2f5e7bc6... # v5` (peeled commit of annotated tag `v5`)
+- `docker/setup-qemu-action@99012661... # v4`
+- `docker/setup-buildx-action@f87e5991... # v4`
+- `docker/login-action@8aa5831f... # v4`
+- `sigstore/cosign-installer@881c63bd... # v4.1.4`
+- `dtolnay/rust-toolchain@be52e43a... # 1.100` (branch head pinned to commit)
+
+Added `scripts/check-action-pins.py` (offline) to require full lowercase
+commit SHAs, version comments, and consistent pins across workflows,
+exempting local `./` actions. It runs in `scripts/ci-local.sh` and the CI
+`shell` job; `scripts/test-release-publishing.py` holds the workflow pin
+snapshot and tests unpinned/short/uncommented/inconsistent fixtures. Documented
+the pin list and update procedure (peel annotated tags with
+`git ls-remote ... 'refs/tags/<tag>^{}'`, update snapshot assertions, run the
+checker, `actionlint` if installed, and CI/`make ci`) in docs 38/23/20.
+
+- **Offline verification:** `ruby` YAML parse of all 4 workflows ok;
+  `bash -n scripts/ci-local.sh`; `py_compile` clean;
+  `python3 scripts/check-action-pins.py` -> `action pins ok: 58 references
+  (10 actions) in 5 files`; `python3 scripts/test-release-publishing.py` ->
+  `release publishing checks passed`; `python3 scripts/test-secret-scan.py`
+  -> 7 tests OK; `make docs-check` -> 5 tests OK and docs-site 54 pages,
+  55 links, deterministic.
+- **Live stack:** unchanged; no service rebuild or restart. Final checks:
+  6 default pods, 0 Jobs, apps `[siren]`, API health **401/200**
+  (`{"status":"ok","database":true,"organizations":1,"version":"0.1.0"}`),
+  staging HTTP/HTTPS **200** on `staging.siren.local`, Zot catalog `[siren,
+  stratus/php, stratus/rust]`, disk **~2.9 GiB free** on `/`.
+- **Next candidate:** dependency/image vulnerability scanning gate (CVE/SCA
+  check with an explicit severity policy wired into CI/Images/Release and
+  documented in docs 20/23/38).

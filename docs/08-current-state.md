@@ -1,6 +1,6 @@
 # Current state and session handoff
 
-> Snapshot: **2026-12-18** (loop 838). Local kind validation environment.
+> Snapshot: **2026-12-18** (loop 839). Local kind validation environment.
 > This file is the source of truth for resuming work after a context
 > compaction or a machine restart.
 
@@ -241,6 +241,7 @@
 - **836** offline release-artifact verifier (`scripts/verify-release.py` + 9-test `scripts/test-verify-release.py`): validates `release-manifest.json` digest pins/refs/SBOM/secret-scan metadata, exact `SHA256SUMS` set, and bundle members (rejects extra/missing/traversal/symlink/renamed); wired into `release-dry-run.sh` and CI, docs updated, live dry run against local Zot passed
 - **837** release workflow verifies the assembled bundle before publish (`release.yml` runs `verify-release.py dist/release --expect-version/--expect-tag/--expect-commit` before upload + `gh release create`; `test-release-publishing.py` asserts the step/order and runs the verifier on the stubbed assembly directory and tarball; full SSD `make ci` passed)
 - **838** verification index refresh (loops 831-837 indexed in `docs/19` with current `docs/07` headings/offsets; retitled loop 831 heading, added the docs-only loop 832 publishing/release procedure record, indexed 835-837; `make docs-check` passed)
+- **839** GitHub Actions pinned to full commit SHAs (58 remote `uses:` refs across 10 actions in 4 workflows with version comments; `scripts/check-action-pins.py` in `make ci`/CI; workflow pin snapshot + failure fixtures in `test-release-publishing.py`; docs 38/23/20; offline yaml/shell/py/docs checks passed, no service restart)
 
 > Remaining v1.0: a real host and multi-node HA (keyless cosign shipped loop 827).
 >
@@ -435,6 +436,26 @@
   `make ci` had drifted since the earlier loops (6 files unformatted plus 8
   clippy warnings in control-plane/operator code); this loop fixed them and
   `make ci` now passes end to end.
+- **Loop 839 shipped:** pinned every remote GitHub Action reference in
+  `.github/workflows/` (`ci`, `images`, `provider-release`, `release`) to its
+  full 40-char commit SHA with a trailing version comment (58 references,
+  10 actions; annotated `azure/setup-helm@v5` peeled to commit
+  `2f5e7bc6…`; `dtolnay/rust-toolchain@1.100` branch head pinned to
+  `be52e43a…`). Added `scripts/check-action-pins.py` (requires full lowercase
+  SHAs, version comments, and consistent pins; exempts local `./` actions) and
+  wired it into `scripts/ci-local.sh` and the CI `shell` job. Updated
+  `scripts/test-release-publishing.py` with the workflow pin snapshot and
+  unpinned/short/uncommented/inconsistent fixture checks. Documented the pin
+  table and update procedure in docs 38, launcher checklist docs 23, testing
+  gates docs 20, and indexed loop 839 in docs 19. Verification: Ruby YAML parse
+  of all 4 workflows ok, `bash -n scripts/ci-local.sh`, `py_compile` clean,
+  `check-action-pins.py` -> `action pins ok: 58 references (10 actions) in 5
+  files`, `test-release-publishing.py` -> `release publishing checks passed`,
+  `test-secret-scan.py` 7 tests OK, `make docs-check` 5 tests OK (54 pages,
+  55 links, deterministic). Live stack unchanged (6 default pods, 0 Jobs,
+  health 401/200, staging HTTP/HTTPS 200, Zot catalog `[siren, stratus/php,
+  stratus/rust]`, disk **~2.9 GiB free** on `/`); no service rebuild/restart.
+  Next candidate: dependency/image vulnerability scanning gate.
 - **Loop 838 shipped:** docs-only verification-index refresh. Updated
   `docs/19-verification-index.md` so loops **831-837** are indexed with current
   `docs/07-m1-cluster-validation.md` heading offsets: added **831**
@@ -5437,9 +5458,10 @@ vertical slice.
 > new starts, so a running loop finishes) and stops on a no-commit iteration.
 > See `docs/09-session-performance.md` → **Ralph mode**.
 >
-> **Next candidates (loop 839+):** the release workflow, local release dry
-> run, offline release verifier, and full CI parity from loops 831-838 are
-> shipped locally. These code-only follow-ups are still unblocked:
+> **Next candidates (loop 840+):** the release workflow, local release dry
+> run, offline release verifier, full CI parity, and GitHub Actions SHA
+> pinning from loops 831-839 are shipped locally. These code-only follow-ups
+> are still unblocked:
 >
 > 1. **Dependency and image vulnerability scanning gate.** Add a CVE/SCA
 >    scan (for example Trivy/Grype against built images or the CycloneDX SBOM
@@ -5447,21 +5469,15 @@ vertical slice.
 >    severity/failure policy, wire it into CI/Images/Release (e.g. Trivy
 >    action), document thresholds in `docs/20`/`docs/23`/`docs/38`, and test
 >    the workflow assertions. SBOM and secret-scan exist; no CVE check yet.
-> 2. **Pin GitHub Actions to full commit SHAs.** The Node 24 upgrade moved
->    workflows to major tags (`checkout@v7`, `upload-artifact@v7`,
->    `setup-go@v7`, `setup-helm@v5`, `docker/*@v4`, `cosign-installer@v4.1.4`,
->    `download-artifact@v8`); pin every `uses:` to the resolved commit SHA
->    with a version comment, update workflow snapshot tests, and document the
->    update procedure (actionlint + CI).
-> 3. **Legacy GHCR tag cleanup tooling.** Add a reviewed script or
+> 2. **Legacy GHCR tag cleanup tooling.** Add a reviewed script or
 >    workflow_dispatch job to delete pre-policy GHCR tags/versions (`0.1.0`,
 >    short `sha-*`, chart `0.1.0`) while protecting release tags and base
 >    images; execution still needs owner go-ahead and `delete:packages`.
-> 4. **Publishing workflow ergonomics/speed (optional).** Add
+> 3. **Publishing workflow ergonomics/speed (optional).** Add
 >    `workflow_dispatch` inputs to select images / opt into force-all instead
 >    of always rebuilding all, and/or native arm64 runners/build caching to
 >    shorten full multi-arch publishes.
-> 5. **Base-image digest pinning in runtime specs (optional).** Release
+> 4. **Base-image digest pinning in runtime specs (optional).** Release
 >    manifests already record base-image digests; pin Rust/PHP base images by
 >    digest in runtime specs when ready.
 >
@@ -5470,6 +5486,22 @@ vertical slice.
 > multi-node/HA validation, public ACME/DNS credentials, Zot/BuildKit
 > install-path decision, and shared Reverb presence. If no candidate above is
 > wanted, a fresh loop should exit with `NO_UNBLOCKED_CANDIDATES`.
+>
+> **Shipped at loop 839:** GitHub Actions SHA pinning — all 58 remote `uses:`
+> references across `ci.yml`, `images.yml`, `provider-release.yml`, and
+> `release.yml` pinned to full 40-char commit SHAs with version comments (10
+> actions); `azure/setup-helm@v5` peeled to its commit and
+> `dtolnay/rust-toolchain@1.100` pinned to its branch-head commit.
+> `scripts/check-action-pins.py` enforces full lowercase SHAs, comments, and
+> cross-workflow consistency in `make ci` and the CI `shell` job;
+> `scripts/test-release-publishing.py` carries the pin snapshot plus
+> unpinned/short/uncommented/inconsistent fixtures. Update procedure (peel
+> annotated tags, update snapshot, run checker/actionlint/CI) documented in
+> docs 38/23/20. Verification: all 4 workflows parse, shell/py syntax clean,
+> `action pins ok: 58 references (10 actions) in 5 files`,
+> `release publishing checks passed`, secret-scan 7 tests OK, `make docs-check`
+> 5 tests OK (54 pages/55 links, deterministic). No service rebuild/restart;
+> live stack unchanged, disk ~2.9 GiB free on `/`.
 >
 > **Shipped at loop 838:** verification index refresh — `docs/19` now indexes
 > loops 831-837 with current `docs/07` offsets; added the docs-only loop 832

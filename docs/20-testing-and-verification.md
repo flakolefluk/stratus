@@ -92,6 +92,10 @@ gateway 47, domain 37, MCP 7, CLI 5, client 5.
 - `make test` — workspace tests.
 - `make ci` — fmt, clippy `-D warnings`, tests, generated client diff, chart
   lint/template, shell checks, SBOM, secret scan, secrets.
+- `scripts/check-action-pins.py` — offline check that every remote GitHub
+  Action reference is pinned to a full commit SHA with a version comment
+  (wired into `make ci` and CI; cases tested in
+  `scripts/test-release-publishing.py`).
 - `make secret-scan` — offline scan for committed credentials (writes a
   redacted `dist/secret-scan.json` and fails on findings).
 - `make docs-check` — offline docs-site tests plus a reproducible build that

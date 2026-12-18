@@ -32,6 +32,8 @@
   the tag identity, verifies base-image digests, and assembles the
   digest-pinned release manifest/bundle and GitHub Release (loop 833;
   offline-tested, first real tag release still to run).
+- [x] All GitHub Actions pinned to full commit SHAs with version comments
+  (`scripts/check-action-pins.py` enforced in `make ci` and CI; loop 839).
 - [x] Local release dry run (`make release-dry-run`): works the complete
   release manifest/bundle path against a throwaway local Zot repository with
   local-key cosign and stubbed image manifests, then cleans up (loop 834;

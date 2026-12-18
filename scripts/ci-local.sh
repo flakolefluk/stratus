@@ -91,6 +91,8 @@ python3 -m py_compile scripts/verify-release.py scripts/test-verify-release.py
 python3 scripts/test-verify-release.py
 python3 -m py_compile scripts/stub-oci-image.py scripts/test-release-dry-run.py
 python3 scripts/test-release-dry-run.py
+python3 -m py_compile scripts/check-action-pins.py
+python3 scripts/check-action-pins.py
 
 step "CLI, MCP, gateway, generated client"
 cargo check --manifest-path apps/cli/Cargo.toml
