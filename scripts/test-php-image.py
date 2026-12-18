@@ -200,16 +200,20 @@ def main() -> int:
                 f"octane base image tag: {tag['base_image']}",
             )
         check(
-            f'php_version: "{php_version}"' in workflow,
-            f"workflow matrix missing PHP {php_version}",
+            'for version in ("8.5", "8.6")' in workflow,
+            "workflow matrix missing PHP 8.5/8.6 loop",
         )
-        check(f'tag: "{php_version}-{server}-bookworm"' in workflow, f"workflow matrix missing tag {php_version}-{server}-bookworm")
+        check(
+            f'f"{{version}}-{server}-bookworm"' in workflow,
+            f"workflow matrix missing tag template {{version}}-{server}-bookworm",
+        )
     check(f'node_version: "{fixture["default_node_version"]}"' in workflow, "workflow matrix missing default Node")
 
     # Workflow wiring: paths, buildx, SBOM, secret scan.
     check('"deploy/images/**"' in workflow, "images workflow should trigger on deploy/images changes")
     check('"packages/runtime-specs/**"' in workflow, "images workflow should trigger on runtime spec changes")
     check("php-base:" in workflow, "php-base workflow job")
+    check("changes:" in workflow and "has_php_base" in workflow, "workflow detects changed images")
     check("deploy/images/php" in workflow, "workflow builds deploy/images/php")
     check("--build-arg PHP_VERSION=" in workflow, "workflow passes PHP_VERSION")
     check("--build-arg NODE_VERSION=" in workflow, "workflow passes NODE_VERSION")
