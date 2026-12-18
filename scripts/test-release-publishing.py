@@ -23,6 +23,7 @@ CHART_SIGN = ROOT / "scripts" / "chart-sign.sh"
 CHART_PUBLISH = ROOT / "scripts" / "chart-publish.sh"
 ASSEMBLE_RELEASE = ROOT / "scripts" / "assemble-release.sh"
 VERIFY_RELEASE_TAG = ROOT / "scripts" / "verify-release-tag.py"
+VERIFY_RELEASE = ROOT / "scripts" / "verify-release.py"
 CI_LOCAL = ROOT / "scripts" / "ci-local.sh"
 CI_WORKFLOW = ROOT / ".github" / "workflows" / "ci.yml"
 DIGEST = "sha256:" + "a" * 64
@@ -85,6 +86,7 @@ def main() -> int:
     check(executable(COSIGN_RELEASE), "cosign-release.sh should be executable")
     check(executable(CHART_SIGN), "chart-sign.sh should be executable")
     check(executable(VERIFY_RELEASE_TAG), "verify-release-tag.py should be executable")
+    check(executable(VERIFY_RELEASE), "verify-release.py should be executable")
     check("id-token: write" in workflow, "Images workflow needs id-token: write for keyless signing")
     check("packages: write" in workflow, "Images workflow needs packages: write")
     check(workflow.count("sigstore/cosign-installer@v4.1.4") == 4, "cosign should be installed in the 4 publishing jobs")
@@ -166,6 +168,15 @@ def main() -> int:
         check(base in assemble_release, f"release should resolve base image {base}")
     check("gh release create \"$GITHUB_REF_NAME\" dist/release/*" in release, "release workflow should publish the GitHub Release")
     check("--verify-tag" in release, "release should verify the tag exists")
+    publish_job = release[release.index("  publish:") :]
+    check("scripts/verify-release.py dist/release" in publish_job, "release publish job should validate the assembled bundle with verify-release.py")
+    check('--expect-version "$RELEASE_VERSION"' in publish_job, "release publish should pin the expected version")
+    check('--expect-tag "$RELEASE_TAG"' in publish_job, "release publish should pin the expected tag")
+    check('--expect-commit "$GITHUB_SHA"' in publish_job, "release publish should pin the expected commit")
+    check(
+        publish_job.index("scripts/verify-release.py") < publish_job.index('gh release create "$GITHUB_REF_NAME"'),
+        "release should verify the assembled bundle before creating the GitHub Release",
+    )
     check("actions/download-artifact@v8" in release, "release publish should download build artifacts")
 
     tag_result = subprocess.run(
@@ -457,6 +468,31 @@ exit 0
         check(len(cosign_calls) == 20, f"expected 20 verification calls, got {len(cosign_calls)}")
         check(len(release_calls) == 10, "release images and chart should verify with the release identity")
         check(len(main_calls) == 10, "base images should verify with the main images identity")
+        for target in (asm_dir / "release", asm_dir / "release" / "stratus-9.9.9-release.tar.gz"):
+            verify_result = subprocess.run(
+                [
+                    sys.executable,
+                    str(VERIFY_RELEASE),
+                    str(target),
+                    "--expect-version",
+                    "9.9.9",
+                    "--expect-tag",
+                    "v9.9.9",
+                    "--expect-commit",
+                    "e" * 40,
+                ],
+                cwd=ROOT,
+                text=True,
+                capture_output=True,
+            )
+            check(
+                verify_result.returncode == 0,
+                f"verify-release.py should accept the assembled {target.name}: {verify_result.stderr}",
+            )
+            check(
+                "verified release v9.9.9" in verify_result.stdout,
+                f"unexpected verify-release output for {target.name}",
+            )
 
     print("release publishing checks passed")
     return 0

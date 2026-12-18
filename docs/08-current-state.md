@@ -239,6 +239,7 @@
 - **834** local release dry run (`make release-dry-run` / `scripts/release-dry-run.sh`, `scripts/stub-oci-image.py`, `scripts/test-release-dry-run.py`): tag validation, chart publish at explicit `X.Y.Z` into throwaway local Zot repo, stubbed runtime/base manifests, local-key sign/attest, `assemble-release.sh`, manifest/checksum/bundle validation, cleanup; live verified against local Zot, no service restart
 - **835** full `make ci` parity with the SSD target (`STRATUS_CI_SKIP_DISK_CHECK=1 STRATUS_CI_TARGET=/Volumes/PortableSSD/stratus-ci-target make ci`): all checks passed including the new release dry-run shell/Python checks, no source drift, live stack unchanged
 - **836** offline release-artifact verifier (`scripts/verify-release.py` + 9-test `scripts/test-verify-release.py`): validates `release-manifest.json` digest pins/refs/SBOM/secret-scan metadata, exact `SHA256SUMS` set, and bundle members (rejects extra/missing/traversal/symlink/renamed); wired into `release-dry-run.sh` and CI, docs updated, live dry run against local Zot passed
+- **837** release workflow verifies the assembled bundle before publish (`release.yml` runs `verify-release.py dist/release --expect-version/--expect-tag/--expect-commit` before upload + `gh release create`; `test-release-publishing.py` asserts the step/order and runs the verifier on the stubbed assembly directory and tarball; full SSD `make ci` passed)
 
 > Remaining v1.0: a real host and multi-node HA (keyless cosign shipped loop 827).
 >
@@ -433,6 +434,29 @@
   `make ci` had drifted since the earlier loops (6 files unformatted plus 8
   clippy warnings in control-plane/operator code); this loop fixed them and
   `make ci` now passes end to end.
+- **Loop 837 shipped:** wired `scripts/verify-release.py` into the
+  `.github/workflows/release.yml` publish job as a "Verify the assembled
+  release bundle" step after `assemble-release.sh` and before the artifact
+  upload / `gh release create`, pinned with `--expect-version
+  "$RELEASE_VERSION"`, `--expect-tag "$RELEASE_TAG"`, and `--expect-commit
+  "$GITHUB_SHA"`. `scripts/test-release-publishing.py` now asserts the publish
+  job runs the verifier with those flags before `gh release create`, and runs
+  `verify-release.py` on the stubbed end-to-end assembly output (release
+  directory and tarball) with `release publishing checks passed`. Docs 38 and
+  07 updated. Full local CI gate on the SSD target
+  (`STRATUS_CI_SKIP_DISK_CHECK=1
+  STRATUS_CI_TARGET=/Volumes/PortableSSD/stratus-ci-target make ci`) exited 0
+  with `==> All CI checks passed`: domain 64, control plane 373, operator 36,
+  gateway 50 (33 lib + 17 bin), client 5, secrets 10, provider, release
+  publishing/verify-release/dry-run/GHCR checks, SBOM + secret scan, docs-site
+  5, shell/YAML/Helm, no source drift beyond this loop's edits. No service
+  rebuild/restart. Live stack unchanged: 6 default pods, 0 Jobs, apps
+  `[siren]`, API health **401/200** (`{"status":"ok","database":true,
+  "organizations":1,"version":"0.1.0"}`), staging HTTP/HTTPS **200**, disk
+  **~2.9 GiB free** on `/` (~1.5 TiB free on the SSD). Next candidate: refresh
+  `docs/19-verification-index.md` so loops 831-837 are indexed with current
+  docs/07 line offsets (first real `v0.1.0` tag push remains an owner
+  decision).
 - **Loop 836 shipped:** added the offline release-artifact verifier
   `scripts/verify-release.py` plus its 9-test offline suite
   `scripts/test-verify-release.py` (wired into `scripts/ci-local.sh` and
@@ -5388,11 +5412,16 @@ vertical slice.
 > new starts, so a running loop finishes) and stops on a no-commit iteration.
 > See `docs/09-session-performance.md` → **Ralph mode**.
 >
-> **Next candidate (loop 837):** wire `scripts/verify-release.py` into the
-> `release.yml` publish job so the assembled release bundle is validated
-> before `gh release create`, cover the assertion in
-> `scripts/test-release-publishing.py`, and run full SSD `make ci`. First
-> real `v0.1.0` tag push/legacy GHCR tag cleanup remains an owner decision.
+> **Next candidate (loop 838):** refresh `docs/19-verification-index.md` so
+> loops 831-837 are indexed with accurate `docs/07` line offsets. First real
+> `v0.1.0` tag push/legacy GHCR tag cleanup remains an owner decision.
+>
+> **Shipped at loop 837:** release workflow publish gate — `release.yml` runs
+> `scripts/verify-release.py dist/release --expect-version --expect-tag
+> --expect-commit` after `assemble-release.sh` and before upload +
+> `gh release create`; `test-release-publishing.py` asserts the step/order and
+> verifies the stubbed assembly directory and tarball; full SSD `make ci`
+> passed; docs 38/07 updated.
 >
 > **Shipped at loop 836:** offline release-artifact verifier
 > (`scripts/verify-release.py` + `scripts/test-verify-release.py`, 9 tests)

@@ -304,6 +304,11 @@ legacy `0.1.0` tags so the release tag is the only `0.1.0` artifact.
      the bundle and creates the GitHub Release with
      `gh release create "$TAG" dist/release/* --verify-tag --generate-notes`.
      The provider uses its own tag namespace (`terraform-provider/vX.Y.Z`).
+     Before uploading or creating the release, the job runs
+     `scripts/verify-release.py dist/release --expect-version X.Y.Z
+     --expect-tag vX.Y.Z --expect-commit <40-hex>` so a malformed manifest,
+     checksum, SBOM, secret scan, or bundle member fails the run before
+     anything is published.
    - **After the run:** resolve the published chart and image digests, download
      the release bundle and run
      `python3 scripts/verify-release.py --expect-tag vX.Y.Z --expect-commit <40-hex> stratus-X.Y.Z-release.tar.gz`,
@@ -379,8 +384,9 @@ scripts/cosign-release.sh verify-sbom ghcr.io/flakolefluk/stratus/control-plane@
   manifests, and manifest/bundle validation (loop 834).
 - [x] Offline release-artifact verifier (`scripts/verify-release.py` + test)
   validating manifests, digest pins, SBOM/secret-scan metadata, `SHA256SUMS`,
-  and bundle members for downloaded releases; wired into the release dry run
-  and CI (loop 836).
+  and bundle members for downloaded releases; wired into the release dry run,
+  CI, and the `release.yml` publish job before `gh release create` (loops
+  836/837).
 - [ ] First release run on a real `vX.Y.Z` tag and GHCR rehearsal of its
   published digests recorded in `docs/07`.
 - [ ] Real-host cold-install acceptance recorded in `docs/07`.

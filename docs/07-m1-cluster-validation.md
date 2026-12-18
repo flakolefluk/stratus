@@ -14084,3 +14084,25 @@ extracted release directory offline (no registry or network access):
   publish job so the assembled bundle is verified before `gh release create`,
   cover that assertion in `scripts/test-release-publishing.py`, and run full
   SSD `make ci`.
+
+## Release publish verification gate (loop 837)
+
+Wired `scripts/verify-release.py` into the `release.yml` publish job as a
+"Verify the assembled release bundle" step between `assemble-release.sh` and
+the artifact upload / `gh release create`, invoked as:
+
+```sh
+python3 scripts/verify-release.py dist/release \
+  --expect-version "$RELEASE_VERSION" \
+  --expect-tag "$RELEASE_TAG" \
+  --expect-commit "$GITHUB_SHA"
+```
+
+- `scripts/test-release-publishing.py` now asserts the publish job runs
+  `verify-release.py` with the expected version/tag/commit before
+  `gh release create`, and runs `verify-release.py` against the stubbed
+  end-to-end assembly output (both the release directory and the tarball) with
+  matching `--expect-*` flags.
+- **Offline tests:** `python3 scripts/test-release-publishing.py` passed
+  (`release publishing checks passed`); YAML parse clean.
+- **Next candidate:** fill from docs/08.
