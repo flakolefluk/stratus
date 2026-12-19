@@ -298,6 +298,13 @@ temporarily accept a finding, add an exception to the policy JSON with a
 short justification and expiry **no more than 90 days out**, then remove it
 once a fixed package/image is rebuilt.
 
+**Active exception (2026-12-19):** `CVE-2023-45853` / `zlib1g` (expires
+2027-03-18) — Debian bookworm marks it no-fix for the minizip zip path, which
+Stratus runtime binaries do not link or use; all Debian-based runtime
+Dockerfiles now run `apt-get upgrade -y --no-install-recommends` before
+installing extras so rebuilt images pick up bookworm security updates. Remove
+the exception when Debian publishes a fix or images move off bookworm.
+
 ## 3. Consuming and verifying published artifacts
 
 GHCR packages are public (`github.com/flakolefluk/stratus`, Apache-2.0).

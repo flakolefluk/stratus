@@ -1,6 +1,7 @@
 # Local image for the install smoke test; the binary is built on the host.
 FROM debian:bookworm-slim
 RUN apt-get update \
+    && apt-get upgrade -y --no-install-recommends \
     && apt-get install -y --no-install-recommends ca-certificates \
     && rm -rf /var/lib/apt/lists/*
 COPY --chmod=0755 stratus-mcp /usr/local/bin/stratus-mcp

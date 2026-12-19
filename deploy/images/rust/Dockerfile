@@ -3,6 +3,7 @@
 FROM rust:1.100-slim-bookworm
 
 RUN apt-get update \
+    && apt-get upgrade -y --no-install-recommends \
     && apt-get install -y --no-install-recommends \
         ca-certificates \
         curl \

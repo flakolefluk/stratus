@@ -105,7 +105,31 @@ def main() -> int:
     check(policy["fail_severities"] == ["CRITICAL", "HIGH"], "default policy should fail CRITICAL and HIGH")
     check(policy["fail_unfixed_severities"] == ["CRITICAL"], "default policy should fail unfixed CRITICAL only")
     check(policy["max_exception_days"] == 90, "default policy should cap exceptions at 90 days")
-    check(policy["exceptions"] == [], "default policy should start without exceptions")
+    check(len(policy["exceptions"]) == 1, "default policy should keep one documented exception")
+    exception_entry = policy["exceptions"][0]
+    check(exception_entry["id"] == "CVE-2023-45853", "exception should be the bookworm zlib1g no-fix CVE")
+    check(exception_entry["package"] == "zlib1g", "exception should target zlib1g")
+    check(exception_entry["justification"].strip() != "", "exception needs a justification")
+    check(exception_entry["expires"] <= "2027-03-18", "exception must not outlive the 90-day window")
+
+    # Debian runtime stages must upgrade base packages before installing extras;
+    # otherwise a rebuilt image ships stale bookworm packages and fails Trivy.
+    runtime_dockerfiles = [
+        "apps/control-plane/Dockerfile",
+        "apps/mcp/Dockerfile",
+        "services/operator/Dockerfile",
+        "services/gateway/Dockerfile",
+        "services/resource-manager/Dockerfile",
+        "deploy/images/rust/Dockerfile",
+        "deploy/images/php/Dockerfile",
+        "deploy/images/local/control-plane.Dockerfile",
+        "deploy/images/local/gateway.Dockerfile",
+        "deploy/images/local/operator.Dockerfile",
+        "deploy/images/local/mcp.Dockerfile",
+    ]
+    for relative in runtime_dockerfiles:
+        text = (ROOT / relative).read_text()
+        check("apt-get upgrade -y --no-install-recommends" in text, f"{relative} should upgrade Debian packages")
 
     # Workflow wiring: every image job scans its pushed digest with Trivy and
     # enforces the policy; CI scans the repository dependencies the same way.

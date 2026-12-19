@@ -14626,3 +14626,22 @@ end to end on kind (`stratus`, arm64):
   restored original launcher, local images removed; final 6 default pods,
   0 Jobs, apps `[siren]`, API health 401/200, staging HTTP/HTTPS 200, disk
   ~3.8 GiB free on `/`.
+
+## Image build vulnerability failures fixed (2026-12-19)
+
+The `mcp (amd64 + arm64)` job in Images run **50382560267** (and the earlier
+control-plane job in run **50354399531**) failed the Trivy policy gate on
+rebuilt Debian bookworm runtime images: `debian:bookworm-slim` base packages
+were stale (`libc6`, `libpam*`, `util-linux`, `libzstd1`, `zlib1g` HIGH)
+and `CVE-2023-45853` (`zlib1g`, no-fix CRITICAL).
+
+Fix: all Debian-based runtime Dockerfiles (`control-plane`, `mcp`, `operator`,
+`gateway`, `resource-manager`, Rust/PHP base images, and local smoke images)
+now run `apt-get upgrade -y --no-install-recommends` before installing extras,
+and `scripts/vulnerability-policy.json` has a documented, 90-day exception
+(expires **2027-03-18**) for the no-fix bookworm `zlib1g` minizip CVE (not used
+by Stratus binaries); `scripts/test-vuln-gate.py` now asserts both the
+exception window and the Dockerfile upgrade step. Verified offline:
+`vuln-gate.py --check-policy` (exceptions 1), `test-vuln-gate.py`,
+`test-release-publishing.py`, `make docs-check`. Pushing triggers fresh
+multi-arch rebuilds/scans for the affected images.
