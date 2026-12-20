@@ -14700,3 +14700,23 @@ rust-base, operator, mcp, and both FPM PHP bases plus PHP 8.6 Octane, but:
 Offline checks passed (`vuln-gate --check-policy` exceptions 28,
 `test-vuln-gate.py`, `test-release-publishing.py`). A follow-up push will
 rebuild control-plane (Node 26 assets) and php 8.5 Octane and scan them.
+
+## Native amd64/arm64 builds and registry build cache (2026-12-20)
+
+Images and Release now build each architecture on native GitHub-hosted
+runners instead of QEMU: amd64 on `ubuntu-24.04`, arm64 on the free
+standard public-repo `ubuntu-24.04-arm` (4 vCPU/16 GB). The changes job expands
+`first_party_builds` and `php_base_builds` matrices; build jobs push by digest
+and upload per-arch metadata; publish jobs merge both digests with
+`docker buildx imagetools create`, then keyless sign/attest/scan the merged
+manifest exactly as before. Both workflows use scoped GHCR registry cache
+(`<image>:buildcache-<arch>`, PHP `php:buildcache-<tag>-<arch>`, `mode=max`)
+and serialize build/publish per image/arch. QEMU action removed; all other
+pinned actions unchanged. `scripts/test-release-publishing.py` updated
+(expanded matrices, native arm runners, cache/merge assertions, action counts);
+`check-action-pins` now reports 85 references (10 actions) in 6 files and
+`test-ghcr-cleanup.py` was updated to match. Verified offline:
+`test-release-publishing.py`, `test-vuln-gate.py`, `test-ghcr-cleanup.py`,
+`test-k3s-installer.sh`, `vuln-gate --check-policy`, Ruby YAML parse of both
+workflows. Follow-up dispatch rebuilds `control-plane`, `php:8.5-octane`, and
+`gateway` to validate native builds and cache.

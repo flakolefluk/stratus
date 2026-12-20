@@ -25,14 +25,102 @@ jobs:
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "release version: $version"
 
-  images:
-    name: ${{ matrix.name }} release (amd64 + arm64)
+  image-builds:
+    name: ${{ matrix.name }} (${{ matrix.arch }}) release build
     needs: validate
+    concurrency:
+      group: image-${{ matrix.name }}-${{ matrix.arch }}-build
+      cancel-in-progress: false
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: control-plane
+            dockerfile: apps/control-plane/Dockerfile
+            arch: amd64
+            platform: linux/amd64
+            runner: ubuntu-24.04
+          - name: control-plane
+            dockerfile: apps/control-plane/Dockerfile
+            arch: arm64
+            platform: linux/arm64
+            runner: ubuntu-24.04-arm
+          - name: operator
+            dockerfile: services/operator/Dockerfile
+            arch: amd64
+            platform: linux/amd64
+            runner: ubuntu-24.04
+          - name: operator
+            dockerfile: services/operator/Dockerfile
+            arch: arm64
+            platform: linux/arm64
+            runner: ubuntu-24.04-arm
+          - name: gateway
+            dockerfile: services/gateway/Dockerfile
+            arch: amd64
+            platform: linux/amd64
+            runner: ubuntu-24.04
+          - name: gateway
+            dockerfile: services/gateway/Dockerfile
+            arch: arm64
+            platform: linux/arm64
+            runner: ubuntu-24.04-arm
+          - name: wake-proxy
+            dockerfile: services/wake-proxy/Dockerfile
+            arch: amd64
+            platform: linux/amd64
+            runner: ubuntu-24.04
+          - name: wake-proxy
+            dockerfile: services/wake-proxy/Dockerfile
+            arch: arm64
+            platform: linux/arm64
+            runner: ubuntu-24.04-arm
+          - name: mcp
+            dockerfile: apps/mcp/Dockerfile
+            arch: amd64
+            platform: linux/amd64
+            runner: ubuntu-24.04
+          - name: mcp
+            dockerfile: apps/mcp/Dockerfile
+            arch: arm64
+            platform: linux/arm64
+            runner: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build ${{ matrix.name }} ${{ matrix.arch }} release (native)
+        run: |
+          mkdir -p dist
+          image="ghcr.io/flakolefluk/stratus/${{ matrix.name }}"
+          docker buildx build \
+            --platform "${{ matrix.platform }}" \
+            -f "${{ matrix.dockerfile }}" \
+            --label "org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}" \
+            --output "type=image,name=${image},push=true,push-by-digest=true" \
+            --cache-from "type=registry,ref=${image}:buildcache-${{ matrix.arch }}" \
+            --cache-to "type=registry,ref=${image}:buildcache-${{ matrix.arch }},mode=max" \
+            --metadata-file "dist/build-${{ matrix.name }}-${{ matrix.arch }}.json" \
+            .
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: release-build-${{ matrix.name }}-${{ matrix.arch }}
+          path: dist/build-${{ matrix.name }}-${{ matrix.arch }}.json
+
+  images:
+    name: ${{ matrix.name }} release (multi-arch publish)
+    needs: [validate, image-builds]
     concurrency:
       group: image-${{ matrix.name }}-publish
       cancel-in-progress: false
     runs-on: ubuntu-latest
-    timeout-minutes: 360
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
@@ -60,7 +148,6 @@ jobs:
           path: |
             dist/sbom.cdx.json
             dist/secret-scan.json
-      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
       - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
         with:
@@ -70,20 +157,28 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      - name: Build and push ${{ matrix.name }} ${{ needs.validate.outputs.version }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: release-build-${{ matrix.name }}-amd64
+          path: dist/builds
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: release-build-${{ matrix.name }}-arm64
+          path: dist/builds
+      - name: Merge and publish ${{ matrix.name }} ${{ needs.validate.outputs.version }}
         run: |
           mkdir -p dist
           version="${{ needs.validate.outputs.version }}"
           image="ghcr.io/flakolefluk/stratus/${{ matrix.name }}"
-          docker buildx build \
-            --platform linux/amd64,linux/arm64 \
-            -f "${{ matrix.dockerfile }}" \
-            --label "org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}" \
+          amd64="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["containerimage.digest"])' "dist/builds/build-${{ matrix.name }}-amd64.json")"
+          arm64="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["containerimage.digest"])' "dist/builds/build-${{ matrix.name }}-arm64.json")"
+          docker buildx imagetools create \
             -t "$image:$version" \
             -t "$image:sha-${GITHUB_SHA}" \
-            --metadata-file "dist/build-${{ matrix.name }}.json" \
-            --push \
-            .
+            "$image@$amd64" \
+            "$image@$arm64"
+          digest="$(docker buildx imagetools inspect --format '{{.Manifest.Digest}}' "$image:$version" | tr -d '\r\n')"
+          printf '{"containerimage.digest":"%s"}\n' "$digest" > "dist/build-${{ matrix.name }}.json"
       - name: Sign and verify ${{ matrix.name }} (keyless)
         id: sign
         env:

@@ -150,7 +150,12 @@ def main() -> int:
     check(workflow.count('scripts/cosign-release.sh attest-sbom "') == 4, "every publishing job should attest its CycloneDX SBOM")
     check(workflow.count('scripts/cosign-release.sh verify-sbom "') == 4, "every publishing job should verify the SBOM attestation")
     check(workflow.count("dist/sbom.cdx.json") >= 4, "every publishing job should attest the generated SBOM file")
-    check(workflow.count("containerimage.digest") == 3, "image jobs should sign the pushed manifest digest")
+    check(workflow.count("imagetools create") == 3, "image jobs should merge per-arch digests into multi-arch manifests")
+    check(workflow.count("push-by-digest=true") == 3, "native arch builds should push by digest before merging")
+    check(workflow.count("--cache-from") == 3 and workflow.count("--cache-to") == 3, "native arch builds should use registry cache")
+    check("buildcache-${{ matrix.arch }}" in workflow and "buildcache-${{ matrix.tag }}-${{ matrix.arch }}" in workflow, "cache refs should be scoped per image and arch")
+    check("ubuntu-24.04-arm" in workflow and SETUP_QEMU not in workflow, "Images should build arm64 natively on ubuntu-24.04-arm")
+    check("containerimage.digest" in workflow, "image jobs should sign the merged manifest digest")
     check("dist/build-${{ matrix.name }}.json" in workflow, "first-party builds should record buildx metadata")
     check("dist/build-rust-base.json" in workflow, "rust base build should record buildx metadata")
     check("dist/build-php-${{ matrix.tag }}.json" in workflow, "php base builds should record buildx metadata")
@@ -159,8 +164,8 @@ def main() -> int:
     check("ghcr.io/flakolefluk/stratus/charts/stratus@" in workflow, "chart job should sign the OCI chart digest")
     check("STRATUS_COSIGN_IDENTITY_REGEXP" in workflow, "workflow should pin the expected OIDC identity regexp")
     check("helm registry login ghcr.io" in workflow, "chart job should log in to GHCR with GITHUB_TOKEN")
-    check(workflow.count(DOCKER_LOGIN) == 4, "every publishing job should write GHCR docker auth for cosign")
-    check(workflow.count("cancel-in-progress: false") >= 4, "publishing jobs should serialize per image without canceling in-flight runs")
+    check(workflow.count(DOCKER_LOGIN) == 7, "build and publishing jobs should write GHCR docker auth")
+    check(workflow.count("cancel-in-progress: false") == 7, "build/publish jobs should serialize per image and arch without canceling in-flight runs")
     check('-t "$image:main"' in workflow, "main branch builds should publish the moving main dev tag")
     check('-t "$image:sha-${GITHUB_SHA}"' in workflow, "runtime images should publish immutable full-SHA tags")
     check('-t "$image:${{ steps.version.outputs.version }}"' not in workflow, "runtime images must not publish mutable version tags from main")
@@ -168,6 +173,7 @@ def main() -> int:
     check("${base}-dev.g${GITHUB_SHA}" in workflow, "chart dev version should include the commit SHA")
     check('helm package "$CHART" --version "$VERSION"' in chart_publish, "chart-publish should honor the version override")
     check("group: image-${{ matrix.name }}-publish" in workflow, "first-party images should serialize per image across refs")
+    check("group: image-${{ matrix.name }}-${{ matrix.arch }}-build" in workflow, "native builds should serialize per image/arch")
     check("group: image-rust-base-publish" in workflow, "rust base image should serialize")
     check("group: image-php-${{ matrix.tag }}-publish" in workflow, "php base images should serialize per tag")
     check("group: chart-publish" in workflow, "chart publishing should serialize")
@@ -220,6 +226,16 @@ def main() -> int:
         out = changes_outputs(result)
         check([e["name"] for e in out["first_party"]["include"]] == ["gateway"], f"unexpected first-party selection: {out}")
         check(out["has_first_party"] is True, "has_first_party should be true")
+        check(
+            [(e["name"], e["arch"], e["runner"]) for e in out["first_party_builds"]["include"]]
+            == [("gateway", "amd64", "ubuntu-24.04"), ("gateway", "arm64", "ubuntu-24.04-arm")],
+            "explicit selection should expand native build matrix per arch",
+        )
+        check(
+            [(e["tag"], e["arch"]) for e in out["php_base_builds"]["include"]]
+            == [("8.6-octane-bookworm", "amd64"), ("8.6-octane-bookworm", "arm64")],
+            "php selection should expand native build matrix per arch",
+        )
         check(out["rust_base"] is False, "rust_base should be false when not selected")
         check(out["has_php_base"] is True, "single php tag should set has_php_base")
         check([e["tag"] for e in out["php_base"]["include"]] == ["8.6-octane-bookworm"], f"unexpected php selection: {out}")
@@ -235,6 +251,8 @@ def main() -> int:
             "all should include every runtime image",
         )
         check(out["rust_base"] is True, "all should include rust base")
+        check(len(out["first_party_builds"]["include"]) == 10, "all should expand five images x two arches")
+        check(len(out["php_base_builds"]["include"]) == 8, "all should expand four PHP tags x two arches")
         check(
             [e["tag"] for e in out["php_base"]["include"]]
             == ["8.5-fpm-bookworm", "8.6-fpm-bookworm", "8.5-octane-bookworm", "8.6-octane-bookworm"],
@@ -350,7 +368,7 @@ def main() -> int:
     check("packages: write" in release, "release workflow needs packages: write")
     check("contents: write" in release, "release workflow needs contents: write for GitHub Releases")
     check(release.count(COSIGN_INSTALLER) == 3, "release workflow should install cosign in build and publish jobs")
-    check(SETUP_QEMU in release, "release images should build multi-arch")
+    check(SETUP_QEMU not in release and "ubuntu-24.04-arm" in release, "release images should build arm64 natively")
     check("needs: [validate, images, chart]" in release, "release publish should wait for validate, images, and chart")
     for name, dockerfile in (
         ("control-plane", "apps/control-plane/Dockerfile"),
@@ -400,15 +418,15 @@ def main() -> int:
 
     # Workflow snapshot: every external action is pinned to a commit SHA with
     # its human-readable version comment; bump these together with the pin.
-    check(workflow.count(CHECKOUT) == 5, "Images should use the pinned checkout action")
-    check(workflow.count(UPLOAD_ARTIFACT) == 4, "Images should use the pinned upload-artifact action")
-    check(workflow.count(SETUP_QEMU) == 3, "Images should use the pinned QEMU action")
-    check(workflow.count(SETUP_BUILDX) == 3, "Images should use the pinned Buildx action")
+    check(workflow.count(CHECKOUT) == 8, "Images should use the pinned checkout action")
+    check(workflow.count(UPLOAD_ARTIFACT) == 7, "Images should use the pinned upload-artifact action")
+    check(workflow.count(SETUP_QEMU) == 0, "Images should not use QEMU")
+    check(workflow.count(SETUP_BUILDX) == 6, "Images should use the pinned Buildx action")
     check(workflow.count(SETUP_HELM) == 1, "Images should use the pinned Helm action")
     check(workflow.count(TRIVY_ACTION) == 3, "Images should scan images with the pinned Trivy action")
-    check(release.count(CHECKOUT) == 4, "Release should use the pinned checkout action")
-    check(release.count(UPLOAD_ARTIFACT) == 4, "Release should use the pinned upload-artifact action")
-    check(release.count(SETUP_BUILDX) == 2, "Release should use the pinned Buildx action")
+    check(release.count(CHECKOUT) == 5, "Release should use the pinned checkout action")
+    check(release.count(UPLOAD_ARTIFACT) == 5, "Release should use the pinned upload-artifact action")
+    check(release.count(SETUP_BUILDX) == 3, "Release should use the pinned Buildx action")
     check(release.count(SETUP_HELM) == 1, "Release should use the pinned Helm action")
     check(release.count(TRIVY_ACTION) == 1, "Release should scan images with the pinned Trivy action")
     check(provider_workflow.count(CHECKOUT) == 1, "Provider release should use the pinned checkout action")

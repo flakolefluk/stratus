@@ -428,7 +428,7 @@ def check_workflow_and_gates():
     )
     check(pins.returncode == 0, f"action pins check failed: {pins.stderr}")
     check(
-        "action pins ok: 65 references (11 actions) in 6 files" in pins.stdout,
+        "action pins ok: 85 references (10 actions) in 6 files" in pins.stdout,
         f"unexpected action pin summary: {pins.stdout}",
     )
 

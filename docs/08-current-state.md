@@ -5691,8 +5691,9 @@ vertical slice.
 > (loop 846), chart-managed MCP + agent-first fresh-install acceptance (loop
 > 848), Debian runtime image package-upgrade + npm@12.2.3 + documented
 > 90-day no-fix/tar exceptions fix, Node 24 minimum / Node 26 default image
-> upgrade (2026-12-19), and Octane libaom3 exception + 360m multi-arch build
-> timeout (2026-12-20).
+> upgrade (2026-12-19), Octane libaom3 exception + 360m multi-arch build
+> timeout, and native amd64/arm64 runners + GHCR registry build cache
+> (2026-12-20).
 >
 > Remaining items are owner/environment-bound: first real `v0.1.0` tag push
 > (owner decision; legacy `0.1.0` GHCR cleanup follow-up after `main` moves),

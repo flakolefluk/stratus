@@ -45,9 +45,11 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       first_party: ${{ steps.changed.outputs.first_party }}
+      first_party_builds: ${{ steps.changed.outputs.first_party_builds }}
       has_first_party: ${{ steps.changed.outputs.has_first_party }}
       rust_base: ${{ steps.changed.outputs.rust_base }}
       php_base: ${{ steps.changed.outputs.php_base }}
+      php_base_builds: ${{ steps.changed.outputs.php_base_builds }}
       has_php_base: ${{ steps.changed.outputs.has_php_base }}
       chart: ${{ steps.changed.outputs.chart }}
     steps:
@@ -184,23 +186,69 @@ jobs:
                   r"^scripts/docs-site\.py$",
               )
 
+          PLATFORMS = [
+              {"arch": "amd64", "platform": "linux/amd64", "runner": "ubuntu-24.04"},
+              {"arch": "arm64", "platform": "linux/arm64", "runner": "ubuntu-24.04-arm"},
+          ]
+          first_party_builds = [{**entry, **platform} for entry in first_party for platform in PLATFORMS]
+          php_entries_builds = [{**entry, **platform} for entry in php_entries for platform in PLATFORMS]
           print(f"first_party={json.dumps({'include': first_party}, separators=(',', ':'))}")
+          print(f"first_party_builds={json.dumps({'include': first_party_builds}, separators=(',', ':'))}")
           print(f"has_first_party={'true' if first_party else 'false'}")
           print(f"rust_base={'true' if rust_base else 'false'}")
           print(f"php_base={json.dumps({'include': php_entries}, separators=(',', ':'))}")
+          print(f"php_base_builds={json.dumps({'include': php_entries_builds}, separators=(',', ':'))}")
           print(f"has_php_base={'true' if php_entries else 'false'}")
           print(f"chart={'true' if chart else 'false'}")
           PY
 
-  multiarch:
-    name: ${{ matrix.name }} (amd64 + arm64)
+  build:
+    name: ${{ matrix.name }} (${{ matrix.arch }}) build
     needs: changes
+    if: needs.changes.outputs.has_first_party == 'true'
+    concurrency:
+      group: image-${{ matrix.name }}-${{ matrix.arch }}-build
+      cancel-in-progress: false
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.changes.outputs.first_party_builds) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build ${{ matrix.name }} for ${{ matrix.platform }} (native)
+        run: |
+          mkdir -p dist
+          image="ghcr.io/flakolefluk/stratus/${{ matrix.name }}"
+          docker buildx build \
+            --platform "${{ matrix.platform }}" \
+            -f "${{ matrix.dockerfile }}" \
+            --label "org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}" \
+            --output "type=image,name=${image},push=true,push-by-digest=true" \
+            --cache-from "type=registry,ref=${image}:buildcache-${{ matrix.arch }}" \
+            --cache-to "type=registry,ref=${image}:buildcache-${{ matrix.arch }},mode=max" \
+            --metadata-file "dist/build-${{ matrix.name }}-${{ matrix.arch }}.json" \
+            .
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: build-${{ matrix.name }}-${{ matrix.arch }}
+          path: dist/build-${{ matrix.name }}-${{ matrix.arch }}.json
+
+  publish:
+    name: ${{ matrix.name }} (multi-arch publish)
+    needs: [changes, build]
     if: needs.changes.outputs.has_first_party == 'true'
     concurrency:
       group: image-${{ matrix.name }}-publish
       cancel-in-progress: false
     runs-on: ubuntu-latest
-    timeout-minutes: 360
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.changes.outputs.first_party) }}
@@ -216,7 +264,6 @@ jobs:
           path: |
             dist/sbom.cdx.json
             dist/secret-scan.json
-      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
       - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
         with:
@@ -226,26 +273,34 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      - name: Build and push ${{ matrix.name }} for linux/amd64 and linux/arm64
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: build-${{ matrix.name }}-amd64
+          path: dist/builds
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: build-${{ matrix.name }}-arm64
+          path: dist/builds
+      - name: Merge and publish ${{ matrix.name }} (main + full SHA)
         run: |
           mkdir -p dist
           image="ghcr.io/flakolefluk/stratus/${{ matrix.name }}"
-          docker buildx build \
-            --platform linux/amd64,linux/arm64 \
-            -f "${{ matrix.dockerfile }}" \
-            --label "org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}" \
+          amd64="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["containerimage.digest"])' "dist/builds/build-${{ matrix.name }}-amd64.json")"
+          arm64="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["containerimage.digest"])' "dist/builds/build-${{ matrix.name }}-arm64.json")"
+          docker buildx imagetools create \
             -t "$image:main" \
             -t "$image:sha-${GITHUB_SHA}" \
-            --metadata-file "dist/build-${{ matrix.name }}.json" \
-            --push \
-            .
+            "$image@$amd64" \
+            "$image@$arm64"
+          digest="$(docker buildx imagetools inspect --format '{{.Manifest.Digest}}' "$image:sha-${GITHUB_SHA}" | tr -d '\r\n')"
+          printf '{"containerimage.digest":"%s"}\n' "$digest" > "dist/build-${{ matrix.name }}.json"
       - name: Sign and verify ${{ matrix.name }} (keyless)
         id: sign
         env:
           STRATUS_COSIGN_IDENTITY_REGEXP: ^https://github\.com/${{ github.repository }}/\.github/workflows/images\.yml@${{ github.ref }}$
         run: |
           image="ghcr.io/flakolefluk/stratus/${{ matrix.name }}"
-          digest="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["containerimage.digest"])' "dist/build-${{ matrix.name }}.json")"
+          digest="$(python3 -c 'import json; print(json.load(open("dist/build-${{ matrix.name }}.json"))["containerimage.digest"])')"
           bash scripts/cosign-release.sh sign "$image@$digest"
           bash scripts/cosign-release.sh verify "$image@$digest"
           bash scripts/cosign-release.sh attest-sbom "$image@$digest" dist/sbom.cdx.json
@@ -267,9 +322,53 @@ jobs:
       - name: Enforce vulnerability policy for ${{ matrix.name }}
         run: python3 scripts/vuln-gate.py --report dist/trivy-${{ matrix.name }}.json --output dist/vuln-gate-${{ matrix.name }}.json
 
-  rust-base:
-    name: rust-base 1.100 (amd64 + arm64)
+  rust-base-build:
+    name: rust-base 1.100 (${{ matrix.arch }}) build
     needs: changes
+    if: needs.changes.outputs.rust_base == 'true'
+    concurrency:
+      group: image-rust-base-${{ matrix.arch }}-build
+      cancel-in-progress: false
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            platform: linux/amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            platform: linux/arm64
+            runner: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build Rust 1.100 base image for ${{ matrix.platform }} (native)
+        run: |
+          mkdir -p dist
+          docker buildx build \
+            --platform "${{ matrix.platform }}" \
+            -f deploy/images/rust/Dockerfile \
+            --label "org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}" \
+            --output "type=image,name=ghcr.io/flakolefluk/stratus/rust,push=true,push-by-digest=true" \
+            --cache-from "type=registry,ref=ghcr.io/flakolefluk/stratus/rust:buildcache-${{ matrix.arch }}" \
+            --cache-to "type=registry,ref=ghcr.io/flakolefluk/stratus/rust:buildcache-${{ matrix.arch }},mode=max" \
+            --metadata-file "dist/build-rust-base-${{ matrix.arch }}.json" \
+            deploy/images/rust
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: build-rust-base-${{ matrix.arch }}
+          path: dist/build-rust-base-${{ matrix.arch }}.json
+
+  rust-base:
+    name: rust-base 1.100 (multi-arch publish)
+    needs: [changes, rust-base-build]
     if: needs.changes.outputs.rust_base == 'true'
     concurrency:
       group: image-rust-base-publish
@@ -288,7 +387,6 @@ jobs:
           path: |
             dist/sbom.cdx.json
             dist/secret-scan.json
-      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
       - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
         with:
@@ -298,17 +396,26 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      - name: Build and push Rust 1.100 base image
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: build-rust-base-amd64
+          path: dist/builds
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: build-rust-base-arm64
+          path: dist/builds
+      - name: Merge and publish Rust 1.100 base image
         run: |
           mkdir -p dist
-          docker buildx build \
-            --platform linux/amd64,linux/arm64 \
-            -f deploy/images/rust/Dockerfile \
-            --label "org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}" \
-            -t "ghcr.io/flakolefluk/stratus/rust:1.100-bookworm" \
-            --metadata-file dist/build-rust-base.json \
-            --push \
-            deploy/images/rust
+          image="ghcr.io/flakolefluk/stratus/rust"
+          amd64="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["containerimage.digest"])' dist/builds/build-rust-base-amd64.json)"
+          arm64="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["containerimage.digest"])' dist/builds/build-rust-base-arm64.json)"
+          docker buildx imagetools create \
+            -t "$image:1.100-bookworm" \
+            "$image@$amd64" \
+            "$image@$arm64"
+          digest="$(docker buildx imagetools inspect --format '{{.Manifest.Digest}}' "$image:1.100-bookworm" | tr -d '\r\n')"
+          printf '{"containerimage.digest":"%s"}\n' "$digest" > dist/build-rust-base.json
       - name: Sign and verify Rust 1.100 base image (keyless)
         id: sign
         env:
@@ -336,15 +443,54 @@ jobs:
       - name: Enforce vulnerability policy for rust-base
         run: python3 scripts/vuln-gate.py --report dist/trivy-rust-base.json --output dist/vuln-gate-rust-base.json
 
-  php-base:
-    name: php-base ${{ matrix.tag }} (amd64 + arm64)
+  php-base-build:
+    name: php-base ${{ matrix.tag }} (${{ matrix.arch }}) build
     needs: changes
+    if: needs.changes.outputs.has_php_base == 'true'
+    concurrency:
+      group: image-php-${{ matrix.tag }}-${{ matrix.arch }}-build
+      cancel-in-progress: false
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.changes.outputs.php_base_builds) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build PHP ${{ matrix.php_version }} ${{ matrix.server }} base image for ${{ matrix.platform }} (native)
+        run: |
+          mkdir -p dist
+          docker buildx build \
+            --platform "${{ matrix.platform }}" \
+            -f "${{ matrix.dockerfile }}" \
+            --build-arg PHP_VERSION="${{ matrix.php_version }}" \
+            --build-arg NODE_VERSION="${{ matrix.node_version }}" \
+            --label "org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}" \
+            --output "type=image,name=ghcr.io/flakolefluk/stratus/php,push=true,push-by-digest=true" \
+            --cache-from "type=registry,ref=ghcr.io/flakolefluk/stratus/php:buildcache-${{ matrix.tag }}-${{ matrix.arch }}" \
+            --cache-to "type=registry,ref=ghcr.io/flakolefluk/stratus/php:buildcache-${{ matrix.tag }}-${{ matrix.arch }},mode=max" \
+            --metadata-file "dist/build-php-${{ matrix.tag }}-${{ matrix.arch }}.json" \
+            deploy/images/php
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: build-php-${{ matrix.tag }}-${{ matrix.arch }}
+          path: dist/build-php-${{ matrix.tag }}-${{ matrix.arch }}.json
+
+  php-base:
+    name: php-base ${{ matrix.tag }} (multi-arch publish)
+    needs: [changes, php-base-build]
     if: needs.changes.outputs.has_php_base == 'true'
     concurrency:
       group: image-php-${{ matrix.tag }}-publish
       cancel-in-progress: false
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.changes.outputs.php_base) }}
@@ -360,7 +506,6 @@ jobs:
           path: |
             dist/sbom.cdx.json
             dist/secret-scan.json
-      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
       - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
         with:
@@ -370,25 +515,32 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      - name: Build and push PHP ${{ matrix.php_version }} ${{ matrix.server }} base image
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: build-php-${{ matrix.tag }}-amd64
+          path: dist/builds
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: build-php-${{ matrix.tag }}-arm64
+          path: dist/builds
+      - name: Merge and publish PHP ${{ matrix.tag }} base image
         run: |
           mkdir -p dist
-          docker buildx build \
-            --platform linux/amd64,linux/arm64 \
-            -f "${{ matrix.dockerfile }}" \
-            --build-arg PHP_VERSION="${{ matrix.php_version }}" \
-            --build-arg NODE_VERSION="${{ matrix.node_version }}" \
-            --label "org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}" \
-            -t "ghcr.io/flakolefluk/stratus/php:${{ matrix.tag }}" \
-            --metadata-file "dist/build-php-${{ matrix.tag }}.json" \
-            --push \
-            deploy/images/php
+          image="ghcr.io/flakolefluk/stratus/php"
+          amd64="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["containerimage.digest"])' "dist/builds/build-php-${{ matrix.tag }}-amd64.json")"
+          arm64="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["containerimage.digest"])' "dist/builds/build-php-${{ matrix.tag }}-arm64.json")"
+          docker buildx imagetools create \
+            -t "$image:${{ matrix.tag }}" \
+            "$image@$amd64" \
+            "$image@$arm64"
+          digest="$(docker buildx imagetools inspect --format '{{.Manifest.Digest}}' "$image:${{ matrix.tag }}" | tr -d '\r\n')"
+          printf '{"containerimage.digest":"%s"}\n' "$digest" > "dist/build-php-${{ matrix.tag }}.json"
       - name: Sign and verify PHP ${{ matrix.tag }} base image (keyless)
         id: sign
         env:
           STRATUS_COSIGN_IDENTITY_REGEXP: ^https://github\.com/${{ github.repository }}/\.github/workflows/images\.yml@${{ github.ref }}$
         run: |
-          digest="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["containerimage.digest"])' "dist/build-php-${{ matrix.tag }}.json")"
+          digest="$(python3 -c 'import json; print(json.load(open("dist/build-php-${{ matrix.tag }}.json"))["containerimage.digest"])')"
           bash scripts/cosign-release.sh sign "ghcr.io/flakolefluk/stratus/php@$digest"
           bash scripts/cosign-release.sh verify "ghcr.io/flakolefluk/stratus/php@$digest"
           bash scripts/cosign-release.sh attest-sbom "ghcr.io/flakolefluk/stratus/php@$digest" dist/sbom.cdx.json

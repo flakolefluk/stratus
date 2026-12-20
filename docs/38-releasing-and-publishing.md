@@ -617,3 +617,17 @@ environment pulls, and the k3s installer exposes
 `STRATUS_REGISTRY_MODE=external` plus `STRATUS_BUILDKIT_ADDR`. Switching
 registries does not copy images; rebuild/redeploy existing environments. See
 docs/12 for the operator runbook and docs/08 for live verification status.
+
+### 2.8 Native multi-arch builds and registry build cache (2026-12-20)
+
+`Images` and `Release` build `linux/amd64` natively on `ubuntu-24.04` and
+`linux/arm64` natively on `ubuntu-24.04-arm` (free standard GitHub-hosted
+runners for public repositories), instead of QEMU on one runner. Each arch
+build pushes by digest and uploads its buildx metadata; the publish job merges
+both digests with `docker buildx imagetools create`, then signs, attests the
+SBOM, and scans the merged manifest by digest. Both workflows use scoped GHCR
+registry cache tags (`<image>:buildcache-<arch>`, PHP
+`php:buildcache-<tag>-<arch>`, `mode=max`); cache tags are not signed or
+scanned and are protected by the GHCR cleanup classification (unknown tags
+are kept). Build and publish jobs serialize per image/arch
+(`image-<name>-<arch>-build` / `image-<name>-publish`).

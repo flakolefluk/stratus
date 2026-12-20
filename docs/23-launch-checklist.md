@@ -22,6 +22,12 @@
   release manifest via `STRATUS_BASE_IMAGE_MANIFEST` (runtime specs declare
   their manifest keys; malformed manifests fail closed and explicit registry
   overrides still win; loop 843).
+- [x] Native multi-arch builds and build cache: `Images`/`Release` build
+  `linux/amd64` on `ubuntu-24.04` and `linux/arm64` on free public-repo
+  `ubuntu-24.04-arm` (no QEMU), push per-arch digests, merge with
+  `docker buildx imagetools create`, sign/attest/scan the merged manifest,
+  and use scoped GHCR registry cache tags (`buildcache-*`, protected by GHCR
+  cleanup; loop 849, 2026-12-20).
 - [x] **decision made (ADR-0012) — hardening and live private-registry proof
   done** Put Zot/BuildKit in the install path: bundled Zot + rootless
   BuildKit is the default for single-host/quickstart installs
