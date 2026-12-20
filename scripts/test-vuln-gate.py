@@ -105,12 +105,21 @@ def main() -> int:
     check(policy["fail_severities"] == ["CRITICAL", "HIGH"], "default policy should fail CRITICAL and HIGH")
     check(policy["fail_unfixed_severities"] == ["CRITICAL"], "default policy should fail unfixed CRITICAL only")
     check(policy["max_exception_days"] == 90, "default policy should cap exceptions at 90 days")
-    check(len(policy["exceptions"]) == 1, "default policy should keep one documented exception")
-    exception_entry = policy["exceptions"][0]
-    check(exception_entry["id"] == "CVE-2023-45853", "exception should be the bookworm zlib1g no-fix CVE")
-    check(exception_entry["package"] == "zlib1g", "exception should target zlib1g")
-    check(exception_entry["justification"].strip() != "", "exception needs a justification")
-    check(exception_entry["expires"] <= "2027-03-18", "exception must not outlive the 90-day window")
+    exceptions = policy["exceptions"]
+    exception_keys = {(entry["id"], entry["package"]) for entry in exceptions}
+    for required in (
+        ("CVE-2023-45853", "zlib1g"),
+        ("CVE-2023-45853", "zlib1g-dev"),
+        ("CVE-2025-7458", "libsqlite3-0"),
+        ("CVE-2026-143060", "linux-libc-dev"),
+        ("CVE-2026-6653", "libxml2"),
+    ):
+        check(required in exception_keys, f"default policy should document {required}")
+    tar_exceptions = [entry for entry in exceptions if entry["package"] == "tar"]
+    check(len(tar_exceptions) == 22, "default policy should list the 22 npm-bundled tar advisories")
+    for entry in exceptions:
+        check(entry.get("justification", "").strip() != "", "exception needs a justification")
+        check(entry.get("expires", "") <= "2027-03-18", "exception must not outlive the 90-day window")
 
     # Debian runtime stages must upgrade base packages before installing extras;
     # otherwise a rebuilt image ships stale bookworm packages and fails Trivy.
@@ -130,6 +139,9 @@ def main() -> int:
     for relative in runtime_dockerfiles:
         text = (ROOT / relative).read_text()
         check("apt-get upgrade -y --no-install-recommends" in text, f"{relative} should upgrade Debian packages")
+    for relative in ("deploy/images/rust/Dockerfile", "deploy/images/php/Dockerfile"):
+        text = (ROOT / relative).read_text()
+        check("npm install -g npm@12.2.3" in text, f"{relative} should upgrade bundled npm")
 
     # Workflow wiring: every image job scans its pushed digest with Trivy and
     # enforces the policy; CI scans the repository dependencies the same way.

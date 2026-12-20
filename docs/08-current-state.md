@@ -5689,8 +5689,8 @@ vertical slice.
 > Done since: CI provider CVE bump (`553d8c1`), legacy GHCR cleanup, external
 > application-registry hardening (loop 844/845), taste extraction and UI pass 1
 > (loop 846), chart-managed MCP + agent-first fresh-install acceptance (loop
-> 848), and Debian runtime image package-upgrade + documented 90-day zlib1g
-> exception fix (2026-12-19).
+> 848), and Debian runtime image package-upgrade + npm@12.2.3 + documented
+> 90-day no-fix/tar exceptions fix (2026-12-19).
 >
 > Remaining items are owner/environment-bound: first real `v0.1.0` tag push
 > (owner decision; legacy `0.1.0` GHCR cleanup follow-up after `main` moves),

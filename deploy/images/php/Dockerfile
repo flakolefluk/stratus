@@ -48,6 +48,8 @@ RUN set -eux; \
         libzip-dev; \
     curl -fsSL "https://deb.nodesource.com/setup_${NODE_VERSION}.x" | bash -; \
     apt-get install -y --no-install-recommends nodejs; \
+    npm install -g npm@12.2.3; \
+    npm cache clean --force; \
     docker-php-ext-configure gd --with-freetype --with-jpeg; \
     docker-php-ext-install -j"$(nproc)" \
         bcmath \

@@ -298,12 +298,25 @@ temporarily accept a finding, add an exception to the policy JSON with a
 short justification and expiry **no more than 90 days out**, then remove it
 once a fixed package/image is rebuilt.
 
-**Active exception (2026-12-19):** `CVE-2023-45853` / `zlib1g` (expires
-2027-03-18) — Debian bookworm marks it no-fix for the minizip zip path, which
-Stratus runtime binaries do not link or use; all Debian-based runtime
-Dockerfiles now run `apt-get upgrade -y --no-install-recommends` before
-installing extras so rebuilt images pick up bookworm security updates. Remove
-the exception when Debian publishes a fix or images move off bookworm.
+**Active exceptions (2026-12-19, all expire 2027-03-18):** all Debian-based
+runtime Dockerfiles run `apt-get upgrade -y --no-install-recommends` before
+installing extras so rebuilt images pick up bookworm security updates.
+`scripts/vulnerability-policy.json` documents 27 90-day exceptions:
+
+- `CVE-2023-45853` on `zlib1g` + `zlib1g-dev` (Debian bookworm no-fix minizip;
+  not used by Stratus runtime binaries);
+- `CVE-2025-7458` `libsqlite3-0`, `CVE-2026-143060` `linux-libc-dev`, and
+  `CVE-2026-6653` `libxml2` (bookworm no-fix; build-base-only python/node or
+  toolchain headers, plus PHP's linked libxml2);
+- 22 `tar` advisories at `7.5.22` bundled inside npm 12.2.3 in the Rust/PHP
+  build-base images (fixed only in tar 8.x, not yet accepted by npm's
+  `^7.5.22` dependency range).
+
+The Rust/PHP base images now run `npm install -g npm@12.2.3` after installing
+Node, which clears the remaining bundled npm advisories (`brace-expansion`,
+`cross-spawn`, `picomatch`, `sigstore`, `ip-address`, `pacote`). Remove the
+exceptions when Debian publishes fixes or the images move off bookworm/npm
+picks up a fixed tar.
 
 ## 3. Consuming and verifying published artifacts
 

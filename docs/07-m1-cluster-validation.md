@@ -14645,3 +14645,21 @@ exception window and the Dockerfile upgrade step. Verified offline:
 `vuln-gate.py --check-policy` (exceptions 1), `test-vuln-gate.py`,
 `test-release-publishing.py`, `make docs-check`. Pushing triggers fresh
 multi-arch rebuilds/scans for the affected images.
+
+## Base-image vulnerability gate follow-up (2026-12-19)
+
+After the runtime image upgrade fix, Images run **50486444079** passed
+`mcp`, `control-plane`, `operator`, and `gateway`, but failed `rust-base 1.100`
+and `php-base {8.5,8.6}-fpm-bookworm` on the vulnerability gate. Blockers
+were unused/stale Debian no-fix packages (`libsqlite3-0`, `linux-libc-dev`,
+`libxml2`, `zlib1g-dev`) plus npm-bundled JS dependencies (`tar` 22
+advisories, `brace-expansion`, `cross-spawn`, `picomatch`, `sigstore`,
+`ip-address`, `pacote`).
+
+Fix: `deploy/images/rust/Dockerfile` and `deploy/images/php/Dockerfile` now
+install pinned `npm@12.2.3` after NodeSource nodejs (clearing all but npm's
+bundled `tar@7.5.22`), and the policy documents 27 explicit 90-day exceptions
+(4 bookworm no-fix CVE/package pairs + 22 npm-bundled tar advisories; all
+expire 2027-03-18). `scripts/test-vuln-gate.py` checks those exceptions and
+the Dockerfile npm upgrade. Offline checks passed (`vuln-gate --check-policy`,
+`test-vuln-gate.py`, `test-release-publishing.py`, `make docs-check`).
