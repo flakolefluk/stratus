@@ -58,6 +58,26 @@ FIXTURE = {
         {"id": 502, "tags": ["0.1.0-dev.g" + "d" * 40]},
     ],
 }
+BASE_FIXTURE = {
+    "stratus/rust": [
+        {"id": 701, "tags": ["1.100-bookworm"]},
+        {"id": 702, "tags": ["1.100-trixie"]},
+        {"id": 703, "tags": ["1.100-bookworm", "1.100-trixie"]},
+        {"id": 704, "tags": ["buildcache-amd64"]},
+        {"id": 705, "tags": ["buildcache-arm64"]},
+        {"id": 706, "tags": []},
+    ],
+    "stratus/php": [
+        {"id": 801, "tags": ["8.5-fpm-bookworm"]},
+        {"id": 802, "tags": ["8.5-octane-bookworm", "buildcache-8.5-octane-bookworm-amd64"]},
+        {"id": 803, "tags": ["buildcache-8.5-octane-bookworm-arm64"]},
+        {"id": 804, "tags": ["8.5-fpm-trixie"]},
+        {"id": 805, "tags": ["buildcache-8.6-fpm-trixie-amd64"]},
+        {"id": 806, "tags": ["sha256-" + "a" * 64 + ".sig"]},
+        {"id": 807, "tags": ["0.1.0"]},
+        {"id": 808, "tags": ["buildcache-8.5-octane-bookworm-amd64", "sha256-" + "b" * 64 + ".att"]},
+    ],
+}
 PAGE_SIZE = 2
 
 
@@ -392,6 +412,92 @@ def check_apply():
         )
 
 
+def check_base_cleanup():
+    with FakePackageServer(fixture=BASE_FIXTURE) as server:
+        result = run_cleanup(
+            ["plan-base", "--api-url", server.url, "--token", TOKEN],
+            base_env(),
+        )
+        check(result.returncode == 0, f"base plan failed: {result.stderr}")
+        out = result.stdout
+        check("base plan: 4 versions to delete, 10 kept" in out, f"unexpected base plan summary: {out}")
+        for version_id in (701, 801, 802, 803):
+            check(
+                f"delete {version_id}:" in out,
+                f"bookworm base version {version_id} should be deleted in the plan: {out}",
+            )
+        for version_id in (702, 703, 704, 705, 706, 804, 805, 806, 807, 808):
+            check(
+                f"keep {version_id}:" in out,
+                f"protected base version {version_id} should be kept in the plan: {out}",
+            )
+        check("base plan:" in out and "plan-base" not in out.replace("base plan:", ""), "base plan should point at apply-base")
+        queried = {
+            re.match(r"^/users/flakolefluk/packages/container/(.+)/versions$", request["path"]).group(1)
+            for request in server.requests
+            if request["method"] == "GET"
+        }
+        check(queried == {"stratus/rust", "stratus/php"}, f"base plan should only query base packages: {queried}")
+        check(not any(req["method"] == "DELETE" for req in server.requests), "base plan must not delete")
+        check(
+            "retired allowlist: -bookworm base tags and buildcache-*-bookworm-{amd64,arm64} tags only" in out,
+            "base plan should state the retired allowlist",
+        )
+
+    with FakePackageServer(fixture=BASE_FIXTURE) as server:
+        refused = run_cleanup(
+            ["apply-base", "--api-url", server.url, "--token", TOKEN],
+            base_env(),
+        )
+        check(refused.returncode == 2, "apply-base without confirmation should fail")
+        check(
+            "confirm-retire-bookworm-base-tags" in refused.stderr,
+            "base confirmation error should name the flag",
+        )
+        check(not server.requests, "refused base apply should not call the API")
+
+    with FakePackageServer(fixture=BASE_FIXTURE) as server:
+        applied = run_cleanup(
+            [
+                "apply-base",
+                "--confirm-retire-bookworm-base-tags",
+                "--api-url",
+                server.url,
+                "--token",
+                TOKEN,
+            ],
+            base_env(),
+        )
+        check(applied.returncode == 0, f"base apply failed: {applied.stderr}")
+        check(
+            "base apply: deleted 4 versions across 2 packages; 10 versions kept" in applied.stdout,
+            f"unexpected base apply summary: {applied.stdout}",
+        )
+        deleted = request_ids(server.requests, "DELETE")
+        check(
+            deleted
+            == [
+                ("stratus/rust", 701),
+                ("stratus/php", 801),
+                ("stratus/php", 802),
+                ("stratus/php", 803),
+            ],
+            f"unexpected base delete set: {deleted}",
+        )
+        remaining = {
+            package: sorted(entry["id"] for entry in entries)
+            for package, entries in server.fixture.items()
+        }
+        check(
+            remaining
+            == {
+                "stratus/rust": [702, 703, 704, 705, 706],
+                "stratus/php": [804, 805, 806, 807, 808],
+            },
+            f"unexpected base remaining versions: {remaining}",
+        )
+
+
 def check_workflow_and_gates():
     check(executable(SCRIPT), "ghcr-legacy-cleanup.py should be executable")
     check(WORKFLOW.is_file(), "ghcr-cleanup workflow should exist")
@@ -401,8 +507,18 @@ def check_workflow_and_gates():
     check("      apply:" in workflow, "workflow should expose the apply input")
     check("        default: false" in workflow, "apply should default to a dry-run plan")
     check("      confirm:" in workflow, "workflow should expose the confirm input")
+    check("      target:" in workflow, "workflow should expose the target input")
+    check("          - runtime-legacy" in workflow and "          - bookworm-base-tags" in workflow, "workflow should offer both cleanup targets")
     check("delete-legacy-ghcr-tags" in workflow, "workflow should require a typed confirmation phrase")
+    check("retire-bookworm-base-tags" in workflow, "workflow should require the base-tag confirmation phrase")
     check("if: inputs.apply" in workflow, "confirmation step should only run for apply")
+    check("if: inputs.target != 'bookworm-base-tags'" in workflow, "runtime cleanup should be skipped for base tags")
+    check("if: inputs.target == 'bookworm-base-tags'" in workflow, "bookworm base cleanup should be guarded by target")
+    check("python3 scripts/ghcr-legacy-cleanup.py plan-base" in workflow, "workflow should run the read-only base plan by default")
+    check(
+        "python3 scripts/ghcr-legacy-cleanup.py apply-base --confirm-retire-bookworm-base-tags" in workflow,
+        "workflow should run the guarded base apply command",
+    )
     check("packages: write" in workflow, "workflow needs packages write for version deletion")
     check("contents: read" in workflow, "workflow should keep contents read-only")
     check(workflow.count(CHECKOUT) == 1, "cleanup workflow should use the pinned checkout action")
@@ -414,7 +530,7 @@ def check_workflow_and_gates():
     )
     check("GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}" in workflow, "workflow should authenticate with GITHUB_TOKEN")
     check(
-        workflow.index("Require deletion confirmation") < workflow.index("Run legacy GHCR cleanup"),
+        workflow.index("Require deletion confirmation") < workflow.index("Run runtime legacy GHCR cleanup"),
         "confirmation must be checked before cleanup runs",
     )
     check("scripts/test-ghcr-cleanup.py" in CI_LOCAL.read_text(), "ci-local should run the cleanup tests")
@@ -438,6 +554,7 @@ def main():
     check_release_protection()
     check_auth()
     check_apply()
+    check_base_cleanup()
     check_workflow_and_gates()
     print("legacy GHCR cleanup checks passed")
     return 0

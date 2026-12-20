@@ -3,13 +3,21 @@ name: GHCR legacy cleanup
 on:
   workflow_dispatch:
     inputs:
+      target:
+        description: "Cleanup target"
+        required: true
+        type: choice
+        default: runtime-legacy
+        options:
+          - runtime-legacy
+          - bookworm-base-tags
       apply:
-        description: "Delete legacy GHCR versions (leave off for a read-only plan)"
+        description: "Delete versions (leave off for a read-only plan)"
         required: true
         type: boolean
         default: false
       confirm:
-        description: "For apply: type delete-legacy-ghcr-tags"
+        description: "For apply: type delete-legacy-ghcr-tags (runtime-legacy) or retire-bookworm-base-tags (bookworm-base-tags)"
         required: false
         type: string
         default: ""
@@ -30,12 +38,18 @@ jobs:
         if: inputs.apply
         env:
           CONFIRM: ${{ inputs.confirm }}
+          TARGET: ${{ inputs.target }}
         run: |
-          if [ "$CONFIRM" != "delete-legacy-ghcr-tags" ]; then
-            echo "error: set confirm to delete-legacy-ghcr-tags before applying" >&2
+          case "$TARGET" in
+            bookworm-base-tags) expected="retire-bookworm-base-tags" ;;
+            *) expected="delete-legacy-ghcr-tags" ;;
+          esac
+          if [ "$CONFIRM" != "$expected" ]; then
+            echo "error: set confirm to $expected before applying" >&2
             exit 1
           fi
-      - name: Run legacy GHCR cleanup
+      - name: Run runtime legacy GHCR cleanup
+        if: inputs.target != 'bookworm-base-tags'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           APPLY: ${{ inputs.apply }}
@@ -44,4 +58,15 @@ jobs:
             python3 scripts/ghcr-legacy-cleanup.py apply --confirm-delete-legacy
           else
             python3 scripts/ghcr-legacy-cleanup.py plan
+          fi
+      - name: Run bookworm base GHCR cleanup
+        if: inputs.target == 'bookworm-base-tags'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          APPLY: ${{ inputs.apply }}
+        run: |
+          if [ "$APPLY" = "true" ]; then
+            python3 scripts/ghcr-legacy-cleanup.py apply-base --confirm-retire-bookworm-base-tags
+          else
+            python3 scripts/ghcr-legacy-cleanup.py plan-base
           fi

@@ -7,7 +7,7 @@ This tool lists package versions through the GitHub Packages REST API,
 classifies tags, prints a plan by default, and only deletes versions when run
 with ``apply --confirm-delete-legacy``.
 
-Protection rules:
+Runtime cleanup protection rules:
 - Base-image packages (``stratus/rust``, ``stratus/php``) are never queried.
 - ``main``, full 40-char ``sha-*`` tags, untagged versions, and unknown tags
   are always protected.
@@ -17,9 +17,19 @@ Protection rules:
 - A package version is deleted only when every tag on it is a legacy tag; a
   version that also carries a protected tag (for example ``main``) is kept.
 
+``plan-base`` / ``apply-base`` retire superseded Debian bookworm base-image
+tags after the move to trixie. Only ``stratus/rust`` and ``stratus/php`` are
+queried, and only versions whose every tag is an explicit bookworm allowlist
+tag (``X.Y-bookworm``, ``X.Y-{fpm,octane}-bookworm``, or
+``buildcache-*-bookworm-{amd64,arm64}``) are removable; current trixie tags,
+shared buildcache tags, signatures/attestations, untagged versions, and
+unknown tags are kept.
+
 Usage:
     python3 scripts/ghcr-legacy-cleanup.py plan
     python3 scripts/ghcr-legacy-cleanup.py apply --confirm-delete-legacy
+    python3 scripts/ghcr-legacy-cleanup.py plan-base
+    python3 scripts/ghcr-legacy-cleanup.py apply-base --confirm-retire-bookworm-base-tags
 """
 
 import argparse
@@ -42,12 +52,17 @@ RUNTIME_PACKAGES = (
 )
 CHART_PACKAGE = "stratus/charts/stratus"
 TARGET_PACKAGES = RUNTIME_PACKAGES + (CHART_PACKAGE,)
-PROTECTED_PACKAGES = ("stratus/rust", "stratus/php")
+BASE_IMAGE_PACKAGES = ("stratus/rust", "stratus/php")
+PROTECTED_PACKAGES = BASE_IMAGE_PACKAGES
 DEFAULT_LEGACY_VERSIONS = ("0.1.0",)
 FULL_SHA_RE = re.compile(r"^sha-[0-9a-f]{40}$")
 SHORT_SHA_RE = re.compile(r"^sha-[0-9a-f]{1,39}$")
 SEMVER_RE = re.compile(r"^\d+\.\d+\.\d+$")
 RELEASE_TAG_RE = re.compile(r"^v(\d+\.\d+\.\d+)$")
+STALE_BOOKWORM_TAG_RE = re.compile(
+    r"^(?:\d+\.\d+(?:\.\d+)?(?:-(?:fpm|octane))?-bookworm|"
+    r"buildcache-.+-bookworm-(?:amd64|arm64))$"
+)
 LINK_NEXT_RE = re.compile(r'<([^>]+)>\s*;\s*rel="next"')
 PER_PAGE = 100
 MAX_PAGES = 100
@@ -112,6 +127,18 @@ def classify_tags(tags, legacy_versions, release_versions):
         else:
             protected.append(tag)
     return legacy, protected
+
+
+def classify_stale_base_tags(tags):
+    """Return (stale_tags, protected_tags) for one base-image package version."""
+    stale = []
+    protected = []
+    for tag in tags:
+        if STALE_BOOKWORM_TAG_RE.match(tag):
+            stale.append(tag)
+        else:
+            protected.append(tag)
+    return stale, protected
 
 
 def request_json(url, token, method="GET"):
@@ -222,16 +249,27 @@ def delete_version(args, token, package, version_id):
 
 
 def build_plan(args, token, legacy_versions, release_versions):
+    return build_package_plan(
+        args,
+        token,
+        TARGET_PACKAGES,
+        lambda tags: classify_tags(tags, legacy_versions, release_versions),
+    )
+
+
+def build_base_plan(args, token):
+    return build_package_plan(args, token, BASE_IMAGE_PACKAGES, classify_stale_base_tags)
+
+
+def build_package_plan(args, token, packages, classify):
     plan = []
     total = 0
-    for package in TARGET_PACKAGES:
+    for package in packages:
         versions = package_versions(args, token, package)
         entries = []
         for version in versions:
             total += 1
-            legacy, protected = classify_tags(
-                version["tags"], legacy_versions, release_versions
-            )
+            legacy, protected = classify(version["tags"])
             removable = bool(legacy) and not protected
             entries.append(
                 {
@@ -292,7 +330,43 @@ def print_plan(plan, total, release_versions):
     return deletions
 
 
-def add_common_arguments(parser):
+def print_base_plan(plan, total):
+    deletions = 0
+    for package, entries in plan:
+        print("{}:".format(package))
+        if not entries:
+            print("  (no versions)")
+            continue
+        for entry in entries:
+            tags = ", ".join(entry["tags"]) if entry["tags"] else "(untagged)"
+            if entry["removable"]:
+                deletions += 1
+                print(
+                    "  delete {}: superseded bookworm tags: {} (all tags removable)".format(
+                        entry["id"], tags
+                    )
+                )
+            else:
+                reasons = []
+                if entry["protected"]:
+                    reasons.append("protected tags: " + ", ".join(entry["protected"]))
+                if not entry["tags"]:
+                    reasons.append("untagged")
+                if not reasons:
+                    reasons.append("no superseded bookworm tags")
+                print("  keep {}: {} ({})".format(entry["id"], tags, "; ".join(reasons)))
+    print(
+        "retired allowlist: -bookworm base tags and "
+        "buildcache-*-bookworm-{amd64,arm64} tags only"
+    )
+    print(
+        "base plan: {} versions to delete, {} kept (dry run; run apply-base "
+        "--confirm-retire-bookworm-base-tags to delete)".format(deletions, total - deletions)
+    )
+    return deletions
+
+
+def add_connection_arguments(parser):
     parser.add_argument("--owner", default=OWNER, help="package owner (default: %(default)s)")
     parser.add_argument(
         "--owner-type",
@@ -310,6 +384,10 @@ def add_common_arguments(parser):
         default=os.environ.get("GH_TOKEN") or os.environ.get("GITHUB_TOKEN") or "",
         help="GitHub token with packages read/write scope (default: GH_TOKEN or GITHUB_TOKEN)",
     )
+
+
+def add_common_arguments(parser):
+    add_connection_arguments(parser)
     parser.add_argument(
         "--release-tag",
         action="append",
@@ -341,6 +419,19 @@ def main(argv=None):
         action="store_true",
         help="required acknowledgement before deleting package versions",
     )
+    plan_base_parser = subparsers.add_parser(
+        "plan-base", help="read-only plan for superseded bookworm base-image tags"
+    )
+    add_connection_arguments(plan_base_parser)
+    apply_base_parser = subparsers.add_parser(
+        "apply-base", help="delete superseded bookworm base-image versions"
+    )
+    add_connection_arguments(apply_base_parser)
+    apply_base_parser.add_argument(
+        "--confirm-retire-bookworm-base-tags",
+        action="store_true",
+        help="required acknowledgement before deleting base-image package versions",
+    )
     args = parser.parse_args(argv)
 
     if args.command == "apply" and not args.confirm_delete_legacy:
@@ -348,9 +439,36 @@ def main(argv=None):
             "refusing to delete without --confirm-delete-legacy (run plan first)",
             code=2,
         )
+    if args.command == "apply-base" and not args.confirm_retire_bookworm_base_tags:
+        fail(
+            "refusing to delete without --confirm-retire-bookworm-base-tags "
+            "(run plan-base first)",
+            code=2,
+        )
     token = args.token.strip()
     if not token:
         fail("missing GitHub token (set GH_TOKEN/GITHUB_TOKEN or pass --token)", code=2)
+
+    if args.command in ("plan-base", "apply-base"):
+        plan, total = build_base_plan(args, token)
+        if args.command == "plan-base":
+            print_base_plan(plan, total)
+            return 0
+        deletes = 0
+        for package, entries in plan:
+            for entry in entries:
+                if not entry["removable"]:
+                    continue
+                delete_version(args, token, package, entry["id"])
+                tags = ", ".join(entry["tags"])
+                print("deleted {} version {} tags: {}".format(package, entry["id"], tags))
+                deletes += 1
+        print(
+            "base apply: deleted {} versions across {} packages; {} versions kept".format(
+                deletes, len(BASE_IMAGE_PACKAGES), total - deletes
+            )
+        )
+        return 0
 
     release_versions = discover_release_versions(args.release_tag)
     legacy_versions = legacy_versions_from_args(args.legacy_version)
