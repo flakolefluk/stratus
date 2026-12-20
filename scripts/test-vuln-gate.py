@@ -113,6 +113,7 @@ def main() -> int:
         ("CVE-2025-7458", "libsqlite3-0"),
         ("CVE-2026-143060", "linux-libc-dev"),
         ("CVE-2026-6653", "libxml2"),
+        ("CVE-2023-6879", "libaom3"),
     ):
         check(required in exception_keys, f"default policy should document {required}")
     tar_exceptions = [entry for entry in exceptions if entry["package"] == "tar"]

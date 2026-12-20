@@ -14683,3 +14683,20 @@ defaults, `apps/control-plane/Dockerfile` + `deploy/dev/kind/siren.Dockerfile`
 `test-php-image.py`, `test-vuln-gate.py`, `test-release-publishing.py`,
 `vuln-gate --check-policy`, `cargo test --manifest-path crates/domain/Cargo.toml`
 (64 passed), `make docs-check`.
+
+## Octane libaom3 exception and multi-arch build timeout (2026-12-20)
+
+Images run **50567549651** (Node 24 minimum / Node 26 default) passed gateway,
+rust-base, operator, mcp, and both FPM PHP bases plus PHP 8.6 Octane, but:
+- `php-base 8.5-octane-bookworm` failed the vulnerability gate on one bookworm
+  no-fix CRITICAL: `CVE-2023-6879 libaom3` (present only in that FrankenPHP
+  base; Stratus does not use AV1). Added a 28th documented 90-day exception
+  (expires 2027-03-18) and a test assertion.
+- `control-plane (amd64 + arm64)` was cancelled at the 180-minute job timeout
+  while compiling `stratus-domain` under QEMU (~154 minutes into the build).
+  Raised the multi-arch job timeout to **360 minutes** in `images.yml` and
+  `release.yml`.
+
+Offline checks passed (`vuln-gate --check-policy` exceptions 28,
+`test-vuln-gate.py`, `test-release-publishing.py`). A follow-up push will
+rebuild control-plane (Node 26 assets) and php 8.5 Octane and scan them.

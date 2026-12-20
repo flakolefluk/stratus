@@ -301,13 +301,15 @@ once a fixed package/image is rebuilt.
 **Active exceptions (2026-12-19, all expire 2027-03-18):** all Debian-based
 runtime Dockerfiles run `apt-get upgrade -y --no-install-recommends` before
 installing extras so rebuilt images pick up bookworm security updates.
-`scripts/vulnerability-policy.json` documents 27 90-day exceptions:
+`scripts/vulnerability-policy.json` documents 28 90-day exceptions:
 
 - `CVE-2023-45853` on `zlib1g` + `zlib1g-dev` (Debian bookworm no-fix minizip;
   not used by Stratus runtime binaries);
 - `CVE-2025-7458` `libsqlite3-0`, `CVE-2026-143060` `linux-libc-dev`, and
   `CVE-2026-6653` `libxml2` (bookworm no-fix; build-base-only python/node or
   toolchain headers, plus PHP's linked libxml2);
+- `CVE-2023-6879` `libaom3` (bookworm no-fix, present only in the PHP 8.5
+  Octane FrankenPHP base dependencies; no AV1 codec use);
 - 22 `tar` advisories at `7.5.22` bundled inside npm 12.2.3 in the Rust/PHP
   build-base images (fixed only in tar 8.x, not yet accepted by npm's
   `^7.5.22` dependency range).
