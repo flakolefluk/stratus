@@ -1,5 +1,5 @@
 # Local image for the install smoke test; the binary is built on the host.
-FROM debian:bookworm-slim
+FROM debian:trixie-slim
 RUN apt-get update \
     && apt-get upgrade -y --no-install-recommends \
     && apt-get install -y --no-install-recommends ca-certificates \

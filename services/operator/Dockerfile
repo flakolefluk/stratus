@@ -1,7 +1,7 @@
 # Build from the repository root:
 #   docker build -f services/operator/Dockerfile -t stratus/operator .
 
-FROM rust:1.100-bookworm AS builder
+FROM rust:1.100-trixie AS builder
 WORKDIR /app
 COPY Cargo.toml Cargo.lock* ./
 COPY crates/domain /app/crates/domain
@@ -10,7 +10,7 @@ COPY services/operator /app/services/operator
 WORKDIR /app/services/operator
 RUN cargo build --release
 
-FROM debian:bookworm-slim
+FROM debian:trixie-slim
 RUN apt-get update \
     && apt-get upgrade -y --no-install-recommends \
     && apt-get install -y --no-install-recommends ca-certificates \

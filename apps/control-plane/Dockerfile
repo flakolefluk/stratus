@@ -1,7 +1,7 @@
 # Build from the repository root:
 #   docker build -f apps/control-plane/Dockerfile -t stratus/control-plane .
 
-FROM node:26-bookworm AS assets
+FROM node:26-trixie AS assets
 WORKDIR /app
 COPY apps/control-plane/package.json apps/control-plane/package-lock.json* ./
 RUN npm ci
@@ -9,7 +9,7 @@ COPY apps/control-plane/resources ./resources
 COPY apps/control-plane/vite.config.ts apps/control-plane/tsconfig.json ./
 RUN npm run build
 
-FROM rust:1.100-bookworm AS builder
+FROM rust:1.100-trixie AS builder
 WORKDIR /app
 COPY Cargo.toml Cargo.lock* ./
 COPY crates/domain /app/crates/domain
@@ -19,7 +19,7 @@ COPY apps/control-plane /app/apps/control-plane
 WORKDIR /app/apps/control-plane
 RUN cargo build --release
 
-FROM debian:bookworm-slim
+FROM debian:trixie-slim
 RUN apt-get update \
     && apt-get upgrade -y --no-install-recommends \
     && apt-get install -y --no-install-recommends ca-certificates libssl3 \

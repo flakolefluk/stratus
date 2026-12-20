@@ -1,7 +1,7 @@
 # Local smoke-test image built from a prebuilt release binary.
 # Stage `stratus-control-plane`, `database`, `views`, and `public` next to this
 # Dockerfile (scripts/install-local-release.sh does it) and build that directory.
-FROM debian:bookworm-slim
+FROM debian:trixie-slim
 RUN apt-get update \
     && apt-get upgrade -y --no-install-recommends \
     && apt-get install -y --no-install-recommends ca-certificates libssl3 \

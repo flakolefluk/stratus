@@ -136,7 +136,7 @@ env_vars=(
     STRATUS_BUILDKIT_ADDR=tcp://127.0.0.1:1234
     STRATUS_BUILD_IN_CLUSTER=auto
     STRATUS_SOURCE_ROOT=/tmp/siren-build-src
-    STRATUS_BUILD_BASE_IMAGE=host.docker.internal:5050/stratus/rust:1.100-bookworm
+    STRATUS_BUILD_BASE_IMAGE=host.docker.internal:5050/stratus/rust:1.100-trixie
 )
 
 # Views and built assets are resolved relative to the application directory.

@@ -86,3 +86,10 @@ Two questions need a stable answer before the first real install:
 - **Depend on Docker Hub for base images at install time.** Rejected: runtime
   nodes should pull only from the operator's registry; base images are a build
   concern.
+
+## Addendum (2026-12-20)
+
+The base-image tag suffix moved from `-bookworm` to `-trixie`
+(`rust:1.100-trixie`, `php:{8.5,8.6}-{fpm,octane}-trixie`) when all images
+moved to Debian trixie (loop 851). The distribution, signing, and digest-pin
+decisions above are unchanged.

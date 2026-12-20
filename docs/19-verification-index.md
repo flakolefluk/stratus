@@ -490,6 +490,8 @@
 | 847 | Form-first operator UI pass 2 — all remaining pages migrated (awaiting approval) | 14548 |
 | 848 | Agent-first fresh-install MCP and E2E acceptance | 14594 |
 | 849 | Native amd64/arm64 builds and registry build cache (2026-12-20) | 14704 |
+| 850 | Native build live validation, legacy GHCR cleanup follow-up, local stack restore (2026-12-20) | 14724 |
+| 851 | Debian trixie base images and vulnerability exception pruning (2026-12-20) | 14766 |
 
 The handoff and live state are in `docs/08-current-state.md`; the fleet
 runbook is `docs/14-agent-fleet-operations.md` and the failure-recovery runbook

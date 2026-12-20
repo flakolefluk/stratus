@@ -23,7 +23,7 @@ registry).
 |---|---|---|
 | Runtime images (`control-plane`, `operator`, `gateway`, `wake-proxy`, `mcp`) | `:main` moving alias + `:sha-<full 40-char commit SHA>` immutable tag | `:X.Y.Z` immutable version tag from a `vX.Y.Z` git tag, plus `sha-<full SHA>` |
 | Helm chart | `oci://ghcr.io/flakolefluk/stratus/charts/stratus:<chart-version>-dev.g<full SHA>` | `oci://ghcr.io/flakolefluk/stratus/charts/stratus:<version>` |
-| Base images (`rust:1.100-bookworm`, `php:*-bookworm`) | Toolchain tags rebuilt on base-image changes | Same toolchain tags; record digests in the release manifest |
+| Base images (`rust:1.100-trixie`, `php:*-trixie`) | Toolchain tags rebuilt on base-image changes | Same toolchain tags; record digests in the release manifest |
 | GitHub Release / git tag | None | Annotated tag `vX.Y.Z` + GitHub Release with artifacts and checksums |
 
 **`0.1.0` is not a release yet.** Tags such as `ghcr.io/flakolefluk/stratus/control-plane:0.1.0`
@@ -141,8 +141,8 @@ following supply-chain artifacts:
 
 **Base images:**
 
-- `ghcr.io/flakolefluk/stratus/rust:1.100-bookworm`
-- `ghcr.io/flakolefluk/stratus/php:{8.5,8.6}-{fpm,octane}-bookworm`
+- `ghcr.io/flakolefluk/stratus/rust:1.100-trixie`
+- `ghcr.io/flakolefluk/stratus/php:{8.5,8.6}-{fpm,octane}-trixie`
 
 These keep semantic toolchain tags (they are build/runtime infrastructure, not
 per-commit app releases), are signed/attested the same way, and are rebuilt
@@ -298,27 +298,25 @@ temporarily accept a finding, add an exception to the policy JSON with a
 short justification and expiry **no more than 90 days out**, then remove it
 once a fixed package/image is rebuilt.
 
-**Active exceptions (2026-12-19, all expire 2027-03-18):** all Debian-based
-runtime Dockerfiles run `apt-get upgrade -y --no-install-recommends` before
-installing extras so rebuilt images pick up bookworm security updates.
-`scripts/vulnerability-policy.json` documents 28 90-day exceptions:
+**Active exceptions (2026-12-20, all expire 2027-03-18):** all Debian-based
+runtime Dockerfiles use Debian trixie and run
+`apt-get upgrade -y --no-install-recommends` before installing extras so
+rebuilt images pick up security updates. `scripts/vulnerability-policy.json`
+documents 24 90-day exceptions:
 
-- `CVE-2023-45853` on `zlib1g` + `zlib1g-dev` (Debian bookworm no-fix minizip;
-  not used by Stratus runtime binaries);
-- `CVE-2025-7458` `libsqlite3-0`, `CVE-2026-143060` `linux-libc-dev`, and
-  `CVE-2026-6653` `libxml2` (bookworm no-fix; build-base-only python/node or
-  toolchain headers, plus PHP's linked libxml2);
-- `CVE-2023-6879` `libaom3` (bookworm no-fix, present only in the PHP 8.5
-  Octane FrankenPHP base dependencies; no AV1 codec use);
+- `CVE-2026-143060` `linux-libc-dev` and `CVE-2026-6653` `libxml2` (Debian
+  trixie no-fix; kernel-header build metadata required by the toolchain, plus
+  PHP's linked libxml2);
 - 22 `tar` advisories at `7.5.22` bundled inside npm 12.2.3 in the Rust/PHP
   build-base images (fixed only in tar 8.x, not yet accepted by npm's
   `^7.5.22` dependency range).
 
-The Rust/PHP base images now run `npm install -g npm@12.2.3` after installing
-Node, which clears the remaining bundled npm advisories (`brace-expansion`,
-`cross-spawn`, `picomatch`, `sigstore`, `ip-address`, `pacote`). Remove the
-exceptions when Debian publishes fixes or the images move off bookworm/npm
-picks up a fixed tar.
+The move from bookworm to trixie (loop 851) removed the former `zlib1g`,
+`zlib1g-dev`, `libsqlite3-0`, and `libaom3` no-fix exceptions. The Rust/PHP
+base images run `npm install -g npm@12.2.3` after installing Node, which
+clears the remaining bundled npm advisories (`brace-expansion`, `cross-spawn`,
+`picomatch`, `sigstore`, `ip-address`, `pacote`). Remove the exceptions when
+Debian publishes fixes or npm picks up a fixed tar.
 
 ## 3. Consuming and verifying published artifacts
 
@@ -367,7 +365,7 @@ checks:
 - `release-manifest.json`: schema, version/tag match, 40-hex commit, required
   release metadata, digest-pinned runtime images (`control-plane`, `operator`,
   `gateway`, `wake-proxy`), chart (`charts/stratus`), and the five base images
-  (`rust` and `php-{8.5,8.6}-{fpm,octane}-bookworm`);
+  (`rust` and `php-{8.5,8.6}-{fpm,octane}-trixie`);
 - every manifest artifact: file present, exact size, and matching SHA-256,
   including the `chart` and `docs` artifacts;
 - `sbom.cdx.json` (CycloneDX, spec version and component count match the
@@ -435,8 +433,8 @@ tooled in `scripts/ghcr-legacy-cleanup.py` (offline-tested by
   rebuild moves `main`; re-run plan/apply then to delete those legacy
   versions. Base images and signature/attestation versions were untouched.
 
-Do not delete toolchain base-image tags (`rust:1.100-bookworm`,
-`php:*-bookworm`) or signed image versions that a release manifest references.
+Do not delete toolchain base-image tags (`rust:1.100-trixie`,
+`php:*-trixie`) or signed image versions that a release manifest references.
 Before the first `0.1.0` release, remove any legacy `0.1.0` tags so the release
 tag is the only `0.1.0` artifact.
 
@@ -477,7 +475,7 @@ tag is the only `0.1.0` artifact.
      chart SBOM keyless with the tag identity.
    - **Publish:** `scripts/assemble-release.sh` verifies the five image
      digests, the chart digest, and the five pinned base-image digests
-     (`rust:1.100-bookworm` and `php:{8.5,8.6}-{fpm,octane}-bookworm`,
+     (`rust:1.100-trixie` and `php:{8.5,8.6}-{fpm,octane}-trixie`,
      verified against the main `images.yml` identity). It runs
      `scripts/release-artifacts.py` with `--tag`, `--commit`, `--chart`,
      `--image`, and `--base-image` to write `release-manifest.json` containing
@@ -631,3 +629,16 @@ registry cache tags (`<image>:buildcache-<arch>`, PHP
 scanned and are protected by the GHCR cleanup classification (unknown tags
 are kept). Build and publish jobs serialize per image/arch
 (`image-<name>-<arch>-build` / `image-<name>-publish`).
+
+### 2.9 Debian trixie base images (2026-12-20, loop 851)
+
+All base images (`rust:1.100-trixie`,
+`php:{8.5,8.6}-{fpm,octane}-trixie`), first-party service images
+(`control-plane`, `operator`, `gateway`, `wake-proxy`, `mcp`), and local
+install Dockerfiles now build on Debian trixie instead of bookworm. The
+trixie package set removes four documented bookworm no-fix exceptions
+(`zlib1g`, `zlib1g-dev`, `libsqlite3-0`, `libaom3`); 24 exceptions remain
+(two trixie-unfixed packages and 22 npm-bundled `tar` advisories). The
+published image tag suffix changed from `-bookworm` to `-trixie`; runtime
+specs, release assembly/verification, chart defaults, and scripts use the new
+tags. Old `-bookworm` GHCR dev tags are no longer referenced by current specs.

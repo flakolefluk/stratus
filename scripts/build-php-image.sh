@@ -68,7 +68,7 @@ for version in "${VERSIONS[@]}"; do
     8.5|8.6) ;;
     *) echo "unsupported PHP_VERSION=$version (expected 8.5 or 8.6)" >&2; exit 2 ;;
   esac
-  tag="${version}-${SERVER}-bookworm"
+  tag="${version}-${SERVER}-trixie"
   local_image="stratus/php:${tag}"
 
   echo "==> building $local_image (PHP $version, Node $NODE_VERSION, server $SERVER)"
@@ -103,6 +103,6 @@ fi
 
 echo
 echo "Local override for the dev control plane:"
-echo "  STRATUS_BUILD_BASE_IMAGE_PHP=host.docker.internal:${ZOT#*:}/stratus/php:<version>-${SERVER}-bookworm"
+echo "  STRATUS_BUILD_BASE_IMAGE_PHP=host.docker.internal:${ZOT#*:}/stratus/php:<version>-${SERVER}-trixie"
 echo "Smoke check:"
-echo "  docker run --rm stratus/php:${VERSIONS[0]}-${SERVER}-bookworm php-entrypoint --check"
+echo "  docker run --rm stratus/php:${VERSIONS[0]}-${SERVER}-trixie php-entrypoint --check"

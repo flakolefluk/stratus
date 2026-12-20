@@ -241,7 +241,7 @@ class ReleaseArtifactsTests(unittest.TestCase):
                     "--chart",
                     f"ghcr.io/flakolefluk/stratus/charts/stratus@{digest}",
                     "--base-image",
-                    f"rust=ghcr.io/flakolefluk/stratus/rust:1.100-bookworm@{digest}",
+                    f"rust=ghcr.io/flakolefluk/stratus/rust:1.100-trixie@{digest}",
                 ],
                 capture_output=True,
                 text=True,
@@ -269,7 +269,7 @@ class ReleaseArtifactsTests(unittest.TestCase):
             self.assertEqual(
                 release["base_images"]["rust"],
                 {
-                    "reference": f"ghcr.io/flakolefluk/stratus/rust:1.100-bookworm@{digest}",
+                    "reference": f"ghcr.io/flakolefluk/stratus/rust:1.100-trixie@{digest}",
                     "digest": digest,
                 },
             )

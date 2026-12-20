@@ -1,16 +1,16 @@
 # PHP base image
 
-Laravel PHP runtime base: Debian bookworm, PHP-FPM, Nginx, Composer, Node,
+Laravel PHP runtime base: Debian trixie, PHP-FPM, Nginx, Composer, Node,
 and the Laravel extension set (`docs/37-laravel-php-runtime-plan.md`, Phase 1).
 Images are multi-arch (`linux/amd64`, `linux/arm64`) and run as `1000:1000` in
 `/workspace`.
 
 | Tag | PHP | Node | Server |
 |---|---|---|---|
-| `ghcr.io/flakolefluk/stratus/php:8.5-fpm-bookworm` | 8.5 | 26 | Nginx + PHP-FPM |
-| `ghcr.io/flakolefluk/stratus/php:8.6-fpm-bookworm` | 8.6 | 26 | Nginx + PHP-FPM |
-| `ghcr.io/flakolefluk/stratus/php:8.5-octane-bookworm` | 8.5 | 26 | FrankenPHP/Caddy (Octane) |
-| `ghcr.io/flakolefluk/stratus/php:8.6-octane-bookworm` | 8.6 | 26 | FrankenPHP/Caddy (Octane) |
+| `ghcr.io/flakolefluk/stratus/php:8.5-fpm-trixie` | 8.5 | 26 | Nginx + PHP-FPM |
+| `ghcr.io/flakolefluk/stratus/php:8.6-fpm-trixie` | 8.6 | 26 | Nginx + PHP-FPM |
+| `ghcr.io/flakolefluk/stratus/php:8.5-octane-trixie` | 8.5 | 26 | FrankenPHP/Caddy (Octane) |
+| `ghcr.io/flakolefluk/stratus/php:8.6-octane-trixie` | 8.6 | 26 | FrankenPHP/Caddy (Octane) |
 
 Node 24 is the minimum supported and Node 26 is the default; pass `--build-arg NODE_VERSION=24` for a custom Node 24 build. The
 Octane variant is `Dockerfile.octane` (based on the official FrankenPHP image);
@@ -26,7 +26,7 @@ compile `mbstring` when missing, and build `phpredis` 6.4.0RC3 from source when
 
 ```sh
 docker build --build-arg PHP_VERSION=8.6 --build-arg NODE_VERSION=26 \
-  -t stratus/php:8.6-fpm-bookworm deploy/images/php
+  -t stratus/php:8.6-fpm-trixie deploy/images/php
 ```
 
 Multi-arch builds are defined in `.github/workflows/images.yml`. Local dev
@@ -34,14 +34,14 @@ uses `scripts/build-php-image.sh`, which builds the image and can push it to
 the dev Zot registry and/or load it into kind:
 
 ```sh
-scripts/build-php-image.sh --push 8.6          # build + push 127.0.0.1:5050/stratus/php:8.6-fpm-bookworm
+scripts/build-php-image.sh --push 8.6          # build + push 127.0.0.1:5050/stratus/php:8.6-fpm-trixie
 scripts/build-php-image.sh --push --load-kind 8.5 8.6
 ```
 
 Then point the control plane at the local image tag instead of `ghcr.io`:
 
 ```sh
-STRATUS_BUILD_BASE_IMAGE_PHP=host.docker.internal:5050/stratus/php:8.6-fpm-bookworm
+STRATUS_BUILD_BASE_IMAGE_PHP=host.docker.internal:5050/stratus/php:8.6-fpm-trixie
 ```
 
 The Laravel Rust base image still uses `STRATUS_BUILD_BASE_IMAGE`; the two
@@ -86,7 +86,7 @@ directly to the container log stream.
 ## Octane mode (Phase 7)
 
 `PHP_RUNTIME=octane` (an environment variable, surfaced as `PHP_RUNTIME` in the
-runtime spec and baked into the `-octane-bookworm` image) switches `php-entrypoint`
+runtime spec and baked into the `-octane-trixie` image) switches `php-entrypoint`
 from Nginx + PHP-FPM to:
 
 ```sh
@@ -110,7 +110,7 @@ php artisan octane:start --server="${OCTANE_SERVER:-frankenphp}" \
 ## Smoke check
 
 ```sh
-docker run --rm stratus/php:8.6-fpm-bookworm php-entrypoint --check
+docker run --rm stratus/php:8.6-fpm-trixie php-entrypoint --check
 ```
 
 The check validates PHP, Composer, Node, Nginx, the generated PHP-FPM pool

@@ -18,7 +18,7 @@ Release runs add pinned image, chart, base-image, commit, and tag metadata:
         --tag v0.1.0 --commit <40-hex> \
         --image control-plane=ghcr.io/.../control-plane@sha256:<digest> \
         --chart ghcr.io/.../charts/stratus@sha256:<digest> \
-        --base-image rust=ghcr.io/.../rust:1.100-bookworm@sha256:<digest>
+        --base-image rust=ghcr.io/.../rust:1.100-trixie@sha256:<digest>
 """
 
 import argparse

@@ -233,12 +233,12 @@ def main() -> int:
         )
         check(
             [(e["tag"], e["arch"]) for e in out["php_base_builds"]["include"]]
-            == [("8.6-octane-bookworm", "amd64"), ("8.6-octane-bookworm", "arm64")],
+            == [("8.6-octane-trixie", "amd64"), ("8.6-octane-trixie", "arm64")],
             "php selection should expand native build matrix per arch",
         )
         check(out["rust_base"] is False, "rust_base should be false when not selected")
         check(out["has_php_base"] is True, "single php tag should set has_php_base")
-        check([e["tag"] for e in out["php_base"]["include"]] == ["8.6-octane-bookworm"], f"unexpected php selection: {out}")
+        check([e["tag"] for e in out["php_base"]["include"]] == ["8.6-octane-trixie"], f"unexpected php selection: {out}")
         check(out["chart"] is True, "chart should be selected explicitly")
 
         # "all" selects every target and PHP base tag exactly once.
@@ -255,7 +255,7 @@ def main() -> int:
         check(len(out["php_base_builds"]["include"]) == 8, "all should expand four PHP tags x two arches")
         check(
             [e["tag"] for e in out["php_base"]["include"]]
-            == ["8.5-fpm-bookworm", "8.6-fpm-bookworm", "8.5-octane-bookworm", "8.6-octane-bookworm"],
+            == ["8.5-fpm-trixie", "8.6-fpm-trixie", "8.5-octane-trixie", "8.6-octane-trixie"],
             "all should include every PHP base image",
         )
         check(out["chart"] is True, "all should include the chart")
@@ -330,7 +330,7 @@ def main() -> int:
         check(result.returncode == 0, f"octane change detection failed: {result.stderr}")
         out = changes_outputs(result)
         check(
-            [e["tag"] for e in out["php_base"]["include"]] == ["8.5-octane-bookworm", "8.6-octane-bookworm"],
+            [e["tag"] for e in out["php_base"]["include"]] == ["8.5-octane-trixie", "8.6-octane-trixie"],
             f"octane change should select only octane tags: {out}",
         )
         check(
@@ -396,11 +396,11 @@ def main() -> int:
     check("--image " in assemble_release and "\"${name}=${reference}\"" in assemble_release, "release manifest should record image digests")
     check("--base-image " in assemble_release, "release manifest should record base-image digests")
     for base in (
-        "rust:1.100-bookworm",
-        "php:8.5-fpm-bookworm",
-        "php:8.5-octane-bookworm",
-        "php:8.6-fpm-bookworm",
-        "php:8.6-octane-bookworm",
+        "rust:1.100-trixie",
+        "php:8.5-fpm-trixie",
+        "php:8.5-octane-trixie",
+        "php:8.6-fpm-trixie",
+        "php:8.6-octane-trixie",
     ):
         check(base in assemble_release, f"release should resolve base image {base}")
     check("gh release create \"$GITHUB_REF_NAME\" dist/release/*" in release, "release workflow should publish the GitHub Release")
@@ -699,11 +699,11 @@ def main() -> int:
             "mcp": "sha256:" + "a" * 64,
         }
         base_images = {
-            "rust": ("rust:1.100-bookworm", "sha256:" + "5" * 64),
-            "php-8.5-fpm": ("php:8.5-fpm-bookworm", "sha256:" + "6" * 64),
-            "php-8.5-octane": ("php:8.5-octane-bookworm", "sha256:" + "7" * 64),
-            "php-8.6-fpm": ("php:8.6-fpm-bookworm", "sha256:" + "8" * 64),
-            "php-8.6-octane": ("php:8.6-octane-bookworm", "sha256:" + "9" * 64),
+            "rust": ("rust:1.100-trixie", "sha256:" + "5" * 64),
+            "php-8.5-fpm": ("php:8.5-fpm-trixie", "sha256:" + "6" * 64),
+            "php-8.5-octane": ("php:8.5-octane-trixie", "sha256:" + "7" * 64),
+            "php-8.6-fpm": ("php:8.6-fpm-trixie", "sha256:" + "8" * 64),
+            "php-8.6-octane": ("php:8.6-octane-trixie", "sha256:" + "9" * 64),
         }
         chart_digest = "sha256:" + "c" * 64
         for name, digest in image_digests.items():
@@ -721,11 +721,11 @@ def main() -> int:
             f"""#!/usr/bin/env bash
 printf 'docker %s\\n' "$*" >> {str(asm_log)!r}
 case "$*" in
-  *rust:1.100-bookworm*) printf '%s' {base_images["rust"][1]!r} ;;
-  *php:8.5-fpm-bookworm*) printf '%s' {base_images["php-8.5-fpm"][1]!r} ;;
-  *php:8.5-octane-bookworm*) printf '%s' {base_images["php-8.5-octane"][1]!r} ;;
-  *php:8.6-fpm-bookworm*) printf '%s' {base_images["php-8.6-fpm"][1]!r} ;;
-  *php:8.6-octane-bookworm*) printf '%s' {base_images["php-8.6-octane"][1]!r} ;;
+  *rust:1.100-trixie*) printf '%s' {base_images["rust"][1]!r} ;;
+  *php:8.5-fpm-trixie*) printf '%s' {base_images["php-8.5-fpm"][1]!r} ;;
+  *php:8.5-octane-trixie*) printf '%s' {base_images["php-8.5-octane"][1]!r} ;;
+  *php:8.6-fpm-trixie*) printf '%s' {base_images["php-8.6-fpm"][1]!r} ;;
+  *php:8.6-octane-trixie*) printf '%s' {base_images["php-8.6-octane"][1]!r} ;;
   *) exit 1 ;;
 esac
 """

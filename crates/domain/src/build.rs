@@ -74,13 +74,13 @@ impl BuildRuntime {
     pub fn base_image(&self) -> String {
         match self {
             Self::LaravelRust { rust_version, .. } => {
-                format!("ghcr.io/flakolefluk/stratus/rust:{rust_version}-bookworm")
+                format!("ghcr.io/flakolefluk/stratus/rust:{rust_version}-trixie")
             }
             Self::LaravelPhp {
                 php_version, server, ..
             } => {
                 format!(
-                    "ghcr.io/flakolefluk/stratus/php:{php_version}-{}-bookworm",
+                    "ghcr.io/flakolefluk/stratus/php:{php_version}-{}-trixie",
                     server.as_str()
                 )
             }
@@ -478,7 +478,7 @@ mod tests {
 
         assert_eq!(
             spec.runtime.base_image(),
-            "ghcr.io/flakolefluk/stratus/rust:1.100-bookworm"
+            "ghcr.io/flakolefluk/stratus/rust:1.100-trixie"
         );
         assert_eq!(spec.binary_path(), "/workspace/target/release/siren");
         assert_eq!(spec.install_path(), "/usr/local/bin/siren");
@@ -495,7 +495,7 @@ mod tests {
     fn dockerfile_contains_cache_mounts_and_entrypoint() {
         let dockerfile = render_dockerfile(&BuildSpec::laravel_rust("siren"));
 
-        assert!(dockerfile.contains("FROM ghcr.io/flakolefluk/stratus/rust:1.100-bookworm"));
+        assert!(dockerfile.contains("FROM ghcr.io/flakolefluk/stratus/rust:1.100-trixie"));
         assert!(dockerfile.contains("--mount=type=cache,target=/root/.npm"));
         assert!(dockerfile.contains("target=/workspace/target"));
         assert!(dockerfile.contains("npm ci && npm run build && cargo build --release"));
@@ -547,7 +547,7 @@ mod tests {
 
         assert_eq!(
             spec.runtime.base_image(),
-            "ghcr.io/flakolefluk/stratus/php:8.5-fpm-bookworm"
+            "ghcr.io/flakolefluk/stratus/php:8.5-fpm-trixie"
         );
         assert_eq!(spec.binary, "php-entrypoint");
         assert_eq!(spec.binary_path(), "/usr/local/bin/php-entrypoint");
@@ -568,7 +568,7 @@ mod tests {
     fn php_dockerfile_uses_composer_and_npm_cache_mounts() {
         let dockerfile = render_dockerfile(&BuildSpec::laravel_php("8.5"));
 
-        assert!(dockerfile.starts_with("FROM ghcr.io/flakolefluk/stratus/php:8.5-fpm-bookworm\n"));
+        assert!(dockerfile.starts_with("FROM ghcr.io/flakolefluk/stratus/php:8.5-fpm-trixie\n"));
         assert!(dockerfile.contains("--mount=type=cache,target=/root/.cache/composer"));
         assert!(dockerfile.contains("--mount=type=cache,target=/root/.npm"));
         assert!(!dockerfile.contains("target=/workspace/target"));
@@ -589,7 +589,7 @@ mod tests {
         let php = BuildSpec::for_runtime(crate::RuntimeKind::LaravelPhp, "ignored");
         let rust = BuildSpec::for_runtime(crate::RuntimeKind::LaravelRust, "siren");
 
-        assert!(render_dockerfile(&php).contains("ghcr.io/flakolefluk/stratus/php:8.6-fpm-bookworm"));
+        assert!(render_dockerfile(&php).contains("ghcr.io/flakolefluk/stratus/php:8.6-fpm-trixie"));
         assert_eq!(rust.binary, "siren");
         assert!(render_dockerfile(&rust).contains("cargo build --release"));
     }
@@ -639,7 +639,7 @@ mod tests {
     fn php_image_matrix_uses_the_supported_php_versions() {
         for version in ["8.5", "8.6"] {
             let spec = BuildSpec::laravel_php(version);
-            let expected = format!("ghcr.io/flakolefluk/stratus/php:{version}-fpm-bookworm");
+            let expected = format!("ghcr.io/flakolefluk/stratus/php:{version}-fpm-trixie");
 
             assert_eq!(spec.runtime.base_image(), expected);
             assert!(render_dockerfile(&spec).starts_with(&format!("FROM {expected}\n")));
@@ -659,7 +659,7 @@ mod tests {
         let spec = BuildSpec::laravel_php_octane("8.5");
         assert_eq!(
             spec.runtime.base_image(),
-            "ghcr.io/flakolefluk/stratus/php:8.5-octane-bookworm"
+            "ghcr.io/flakolefluk/stratus/php:8.5-octane-trixie"
         );
         assert_eq!(spec.runtime.php_server(), Some(PhpServer::Octane));
         assert_eq!(spec.deploy_command(), "php artisan migrate --force");

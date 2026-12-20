@@ -124,11 +124,11 @@ pub const BASE_IMAGE_MANIFEST_ENV: &str = "STRATUS_BASE_IMAGE_MANIFEST";
 /// Release-manifest base image keys and their expected tagged suffixes.
 /// Mirrors `scripts/verify-release.py` and `scripts/assemble-release.sh`.
 pub const MANIFEST_BASE_IMAGES: [(&str, &str); 5] = [
-    ("rust", "rust:1.100-bookworm"),
-    ("php-8.5-fpm", "php:8.5-fpm-bookworm"),
-    ("php-8.5-octane", "php:8.5-octane-bookworm"),
-    ("php-8.6-fpm", "php:8.6-fpm-bookworm"),
-    ("php-8.6-octane", "php:8.6-octane-bookworm"),
+    ("rust", "rust:1.100-trixie"),
+    ("php-8.5-fpm", "php:8.5-fpm-trixie"),
+    ("php-8.5-octane", "php:8.5-octane-trixie"),
+    ("php-8.6-fpm", "php:8.6-fpm-trixie"),
+    ("php-8.6-octane", "php:8.6-octane-trixie"),
 ];
 
 /// Release-manifest key for a build runtime (`rust` or `php-<version>-<server>`).
@@ -799,7 +799,7 @@ mod tests {
         assert_eq!(plan.deploy_command, "php artisan migrate --force");
         assert!(
             plan.dockerfile
-                .contains("FROM ghcr.io/flakolefluk/stratus/php:8.6-fpm-bookworm")
+                .contains("FROM ghcr.io/flakolefluk/stratus/php:8.6-fpm-trixie")
         );
         assert!(plan.dockerfile.contains("composer install --no-dev"));
         assert!(!plan.dockerfile.contains("cargo build"));
@@ -820,7 +820,7 @@ mod tests {
         assert_eq!(plan.binary, "siren");
         assert!(
             plan.dockerfile
-                .contains("ghcr.io/flakolefluk/stratus/rust:1.100-bookworm")
+                .contains("ghcr.io/flakolefluk/stratus/rust:1.100-trixie")
         );
     }
 
@@ -831,12 +831,12 @@ mod tests {
             "abc123",
             "siren",
             "host.docker.internal:5000",
-            "host.docker.internal:5000/stratus/rust:1.100-bookworm",
+            "host.docker.internal:5000/stratus/rust:1.100-trixie",
         );
 
         assert!(
             plan.dockerfile
-                .starts_with("FROM host.docker.internal:5000/stratus/rust:1.100-bookworm")
+                .starts_with("FROM host.docker.internal:5000/stratus/rust:1.100-trixie")
         );
         assert_eq!(plan.image, "host.docker.internal:5000/siren:abc123");
     }
@@ -844,24 +844,24 @@ mod tests {
     #[test]
     fn base_image_override_is_runtime_specific() {
         let lookup = |key: &str| match key {
-            "STRATUS_BUILD_BASE_IMAGE" => Some("host.docker.internal:5050/stratus/rust:1.100-bookworm".to_string()),
+            "STRATUS_BUILD_BASE_IMAGE" => Some("host.docker.internal:5050/stratus/rust:1.100-trixie".to_string()),
             "STRATUS_BUILD_BASE_IMAGE_PHP" => {
-                Some("host.docker.internal:5050/stratus/php:8.5-fpm-bookworm".to_string())
+                Some("host.docker.internal:5050/stratus/php:8.5-fpm-trixie".to_string())
             }
             _ => None,
         };
 
         assert_eq!(
             base_image_override("php-laravel", lookup).as_deref(),
-            Some("host.docker.internal:5050/stratus/php:8.5-fpm-bookworm")
+            Some("host.docker.internal:5050/stratus/php:8.5-fpm-trixie")
         );
         assert_eq!(
             base_image_override("laravel-rust", lookup).as_deref(),
-            Some("host.docker.internal:5050/stratus/rust:1.100-bookworm")
+            Some("host.docker.internal:5050/stratus/rust:1.100-trixie")
         );
         assert_eq!(
             base_image_override("unknown", lookup).as_deref(),
-            Some("host.docker.internal:5050/stratus/rust:1.100-bookworm")
+            Some("host.docker.internal:5050/stratus/rust:1.100-trixie")
         );
 
         let only_generic = |key: &str| (key == "STRATUS_BUILD_BASE_IMAGE").then(|| "generic".to_string());
@@ -878,13 +878,13 @@ mod tests {
             "abc123",
             "acme-php",
             "host.docker.internal:5050",
-            Some("host.docker.internal:5050/stratus/php:8.5-fpm-bookworm"),
+            Some("host.docker.internal:5050/stratus/php:8.5-fpm-trixie"),
             None,
         );
 
         assert!(
             plan.dockerfile
-                .starts_with("FROM host.docker.internal:5050/stratus/php:8.5-fpm-bookworm")
+                .starts_with("FROM host.docker.internal:5050/stratus/php:8.5-fpm-trixie")
         );
         assert!(plan.dockerfile.contains("CMD [\"/usr/local/bin/php-entrypoint\"]"));
     }
@@ -1050,7 +1050,7 @@ mod tests {
 
         assert!(
             plan.dockerfile
-                .contains("FROM ghcr.io/flakolefluk/stratus/php:8.6-fpm-bookworm")
+                .contains("FROM ghcr.io/flakolefluk/stratus/php:8.6-fpm-trixie")
         );
         assert_eq!(plan.deploy_command, "php artisan migrate --force");
         assert_eq!(normalize_php_version(" 8.5.13 "), Some("8.5".to_string()));
@@ -1117,7 +1117,7 @@ mod tests {
 
         assert!(
             plan.dockerfile
-                .contains("FROM ghcr.io/flakolefluk/stratus/php:8.6-octane-bookworm")
+                .contains("FROM ghcr.io/flakolefluk/stratus/php:8.6-octane-trixie")
         );
         assert!(plan.dockerfile.contains("ENV PHP_RUNTIME=octane"));
         assert_eq!(
@@ -1220,7 +1220,7 @@ mod tests {
 
         assert!(
             plan.dockerfile
-                .contains("FROM ghcr.io/flakolefluk/stratus/rust:1.100-bookworm")
+                .contains("FROM ghcr.io/flakolefluk/stratus/rust:1.100-trixie")
         );
         assert!(plan.dockerfile.contains("cargo build --release"));
         assert!(
@@ -1327,11 +1327,11 @@ mod tests {
 
     fn pin_manifest(registry: &str) -> serde_json::Value {
         let keys = [
-            ("rust", "rust:1.100-bookworm", 'a'),
-            ("php-8.5-fpm", "php:8.5-fpm-bookworm", 'b'),
-            ("php-8.5-octane", "php:8.5-octane-bookworm", 'c'),
-            ("php-8.6-fpm", "php:8.6-fpm-bookworm", 'd'),
-            ("php-8.6-octane", "php:8.6-octane-bookworm", 'e'),
+            ("rust", "rust:1.100-trixie", 'a'),
+            ("php-8.5-fpm", "php:8.5-fpm-trixie", 'b'),
+            ("php-8.5-octane", "php:8.5-octane-trixie", 'c'),
+            ("php-8.6-fpm", "php:8.6-fpm-trixie", 'd'),
+            ("php-8.6-octane", "php:8.6-octane-trixie", 'e'),
         ];
         let base_images = keys
             .into_iter()
@@ -1377,12 +1377,12 @@ mod tests {
         )
         .expect("rust plan");
         let rust_pin = format!(
-            "ghcr.io/flakolefluk/stratus/rust:1.100-bookworm@sha256:{}",
+            "ghcr.io/flakolefluk/stratus/rust:1.100-trixie@sha256:{}",
             "a".repeat(64)
         );
         assert_eq!(rust.base_image, rust_pin);
         assert!(rust.dockerfile.starts_with(&format!("FROM {rust_pin}\n")));
-        assert!(!rust.dockerfile.contains("stratus/rust:1.100-bookworm\n"));
+        assert!(!rust.dockerfile.contains("stratus/rust:1.100-trixie\n"));
 
         let env = BTreeMap::from([
             ("PHP_VERSION".to_string(), "8.5".to_string()),
@@ -1402,7 +1402,7 @@ mod tests {
         )
         .expect("php plan");
         let php_pin = format!(
-            "ghcr.io/flakolefluk/stratus/php:8.5-octane-bookworm@sha256:{}",
+            "ghcr.io/flakolefluk/stratus/php:8.5-octane-trixie@sha256:{}",
             "c".repeat(64)
         );
         assert_eq!(php.base_image, php_pin);
@@ -1424,7 +1424,7 @@ mod tests {
         assert_eq!(
             default.base_image,
             format!(
-                "ghcr.io/flakolefluk/stratus/php:8.6-fpm-bookworm@sha256:{}",
+                "ghcr.io/flakolefluk/stratus/php:8.6-fpm-trixie@sha256:{}",
                 "d".repeat(64)
             )
         );
@@ -1442,7 +1442,7 @@ mod tests {
             Some("  "),
         )
         .expect("blank manifest");
-        assert_eq!(blank.base_image, "ghcr.io/flakolefluk/stratus/rust:1.100-bookworm");
+        assert_eq!(blank.base_image, "ghcr.io/flakolefluk/stratus/rust:1.100-trixie");
     }
 
     #[test]
@@ -1469,7 +1469,7 @@ mod tests {
         assert_eq!(
             pinned.base_image,
             format!(
-                "registry.example.test/stratus/php:8.6-fpm-bookworm@sha256:{}",
+                "registry.example.test/stratus/php:8.6-fpm-trixie@sha256:{}",
                 "d".repeat(64)
             )
         );
@@ -1480,7 +1480,7 @@ mod tests {
             "abc123",
             "acme-php",
             "stratus-registry:5000",
-            Some("host.docker.internal:5050/stratus/php:8.6-fpm-bookworm"),
+            Some("host.docker.internal:5050/stratus/php:8.6-fpm-trixie"),
             None,
             None,
             None,
@@ -1489,12 +1489,12 @@ mod tests {
         .expect("override plan");
         assert_eq!(
             overridden.base_image,
-            "host.docker.internal:5050/stratus/php:8.6-fpm-bookworm"
+            "host.docker.internal:5050/stratus/php:8.6-fpm-trixie"
         );
         assert!(
             overridden
                 .dockerfile
-                .starts_with("FROM host.docker.internal:5050/stratus/php:8.6-fpm-bookworm\n")
+                .starts_with("FROM host.docker.internal:5050/stratus/php:8.6-fpm-trixie\n")
         );
     }
 
@@ -1521,7 +1521,7 @@ mod tests {
 
         let mut extra = valid.clone();
         extra["release"]["base_images"]["php-8.7-fpm"] = serde_json::json!({
-            "reference": format!("ghcr.io/flakolefluk/stratus/php:8.7-fpm-bookworm@sha256:{}", "f".repeat(64)),
+            "reference": format!("ghcr.io/flakolefluk/stratus/php:8.7-fpm-trixie@sha256:{}", "f".repeat(64)),
             "digest": format!("sha256:{}", "f".repeat(64))
         });
         cases.push(("extra key", extra, "must be exactly"));
@@ -1532,7 +1532,7 @@ mod tests {
 
         let mut mismatch = valid.clone();
         mismatch["release"]["base_images"]["rust"]["reference"] = serde_json::json!(format!(
-            "ghcr.io/flakolefluk/stratus/rust:1.100-bookworm@sha256:{}",
+            "ghcr.io/flakolefluk/stratus/rust:1.100-trixie@sha256:{}",
             "b".repeat(64)
         ));
         cases.push(("digest mismatch", mismatch, "does not match"));
@@ -1540,12 +1540,12 @@ mod tests {
         let mut wrong_tag = valid.clone();
         let wrong_digest = format!("sha256:{}", "a".repeat(64));
         wrong_tag["release"]["base_images"]["rust"]["reference"] =
-            serde_json::json!(format!("ghcr.io/flakolefluk/stratus/rust:1.99-bookworm@{wrong_digest}"));
-        cases.push(("wrong tag", wrong_tag, "should end with /rust:1.100-bookworm"));
+            serde_json::json!(format!("ghcr.io/flakolefluk/stratus/rust:1.99-trixie@{wrong_digest}"));
+        cases.push(("wrong tag", wrong_tag, "should end with /rust:1.100-trixie"));
 
         let mut double_at = valid.clone();
         double_at["release"]["base_images"]["rust"]["reference"] = serde_json::json!(format!(
-            "ghcr.io/flakolefluk/stratus/rust:1.100-bookworm@sha256:{}@{wrong_digest}",
+            "ghcr.io/flakolefluk/stratus/rust:1.100-trixie@sha256:{}@{wrong_digest}",
             "a".repeat(64)
         ));
         cases.push(("double @", double_at, "<reference>@<digest>"));

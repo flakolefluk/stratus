@@ -20,8 +20,8 @@ versions:
     source: composer.json config.platform.php / require.php / app setting
   node: ["24", "26"]
 
-base_image: "ghcr.io/flakolefluk/stratus/php:{php_version}-fpm-bookworm"
-octane_base_image: "ghcr.io/flakolefluk/stratus/php:{php_version}-octane-bookworm"
+base_image: "ghcr.io/flakolefluk/stratus/php:{php_version}-fpm-trixie"
+octane_base_image: "ghcr.io/flakolefluk/stratus/php:{php_version}-octane-trixie"
 # Optional release-manifest digest pin: set STRATUS_BASE_IMAGE_MANIFEST to a
 # release-manifest.json and builds render `FROM <base_image>@sha256:<digest>`
 # using release.base_images.php-<php_version>-<server>.

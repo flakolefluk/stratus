@@ -1,6 +1,6 @@
 # Current state and session handoff
 
-> Snapshot: **2026-12-18** (loop 848). Local kind validation environment.
+> Snapshot: **2026-12-20** (loop 851). Local kind validation environment.
 > This file is the source of truth for resuming work after a context
 > compaction or a machine restart.
 
@@ -284,6 +284,35 @@
 >
 > Reverb/preview injected URLs still point at the local gateway; a real cloud
 > metadata endpoint is needed to close the CIDR-exception check.
+
+### Latest loops (2026-12-20)
+
+- **849** native amd64/arm64 builds and GHCR registry cache shipped in
+  `efdb0d1` and validated live: dispatch `50639958892` green in 11m (native
+  amd64/arm64 builds for control-plane, gateway, php:8.5-octane; per-arch
+  digests merged with `docker buildx imagetools create`; keyless signed,
+  SBOM-attested, Trivy-scanned and gate-passed); GHCR multi-arch indexes and
+  `buildcache-*` tags confirmed; push CI `50639927176` green.
+- **850** legacy GHCR cleanup follow-up applied: plan `50648771140` proposed 3
+  versions (143 kept); apply `50648866148` deleted
+  `control-plane`/`operator`/`gateway` versions tagged `sha-9fa66d7, 0.1.0`.
+  `wake-proxy:0.1.0` shares its digest with `main`, so protection keeps that
+  version; base images untouched.
+- **851** Debian trixie base images + exception pruning: all Dockerfiles,
+  published base tags (`rust:1.100-trixie`,
+  `php:{8.5,8.6}-{fpm,octane}-trixie`), runtime specs, release scripts,
+  chart/install docs, and tests moved bookworm→trixie. Local trixie builds and
+  Trivy scans passed (PHP 8.6 FPM, PHP 8.5 Octane, Rust base, runtime base);
+  four exceptions removed (`zlib1g`, `zlib1g-dev`, `libsqlite3-0`, `libaom3`),
+  policy now **24** exceptions (22 npm-bundled tar@7.5.22 + trixie-unfixed
+  `libxml2`/`linux-libc-dev`), all expiring 2027-03-18. Offline tests pass:
+  `vuln-gate --check-policy`, `test-vuln-gate`, `test-php-image`,
+  `test-release-publishing`, `test-release-dry-run`, `test-verify-release`,
+  `test-secret-scan`, `test-ghcr-cleanup`, `check-action-pins`, YAML parse,
+  `cargo fmt --check`, domain 64, control-plane 383. Local kind stack
+  restored: port-forwards, rebuilt control plane/operator, `/up` 200,
+  `/api/health` 200, staging HTTP/HTTPS 200; pre-existing `smoke` fixture pod
+  is `ImagePullBackOff` (`smoke:local` absent from node after restart).
 
 ### State at this handoff
 
@@ -5692,13 +5721,16 @@ vertical slice.
 > 848), Debian runtime image package-upgrade + npm@12.2.3 + documented
 > 90-day no-fix/tar exceptions fix, Node 24 minimum / Node 26 default image
 > upgrade (2026-12-19), Octane libaom3 exception + 360m multi-arch build
-> timeout, and native amd64/arm64 runners + GHCR registry build cache
-> (2026-12-20).
+> timeout, native amd64/arm64 runners + GHCR registry build cache
+> (2026-12-20), legacy GHCR cleanup follow-up (loop 850, 2026-12-20), and
+> Debian trixie base images + exception pruning (loop 851, 2026-12-20).
 >
 > Remaining items are owner/environment-bound: first real `v0.1.0` tag push
-> (owner decision; legacy `0.1.0` GHCR cleanup follow-up after `main` moves),
-> real-host cold install/acceptance, multi-node/HA validation, public ACME/DNS
-> credentials, and shared Reverb presence. A fresh loop should exit with
+> (owner decision), real-host cold install/acceptance, multi-node/HA
+> validation, public ACME/DNS credentials, and shared Reverb presence.
+> Follow-ups: npm adopting tar 8.x (drops the 22 tar exceptions), Debian fixes
+> for trixie `libxml2`/`linux-libc-dev`, and removal of stale `-bookworm` GHCR
+> base tags once the trixie push is verified. A fresh loop should exit with
 > `NO_UNBLOCKED_CANDIDATES` only if no candidate above is wanted.
 >
 > **Shipped at loop 845:** authenticated external-registry push/pull deploy

@@ -31,11 +31,11 @@ TAG_RE = re.compile(r"^v(\d+\.\d+\.\d+)$")
 
 RUNTIME_IMAGES = ("control-plane", "operator", "gateway", "wake-proxy", "mcp")
 BASE_SUFFIXES = {
-    "rust": "rust:1.100-bookworm",
-    "php-8.5-fpm": "php:8.5-fpm-bookworm",
-    "php-8.5-octane": "php:8.5-octane-bookworm",
-    "php-8.6-fpm": "php:8.6-fpm-bookworm",
-    "php-8.6-octane": "php:8.6-octane-bookworm",
+    "rust": "rust:1.100-trixie",
+    "php-8.5-fpm": "php:8.5-fpm-trixie",
+    "php-8.5-octane": "php:8.5-octane-trixie",
+    "php-8.6-fpm": "php:8.6-fpm-trixie",
+    "php-8.6-octane": "php:8.6-octane-trixie",
 }
 MANIFEST_FILE = "release-manifest.json"
 SUMS_FILE = "SHA256SUMS"

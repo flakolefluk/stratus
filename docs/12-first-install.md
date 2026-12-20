@@ -117,8 +117,8 @@ Official images are published by the `Images` workflow to
 (tags: moving dev alias `main` and immutable `sha-<full commit SHA>`; version
 tags such as `0.1.0` are reserved for tagged releases published by the tag
 `Release` workflow and none have been published yet) along with the base images
-`ghcr.io/flakolefluk/stratus/rust:1.100-bookworm` and
-`ghcr.io/flakolefluk/stratus/php:{8.5,8.6}-{fpm,octane}-bookworm`. The chart
+`ghcr.io/flakolefluk/stratus/rust:1.100-trixie` and
+`ghcr.io/flakolefluk/stratus/php:{8.5,8.6}-{fpm,octane}-trixie`. The chart
 defaults to these repositories; override the tag/digest for a mirror, a
 private registry, or a local build.
 
@@ -432,7 +432,7 @@ default.
 ```sh
 # Build the Linux binaries once (macOS binaries do not run in the image):
 docker run --rm -v "$PWD":/src -v /tmp/stratus-linux-target:/target \
-  -w /src rust:1.100-bookworm \
+  -w /src rust:1.100-trixie \
   cargo build --release --manifest-path apps/control-plane/Cargo.toml --bin stratus-control-plane
 # …repeat for operator, gateway, wake-proxy, then:
 STRATUS_BIN_DIR=/tmp/stratus-linux-bin make install-local

@@ -14720,3 +14720,72 @@ pinned actions unchanged. `scripts/test-release-publishing.py` updated
 `test-k3s-installer.sh`, `vuln-gate --check-policy`, Ruby YAML parse of both
 workflows. Follow-up dispatch rebuilds `control-plane`, `php:8.5-octane`, and
 `gateway` to validate native builds and cache.
+
+### Native build validation on GitHub Actions (2026-12-20)
+
+Dispatch run **50639958892** (`images=control-plane,php:8.5-octane,gateway`)
+succeeded in **11m** on the native runners: `control-plane` (amd64+arm64),
+`gateway` (amd64+arm64), and `php:8.5-octane-bookworm` (amd64+arm64) each
+built on their native runner, pushed per-arch digests, merged with
+`docker buildx imagetools create`, signed keyless, SBOM-attested, Trivy-scanned,
+and passed `vuln-gate`. GHCR confirms multi-arch OCI indexes (`amd64`+`arm64`)
+for `control-plane:main` (`sha256:0aa78cce…`), `gateway:main`
+(`sha256:3cb4893a…`), and `php:8.5-octane-bookworm`
+(`sha256:21a89d53…`), matching the `.sig`/`.att` tags, plus
+`buildcache-amd64`/`buildcache-arm64` and
+`buildcache-8.5-octane-bookworm-{amd64,arm64}` cache tags. Push CI run
+`50639927176` green.
+
+## Legacy GHCR cleanup follow-up applied (2026-12-20)
+
+Plan run **50648771140** (`apply=false`) proposed **3 versions to delete, 143
+kept**: `stratus/control-plane`, `stratus/operator`, and `stratus/gateway`
+versions tagged `sha-9fa66d7, 0.1.0`. Protected: `main`, full-SHA tags,
+signatures/attestations, dev chart prereleases, untagged versions, unknown
+tags (including `buildcache-*`), and base-image packages `stratus/rust` and
+`stratus/php` (never queried). Apply run **50648866148** (`apply=true`,
+`confirm=delete-legacy-ghcr-tags`) deleted those 3 versions across 6 packages;
+143 versions kept. `wake-proxy:0.1.0` shares its version digest with
+`wake-proxy:main` (`sha256:d11cecac…`), so version-level protection keeps it;
+no legacy tag remains on a removable version. `control-plane`, `operator`,
+and `gateway` tag lists no longer contain legacy `0.1.0`/`sha-9fa66d7`.
+
+## Local stack restored and verified (2026-12-20)
+
+OrbStack and kind `stratus` were restarted after a machine restart; the four
+port-forwards (55432, 56379, 18084, 18443) were restored. Recreated
+`/tmp/stratus-key` from `.dev/env` and `/tmp/start-cp-keyfile.sh`, copied the
+release binaries from the SSD release target, rebuilt the control plane and
+operator with the trixie tag changes, and restarted both. Verified `/up` 200,
+authenticated `/api/health` 200 (`version` 0.1.0), `/login` 200, staging HTTP
+and HTTPS 200 through the gateway, and Zot catalog
+`[siren, stratus/buildkit, stratus/php, stratus/rust]`. The pre-existing
+`default/smoke` fixture pod is `ImagePullBackOff` (`smoke:local` image absent
+from the kind node after restart); `siren` environments are healthy.
+
+## Debian trixie base images and exception pruning (2026-12-20, loop 851)
+
+All base, first-party service, and local Dockerfiles moved from Debian
+bookworm to trixie: `rust:1.100-slim-trixie` (build base), `rust:1.100-trixie`
+(service builders), `php:{8.5,8.6}-{fpm,octane}-trixie`,
+`dunglas/frankenphp:1-php{8.5,8.6}-trixie`, `node:26-trixie`, and
+`debian:trixie-slim`. Published/derived tags now use `-trixie`
+(`ghcr.io/flakolefluk/stratus/rust:1.100-trixie`,
+`php:{8.5,8.6}-{fpm,octane}-trixie`); runtime specs, release assembly/verifier,
+`release-dry-run`, chart/install docs, and scripts were updated. Local trixie
+builds and Trivy scans passed for PHP 8.6 FPM, PHP 8.5 Octane, the Rust base,
+and the Debian runtime base; PHP images passed `php-entrypoint --check`
+(PHP 8.6.1 / 8.5.14, Node 26.15.1, Composer 2.11.4, npm 12.2.3). Trixie removes
+the bookworm no-fix `zlib1g`, `zlib1g-dev`, `libsqlite3-0`, and `libaom3`
+exceptions; `scripts/vulnerability-policy.json` now documents **24** 90-day
+exceptions (22 npm-bundled `tar@7.5.22` HIGH advisories plus trixie-unfixed
+`CVE-2026-6653` `libxml2` and `CVE-2026-143060` `linux-libc-dev`), all expiring
+2027-03-18. npm 12.2.3 still bundles tar 7.5.22 and its `^7.5.22` range does
+not accept tar 8.x; replacing nested tar with 8.1.10 breaks npm
+(`source.once is not a function`), and tar 7.5.24 still has all 22 advisories.
+Verified offline: `vuln-gate --check-policy` (exceptions 24),
+`test-vuln-gate`, `test-php-image`, `test-release-publishing`,
+`test-release-dry-run`, `test-verify-release`, `test-secret-scan`,
+`test-ghcr-cleanup`, `check-action-pins`, YAML parse, `cargo fmt --check`,
+domain tests (64), control-plane lib tests (383). Images workflow push run
+validates the published trixie images and scans (follow-up).

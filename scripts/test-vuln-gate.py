@@ -108,22 +108,27 @@ def main() -> int:
     exceptions = policy["exceptions"]
     exception_keys = {(entry["id"], entry["package"]) for entry in exceptions}
     for required in (
+        ("CVE-2026-143060", "linux-libc-dev"),
+        ("CVE-2026-6653", "libxml2"),
+    ):
+        check(required in exception_keys, f"default policy should document {required}")
+    for obsolete in (
         ("CVE-2023-45853", "zlib1g"),
         ("CVE-2023-45853", "zlib1g-dev"),
         ("CVE-2025-7458", "libsqlite3-0"),
-        ("CVE-2026-143060", "linux-libc-dev"),
-        ("CVE-2026-6653", "libxml2"),
         ("CVE-2023-6879", "libaom3"),
     ):
-        check(required in exception_keys, f"default policy should document {required}")
+        check(obsolete not in exception_keys, f"trixie images should no longer need {obsolete}")
+    check(len(exception_keys) == 24, "default policy should keep only the trixie-unfixed and npm tar exceptions")
     tar_exceptions = [entry for entry in exceptions if entry["package"] == "tar"]
     check(len(tar_exceptions) == 22, "default policy should list the 22 npm-bundled tar advisories")
     for entry in exceptions:
         check(entry.get("justification", "").strip() != "", "exception needs a justification")
         check(entry.get("expires", "") <= "2027-03-18", "exception must not outlive the 90-day window")
 
-    # Debian runtime stages must upgrade base packages before installing extras;
-    # otherwise a rebuilt image ships stale bookworm packages and fails Trivy.
+    # Debian runtime stages must use trixie and upgrade base packages before
+    # installing extras; otherwise a rebuilt image ships stale packages and
+    # fails Trivy.
     runtime_dockerfiles = [
         "apps/control-plane/Dockerfile",
         "apps/mcp/Dockerfile",
@@ -141,6 +146,7 @@ def main() -> int:
     for relative in runtime_dockerfiles:
         text = (ROOT / relative).read_text()
         check("apt-get upgrade -y --no-install-recommends" in text, f"{relative} should upgrade Debian packages")
+        check("trixie" in text and "bookworm" not in text, f"{relative} should use Debian trixie")
     for relative in ("deploy/images/rust/Dockerfile", "deploy/images/php/Dockerfile", "deploy/images/php/Dockerfile.octane"):
         text = (ROOT / relative).read_text()
         check("npm install -g npm@12.2.3" in text, f"{relative} should upgrade bundled npm")

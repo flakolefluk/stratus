@@ -329,11 +329,11 @@ def main() -> int:
             docker_calls = [line for line in calls if line.startswith("docker ")]
             check(len(docker_calls) == 5, f"assemble-release should resolve 5 base image digests, got {len(docker_calls)}")
             for tag in (
-                "rust:1.100-bookworm",
-                "php:8.5-fpm-bookworm",
-                "php:8.5-octane-bookworm",
-                "php:8.6-fpm-bookworm",
-                "php:8.6-octane-bookworm",
+                "rust:1.100-trixie",
+                "php:8.5-fpm-trixie",
+                "php:8.5-octane-trixie",
+                "php:8.6-fpm-trixie",
+                "php:8.6-octane-trixie",
             ):
                 check(any(line.endswith(f"/release-dry-run/{tag}") for line in docker_calls), f"base image {tag} should be resolved from the local registry")
 

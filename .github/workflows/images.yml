@@ -80,28 +80,28 @@ jobs:
                   "node_version": "26",
                   "server": "fpm",
                   "dockerfile": "deploy/images/php/Dockerfile",
-                  "tag": "8.5-fpm-bookworm",
+                  "tag": "8.5-fpm-trixie",
               },
               "8.6-fpm": {
                   "php_version": "8.6",
                   "node_version": "26",
                   "server": "fpm",
                   "dockerfile": "deploy/images/php/Dockerfile",
-                  "tag": "8.6-fpm-bookworm",
+                  "tag": "8.6-fpm-trixie",
               },
               "8.5-octane": {
                   "php_version": "8.5",
                   "node_version": "26",
                   "server": "octane",
                   "dockerfile": "deploy/images/php/Dockerfile.octane",
-                  "tag": "8.5-octane-bookworm",
+                  "tag": "8.5-octane-trixie",
               },
               "8.6-octane": {
                   "php_version": "8.6",
                   "node_version": "26",
                   "server": "octane",
                   "dockerfile": "deploy/images/php/Dockerfile.octane",
-                  "tag": "8.6-octane-bookworm",
+                  "tag": "8.6-octane-trixie",
               },
           }
           SELECTORS = set(FIRST_PARTY) | {"rust-base", "php-base", "chart", "all"} | {f"php:{tag}" for tag in PHP_ENTRIES}
@@ -411,10 +411,10 @@ jobs:
           amd64="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["containerimage.digest"])' dist/builds/build-rust-base-amd64.json)"
           arm64="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["containerimage.digest"])' dist/builds/build-rust-base-arm64.json)"
           docker buildx imagetools create \
-            -t "$image:1.100-bookworm" \
+            -t "$image:1.100-trixie" \
             "$image@$amd64" \
             "$image@$arm64"
-          digest="$(docker buildx imagetools inspect --format '{{.Manifest.Digest}}' "$image:1.100-bookworm" | tr -d '\r\n')"
+          digest="$(docker buildx imagetools inspect --format '{{.Manifest.Digest}}' "$image:1.100-trixie" | tr -d '\r\n')"
           printf '{"containerimage.digest":"%s"}\n' "$digest" > dist/build-rust-base.json
       - name: Sign and verify Rust 1.100 base image (keyless)
         id: sign

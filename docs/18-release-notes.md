@@ -15,8 +15,8 @@ the complete publishing and release runbook.
   `ghcr.io/flakolefluk/stratus/{control-plane,operator,gateway,wake-proxy,mcp}`
   on `main` with the moving dev alias `main` and immutable full-commit
   `sha-<40 hex>` tags (mutable chart-version tags are reserved for future
-  tagged releases; none exist yet), plus `rust:1.100-bookworm` and
-  `php:{8.5,8.6}-{fpm,octane}-bookworm`, with SBOM and secret-scan artifacts;
+  tagged releases; none exist yet), plus `rust:1.100-trixie` and
+  `php:{8.5,8.6}-{fpm,octane}-trixie`, with SBOM and secret-scan artifacts;
   changed-image detection skips untouched images, per-image concurrency
   serializes publishing, and CI cancels superseded runs (loops 826, 830
   follow-up). Manual dispatch takes `images=<targets>` or `force_all=true`

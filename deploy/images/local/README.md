@@ -11,7 +11,7 @@ container, for example:
 
 ```sh
 docker run --rm -v "$PWD":/src -v /tmp/stratus-linux-target:/target \
-  -w /src rust:1.100-bookworm \
+  -w /src rust:1.100-trixie \
   cargo build --release --manifest-path apps/control-plane/Cargo.toml --bin stratus-control-plane
 ```
 

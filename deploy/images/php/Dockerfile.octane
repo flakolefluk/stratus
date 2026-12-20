@@ -3,7 +3,7 @@
 # The shared php-entrypoint runs `php artisan octane:start` when PHP_RUNTIME=octane.
 #
 # Build args:
-#   PHP_VERSION   8.6 (default) or 8.5  -> ghcr.io/flakolefluk/stratus/php:<version>-octane-bookworm
+#   PHP_VERSION   8.6 (default) or 8.5  -> ghcr.io/flakolefluk/stratus/php:<version>-octane-trixie
 #   NODE_VERSION  26 (default) or 24 (minimum)
 #
 # See deploy/images/php/README.md and docs/37-laravel-php-runtime-plan.md.
@@ -11,7 +11,7 @@
 ARG PHP_VERSION=8.6
 ARG NODE_VERSION=26
 
-FROM dunglas/frankenphp:1-php${PHP_VERSION}-bookworm
+FROM dunglas/frankenphp:1-php${PHP_VERSION}-trixie
 
 ARG PHP_VERSION
 ARG NODE_VERSION
@@ -20,7 +20,7 @@ LABEL org.opencontainers.image.title="Stratus PHP Octane base image" \
       org.opencontainers.image.description="FrankenPHP/Caddy Laravel Octane runtime base with Composer and Node" \
       org.opencontainers.image.source="https://github.com/flakolefluk/stratus" \
       org.opencontainers.image.licenses="Apache-2.0" \
-      org.opencontainers.image.base.name="docker.io/dunglas/frankenphp:1-php${PHP_VERSION}-bookworm" \
+      org.opencontainers.image.base.name="docker.io/dunglas/frankenphp:1-php${PHP_VERSION}-trixie" \
       dev.stratus.runtime="php-laravel" \
       dev.stratus.php.server="octane" \
       dev.stratus.php.version="${PHP_VERSION}" \

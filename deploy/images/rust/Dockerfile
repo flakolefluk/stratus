@@ -1,6 +1,6 @@
 # Laravel Rust build base: Rust 1.100 + Node 26 (Node 24 minimum supported).
 
-FROM rust:1.100-slim-bookworm
+FROM rust:1.100-slim-trixie
 
 RUN apt-get update \
     && apt-get upgrade -y --no-install-recommends \

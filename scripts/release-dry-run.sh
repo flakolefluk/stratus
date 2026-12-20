@@ -150,11 +150,11 @@ echo "    signed and attested 5 runtime images"
 
 : > "$TMP/base-refs.txt"
 for entry in \
-    "rust=rust:1.100-bookworm" \
-    "php-8.5-fpm=php:8.5-fpm-bookworm" \
-    "php-8.5-octane=php:8.5-octane-bookworm" \
-    "php-8.6-fpm=php:8.6-fpm-bookworm" \
-    "php-8.6-octane=php:8.6-octane-bookworm"; do
+    "rust=rust:1.100-trixie" \
+    "php-8.5-fpm=php:8.5-fpm-trixie" \
+    "php-8.5-octane=php:8.5-octane-trixie" \
+    "php-8.6-fpm=php:8.6-fpm-trixie" \
+    "php-8.6-octane=php:8.6-octane-trixie"; do
     name="${entry%%=*}"
     spec="${entry#*=}"
     repo_part="${spec%%:*}"

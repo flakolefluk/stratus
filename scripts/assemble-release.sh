@@ -56,11 +56,11 @@ verify_reference "$IDENTITY" "$chart_reference"
 
 base_args=()
 for entry in \
-  "rust=${REGISTRY}/rust:1.100-bookworm" \
-  "php-8.5-fpm=${REGISTRY}/php:8.5-fpm-bookworm" \
-  "php-8.5-octane=${REGISTRY}/php:8.5-octane-bookworm" \
-  "php-8.6-fpm=${REGISTRY}/php:8.6-fpm-bookworm" \
-  "php-8.6-octane=${REGISTRY}/php:8.6-octane-bookworm"; do
+  "rust=${REGISTRY}/rust:1.100-trixie" \
+  "php-8.5-fpm=${REGISTRY}/php:8.5-fpm-trixie" \
+  "php-8.5-octane=${REGISTRY}/php:8.5-octane-trixie" \
+  "php-8.6-fpm=${REGISTRY}/php:8.6-fpm-trixie" \
+  "php-8.6-octane=${REGISTRY}/php:8.6-octane-trixie"; do
   name="${entry%%=*}"
   source="${entry#*=}"
   digest="$(docker buildx imagetools inspect --format '{{.Manifest.Digest}}' "$source" 2>/dev/null | tr -d '\r\n')"

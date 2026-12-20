@@ -2,7 +2,7 @@
 # Build from the repository root:
 #   docker build -f services/gateway/Dockerfile -t gateway:linux .
 
-FROM rust:1.100-bookworm AS builder
+FROM rust:1.100-trixie AS builder
 WORKDIR /app
 COPY Cargo.toml Cargo.lock* ./
 COPY crates/domain /app/crates/domain
@@ -11,7 +11,7 @@ WORKDIR /app/services/gateway
 RUN cargo build --release \
     && cp target/release/stratus-gateway /stratus-gateway
 
-FROM debian:bookworm-slim
+FROM debian:trixie-slim
 RUN apt-get update \
     && apt-get upgrade -y --no-install-recommends \
     && apt-get install -y --no-install-recommends ca-certificates \

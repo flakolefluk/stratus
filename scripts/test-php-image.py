@@ -66,8 +66,8 @@ def main() -> int:
     check("workdir: /workspace" in spec, "runtime spec workdir")
     check("port: 8080" in spec, "runtime spec port")
     check('user: "1000:1000"' in spec, "runtime spec user")
-    check('base_image: "ghcr.io/flakolefluk/stratus/php:{php_version}-fpm-bookworm"' in spec, "runtime spec base image template")
-    check('octane_base_image: "ghcr.io/flakolefluk/stratus/php:{php_version}-octane-bookworm"' in spec, "runtime spec octane base image template")
+    check('base_image: "ghcr.io/flakolefluk/stratus/php:{php_version}-fpm-trixie"' in spec, "runtime spec base image template")
+    check('octane_base_image: "ghcr.io/flakolefluk/stratus/php:{php_version}-octane-trixie"' in spec, "runtime spec octane base image template")
     check('base_image_manifest_key: "php-{php_version}-{server}"' in spec, "runtime spec base image manifest key")
     check("STRATUS_BASE_IMAGE_MANIFEST" in spec, "runtime spec documents base image manifest pin")
     check("env: PHP_RUNTIME" in spec, "runtime spec runtime toggle")
@@ -83,8 +83,8 @@ def main() -> int:
     check("ARG NODE_VERSION=26" in dockerfile, "Dockerfile default NODE_VERSION")
     check(f"ARG PHP_VERSION={fixture['default_php_version']}" in dockerfile, "fixture default PHP matches Dockerfile")
     check(f"ARG NODE_VERSION={fixture['default_node_version']}" in dockerfile, "fixture default Node matches Dockerfile")
-    check("FROM php:${PHP_VERSION}-fpm-bookworm" in dockerfile, "Dockerfile base FROM")
-    check("docker.io/library/php:${PHP_VERSION}-fpm-bookworm" in dockerfile, "base image label")
+    check("FROM php:${PHP_VERSION}-fpm-trixie" in dockerfile, "Dockerfile base FROM")
+    check("docker.io/library/php:${PHP_VERSION}-fpm-trixie" in dockerfile, "base image label")
     check('dev.stratus.runtime="php-laravel"' in dockerfile, "runtime label")
     check('dev.stratus.php.version="${PHP_VERSION}"' in dockerfile, "PHP version label")
     check('dev.stratus.node.version="${NODE_VERSION}"' in dockerfile, "Node version label")
@@ -100,8 +100,8 @@ def main() -> int:
     check("redis-6.4.0RC3" in dockerfile and "redis-6.4.0RC3" in octane_dockerfile, "Dockerfiles build phpredis on PHP 8.6")
     check("docker-php-ext-install mbstring" in dockerfile and "docker-php-ext-install mbstring" in octane_dockerfile, "Dockerfiles install mbstring when PHP 8.6 omits it")
     check("libonig-dev" in dockerfile and "libonig-dev" in octane_dockerfile, "Dockerfiles install oniguruma for mbstring on PHP 8.6")
-    check("FROM dunglas/frankenphp:1-php${PHP_VERSION}-bookworm" in octane_dockerfile, "octane Dockerfile base FROM")
-    check("docker.io/dunglas/frankenphp:1-php${PHP_VERSION}-bookworm" in octane_dockerfile, "octane base image label")
+    check("FROM dunglas/frankenphp:1-php${PHP_VERSION}-trixie" in octane_dockerfile, "octane Dockerfile base FROM")
+    check("docker.io/dunglas/frankenphp:1-php${PHP_VERSION}-trixie" in octane_dockerfile, "octane base image label")
     check('dev.stratus.php.server="octane"' in octane_dockerfile, "octane server label")
     check("install-php-extensions" in octane_dockerfile, "octane installs PHP extensions")
     check("COPY php-entrypoint /usr/local/bin/php-entrypoint" in octane_dockerfile, "octane entrypoint copy")
@@ -190,15 +190,15 @@ def main() -> int:
         php_version = tag["php_version"]
         server = tag.get("server", "fpm")
         published = tag["published"]
-        check(published.endswith(f":{php_version}-{server}-bookworm"), f"published tag format: {published}")
+        check(published.endswith(f":{php_version}-{server}-trixie"), f"published tag format: {published}")
         spec_key = 'base_image: "' if server == "fpm" else 'octane_base_image: "'
         expected = spec.split(spec_key, 1)[1].split('"', 1)[0].replace("{php_version}", php_version)
         check(published == expected, f"runtime spec base image mismatch for {php_version}-{server}: {published} != {expected}")
         if server == "fpm":
-            check(tag["base_image"].endswith(f"php:{php_version}-fpm-bookworm"), f"base image tag: {tag['base_image']}")
+            check(tag["base_image"].endswith(f"php:{php_version}-fpm-trixie"), f"base image tag: {tag['base_image']}")
         else:
             check(
-                tag["base_image"].endswith(f"frankenphp:1-php{php_version}-bookworm"),
+                tag["base_image"].endswith(f"frankenphp:1-php{php_version}-trixie"),
                 f"octane base image tag: {tag['base_image']}",
             )
         check(
@@ -206,8 +206,8 @@ def main() -> int:
             "workflow matrix missing PHP 8.5/8.6 entries",
         )
         check(
-            f'"tag": "{php_version}-{server}-bookworm"' in workflow,
-            f"workflow matrix missing tag {php_version}-{server}-bookworm",
+            f'"tag": "{php_version}-{server}-trixie"' in workflow,
+            f"workflow matrix missing tag {php_version}-{server}-trixie",
         )
     check(f'"node_version": "{fixture["default_node_version"]}"' in workflow, "workflow matrix missing default Node")
 
@@ -243,8 +243,8 @@ def main() -> int:
     check("STRATUS_PHP_FORWARD_LOGS" in readme, "image README documents log forwarding")
     check("Dockerfile.octane" in readme and "PHP_RUNTIME" in readme, "image README documents Octane variant")
     check("OCTANE_WORKERS" in readme and "LARAVEL_CLOUD_OCTANE_WORKERS" in readme, "image README documents Octane workers")
-    check("8.5-fpm-bookworm" in images_readme and "8.6-fpm-bookworm" in images_readme, "deploy/images README matrix")
-    check("8.5-octane-bookworm" in images_readme, "deploy/images README documents Octane matrix")
+    check("8.5-fpm-trixie" in images_readme and "8.6-fpm-trixie" in images_readme, "deploy/images README matrix")
+    check("8.5-octane-trixie" in images_readme, "deploy/images README documents Octane matrix")
     check("deploy/images/php" in images_readme, "deploy/images README points at php image")
 
     # Phase 5 deploy-lifecycle fixture app snapshot.

@@ -16,7 +16,7 @@ versions:
   default: stable
   minimum: "1.99"
 
-base_image: "ghcr.io/flakolefluk/stratus/rust:1.100-bookworm"
+base_image: "ghcr.io/flakolefluk/stratus/rust:1.100-trixie"
 # Optional release-manifest digest pin: set STRATUS_BASE_IMAGE_MANIFEST to a
 # release-manifest.json and builds render `FROM <base_image>@sha256:<digest>`
 # using release.base_images.rust. STRATUS_BUILD_BASE_IMAGE still overrides the

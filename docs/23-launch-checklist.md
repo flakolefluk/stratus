@@ -11,7 +11,7 @@
   pushing `control-plane`/`operator`/`gateway`/`wake-proxy`/`mcp` (moving dev tag
   `main` + immutable full-commit `sha-<40 hex>` tags; version tags are
   reserved for future tagged releases) and base images
-  `rust:1.100-bookworm` + `php:{8.5,8.6}-{fpm,octane}-bookworm` to
+  `rust:1.100-trixie` + `php:{8.5,8.6}-{fpm,octane}-trixie` to
   `ghcr.io/flakolefluk/stratus/*` with SBOM/secret-scan artifacts and keyless
   attestations; the chart publishes unique `<chart>-dev.g<sha>` prereleases
   (loop 826/827/829, ADR-0008). Publishing and release procedures are
@@ -28,6 +28,12 @@
   `docker buildx imagetools create`, sign/attest/scan the merged manifest,
   and use scoped GHCR registry cache tags (`buildcache-*`, protected by GHCR
   cleanup; loop 849, 2026-12-20).
+- [x] Debian trixie base images and exception pruning: all base, service, and
+  local Dockerfiles plus published tags moved from bookworm to trixie
+  (`rust:1.100-trixie`, `php:{8.5,8.6}-{fpm,octane}-trixie`); trixie removes
+  the `zlib1g`, `zlib1g-dev`, `libsqlite3-0`, and `libaom3` no-fix exceptions,
+  leaving 24 (22 npm-bundled tar advisories + trixie-unfixed `libxml2` and
+  `linux-libc-dev`), all expiring 2027-03-18 (loop 851, 2026-12-20).
 - [x] **decision made (ADR-0012) — hardening and live private-registry proof
   done** Put Zot/BuildKit in the install path: bundled Zot + rootless
   BuildKit is the default for single-host/quickstart installs

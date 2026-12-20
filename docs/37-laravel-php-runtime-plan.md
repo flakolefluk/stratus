@@ -10,7 +10,12 @@
 > 8.5/8.6 FPM + Nginx + Composer + Node 24/26 matrix (26 default) with labels/extension
 > checks, `scripts/build-php-image.sh` local build/Zot/kind path,
 > `STRATUS_BUILD_BASE_IMAGE_PHP`, workflow SBOM/scan steps, and fixture
-> snapshot checks. Phase 2 (PHP Dockerfile/build plan) shipped in loop 783:
+> snapshot checks.
+> **Base image OS (2026-12-20, loop 851):** current base image tags use
+> Debian trixie (`...-fpm-trixie`, `...-octane-trixie`, and
+> `rust:1.100-trixie`). Historical loop notes below keep the `-bookworm` tags
+> that were current when those runs were recorded.
+ Phase 2 (PHP Dockerfile/build plan) shipped in loop 783:
 > Composer/npm commands, cache mounts, temporary non-secret build `.env`,
 > optional BuildKit secrets (`composer_auth`, `npm_token`), runtime config-cache
 > decision (`STRATUS_CONFIG_CACHE=runtime`, `STRATUS_PHP_CONFIG_CACHE=build`
@@ -229,7 +234,7 @@ versions:
     source: composer.json config.platform.php / require.php / app setting
   node: ["24", "26"]
 
-base_image: "ghcr.io/flakolefluk/stratus/php:{php_version}-fpm-bookworm"
+base_image: "ghcr.io/flakolefluk/stratus/php:{php_version}-fpm-trixie"
 workdir: /workspace
 port: 8080
 user: "1000:1000"
@@ -402,7 +407,7 @@ SIGTERM` because the upstream PHP-FPM image inherits `SIGQUIT`.
 **Octane (shipped loop 788):** the environment variable `PHP_RUNTIME` toggles
 the server mode (`fpm` default, `octane`); unsupported values are rejected with
 422 on build-plan/deploy and fail fast in the entrypoint. Octane selects the
-FrankenPHP/Caddy base variant (`ghcr.io/flakolefluk/stratus/php:{php_version}-octane-bookworm`,
+FrankenPHP/Caddy base variant (`ghcr.io/flakolefluk/stratus/php:{php_version}-octane-trixie`,
 built from `deploy/images/php/Dockerfile.octane`) and runs `php artisan
 octane:start --server="${OCTANE_SERVER:-frankenphp}" --host=0.0.0.0
 --port="${SERVER_PORT:-8080}" --workers=<n>` in place of Nginx + PHP-FPM. The
@@ -415,7 +420,7 @@ with `OCTANE_WORKERS` or the Laravel Cloud alias
 `LARAVEL_CLOUD_OCTANE_WORKERS` as an override (validated 1..512;
 `OCTANE_WORKERS` wins when both are set). `OCTANE_SERVER` overrides the
 `--server` flag. Internal knobs are filtered out of the rendered `.env`. The
-`-fpm-bookworm` variant remains the default for PHP builds.
+`-fpm-trixie` variant remains the default for PHP builds.
 
 ### 5.2 Env injection and resources
 
@@ -602,7 +607,7 @@ Stratus use `DATABASE_URL`/`REDIS_URL`. The plan:
    zero-downtime, wake latency.~~ (shipped loop 801: stock fixture requires
    `laravel/octane` ^2.28 and publishes `config/octane.php` +
    `public/frankenphp-worker.php`; live on kind with
-   `STRATUS_BUILD_BASE_IMAGE_PHP=...stratus/php:8.5-octane-bookworm`,
+   `STRATUS_BUILD_BASE_IMAGE_PHP=...stratus/php:8.5-octane-trixie`,
    `PHP_RUNTIME=octane`: default `workers=5 (memory 512MB)`,
    `OCTANE_WORKERS=7` -> `workers=7 (override)`, `/up` HTTP+HTTPS 200, `/`
    200, `/fixture` db_ok/migrate, 250/250 `/up` samples 200 across rollout,
@@ -749,8 +754,8 @@ not every legacy version or Octane at once.
   loop 799) are both proven live with no token in logs or images.
 - **Base-image distribution:** resolved in loop 826 — the repository is public
   and official images publish to GHCR under
-  `ghcr.io/flakolefluk/stratus/*` (`rust:1.100-bookworm`,
-  `php:{8.5,8.6}-{fpm,octane}-bookworm`, and the four runtime images) via the
+  `ghcr.io/flakolefluk/stratus/*` (`rust:1.100-trixie`,
+  `php:{8.5,8.6}-{fpm,octane}-trixie`, and the four runtime images) via the
   `Images` workflow; the dev harness can still use local Zot overrides via
   `STRATUS_BUILD_BASE_IMAGE` / `STRATUS_BUILD_BASE_IMAGE_PHP`.
 - **Existing blockers vs PHP:** v0.1 real-host acceptance, registry

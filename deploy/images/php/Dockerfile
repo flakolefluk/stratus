@@ -2,7 +2,7 @@
 # Stratus Laravel PHP base image: Nginx + PHP-FPM + Composer + Node.
 #
 # Build args:
-#   PHP_VERSION   8.6 (default) or 8.5  -> ghcr.io/flakolefluk/stratus/php:<version>-fpm-bookworm
+#   PHP_VERSION   8.6 (default) or 8.5  -> ghcr.io/flakolefluk/stratus/php:<version>-fpm-trixie
 #   NODE_VERSION  26 (default) or 24 (minimum)
 #
 # See deploy/images/php/README.md and docs/37-laravel-php-runtime-plan.md.
@@ -10,7 +10,7 @@
 ARG PHP_VERSION=8.6
 ARG NODE_VERSION=26
 
-FROM php:${PHP_VERSION}-fpm-bookworm
+FROM php:${PHP_VERSION}-fpm-trixie
 
 ARG PHP_VERSION
 ARG NODE_VERSION
@@ -19,7 +19,7 @@ LABEL org.opencontainers.image.title="Stratus PHP base image" \
       org.opencontainers.image.description="Nginx + PHP-FPM Laravel runtime base with Composer and Node" \
       org.opencontainers.image.source="https://github.com/flakolefluk/stratus" \
       org.opencontainers.image.licenses="Apache-2.0" \
-      org.opencontainers.image.base.name="docker.io/library/php:${PHP_VERSION}-fpm-bookworm" \
+      org.opencontainers.image.base.name="docker.io/library/php:${PHP_VERSION}-fpm-trixie" \
       dev.stratus.runtime="php-laravel" \
       dev.stratus.php.version="${PHP_VERSION}" \
       dev.stratus.node.version="${NODE_VERSION}" \
