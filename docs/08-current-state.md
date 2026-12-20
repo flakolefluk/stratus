@@ -1,6 +1,6 @@
 # Current state and session handoff
 
-> Snapshot: **2026-12-20** (loop 851). Local kind validation environment.
+> Snapshot: **2026-12-20** (loop 853). Local kind validation environment.
 > This file is the source of truth for resuming work after a context
 > compaction or a machine restart.
 
@@ -319,6 +319,21 @@
   port-forwards, rebuilt control plane/operator, `/up` 200, `/api/health` 200,
   staging HTTP/HTTPS 200; pre-existing `smoke` fixture pod is
   `ImagePullBackOff` (`smoke:local` absent from node after restart).
+- **852** superseded bookworm GHCR base/buildcache tags retired: extended
+  `ghcr-legacy-cleanup.py` with `plan-base`/`apply-base` (allowlist-only;
+  trixie/shared-buildcache/signature/unknown tags protected) and target choice
+  in `ghcr-cleanup.yml` + offline tests. Plan `50687141265` (7 delete, 206
+  kept), apply `50687218413` deleted `rust:1.100-bookworm`, the four PHP
+  `*-bookworm` base tags, and the two `buildcache-*-bookworm-*` tags across
+  `stratus/rust`/`stratus/php`; GHCR now holds only trixie base tags, shared
+  buildcache tags, and signatures/attestations (9 rust, 30 php).
+- **853** local dev aligned to trixie: pushed all trixie base tags to local
+  Zot 5050, updated `/tmp/start-cp-keyfile.sh` overrides to
+  `rust:1.100-trixie`/`php:8.6-fpm-trixie`, restarted control plane and
+  verified Siren build-plan `base_image=.../stratus/rust:1.100-trixie`. Repaired
+  `default/smoke` fixture (`smoke:local` scratch Go `/up` server as uid 65532
+  loaded into kind); all 6 default pods Running. Refreshed `docs/10` to a
+  loop-853 status-verified inventory and updated docs 07/08/19/20/23/38.
 
 ### State at this handoff
 
@@ -473,7 +488,7 @@
 - **Local install:** Linux release binaries for the four images are in
   `/Volumes/PortableSSD/stratus-linux-bin`; `make install-local` uses them to
   build `stratus/*:local` and install a second release. Rebuild them in a
-  `rust:1.100-bookworm` container if missing.
+  `rust:1.100-trixie` container if missing.
 - **CI disk note:** `make ci` refuses to run under ~4 GB free. When the target
   is on the SSD and host space is low, use
   `STRATUS_CI_SKIP_DISK_CHECK=1 STRATUS_CI_TARGET=/Volumes/PortableSSD/stratus-ci-target make ci`;
@@ -4810,9 +4825,9 @@ docker run -d --name stratus-buildkit --privileged -p 127.0.0.1:1234:1234 \
   --oci-worker-no-process-sandbox
 
 # Rust + Node base image (1.16 GB), pushed to Zot
-docker build -t localhost:5050/stratus/rust:1.100-bookworm deploy/images/rust
-docker push localhost:5050/stratus/rust:1.100-bookworm
-docker rmi localhost:5050/stratus/rust:1.100-bookworm   # free the local copy
+docker build -t localhost:5050/stratus/rust:1.100-trixie deploy/images/rust
+docker push localhost:5050/stratus/rust:1.100-trixie
+docker rmi localhost:5050/stratus/rust:1.100-trixie   # free the local copy
 
 # lean source copy (the repo's target/node_modules are huge)
 rsync -a --exclude target --exclude node_modules --exclude .git \
@@ -4825,7 +4840,7 @@ Start the control plane with:
 STRATUS_BUILDKIT_ADDR=tcp://127.0.0.1:1234 \
 STRATUS_BUILD_IN_CLUSTER=auto \
 STRATUS_SOURCE_ROOT=/tmp/siren-build-src \
-STRATUS_BUILD_BASE_IMAGE=host.docker.internal:5050/stratus/rust:1.100-bookworm
+STRATUS_BUILD_BASE_IMAGE=host.docker.internal:5050/stratus/rust:1.100-trixie
 ```
 
 Then `POST /api/environments/staging/deploy` with `{}` builds, pushes to Zot,
@@ -4860,7 +4875,7 @@ upgrade-path documentation (loop 769), and SBOM/secret-scan/release bundle
 attachment to chart and provider packaging (loop 770), the Siren 0.4 live
 rollout (loop 779), the v0.1 → v0.2 upgrade rehearsal (loop 771), and the
 Laravel PHP runtime Phase 0 abstraction (loop 780), Phase 1 base image
-matrix (loop 782; `stratus/php:8.5-fpm-bookworm` is in local Zot), Phase 2
+matrix (loop 782; local Zot now carries the trixie PHP tags, loop 853), Phase 2
 build plan/Dockerfile (loop 783), and Phase 3 runtime entrypoint (loop 784).
 Loop 796 shipped the Laravel PHP monorepo root-directory fixture
 (`root_directory` build-plan/Dockerfile/detection + live in-cluster deploy),
@@ -5734,10 +5749,13 @@ vertical slice.
 > Remaining items are owner/environment-bound: first real `v0.1.0` tag push
 > (owner decision), real-host cold install/acceptance, multi-node/HA
 > validation, public ACME/DNS credentials, and shared Reverb presence.
-> Follow-ups: npm adopting tar 8.x (drops the 22 tar exceptions), Debian fixes
-> for trixie `libxml2`/`linux-libc-dev`, and removal of stale `-bookworm` GHCR
-> base tags once the trixie push is verified. A fresh loop should exit with
-> `NO_UNBLOCKED_CANDIDATES` only if no candidate above is wanted.
+> Follow-ups (optional, not release blockers): npm adopting tar 8.x (drops
+> the 22 tar exceptions), Debian fixes for trixie `libxml2`/`linux-libc-dev`,
+> and Terraform provider release/listing once tags are approved. Legacy runtime
+> and bookworm base GHCR tags are retired; local Zot/launcher use trixie, all
+> 6 default pods are Running, and `docs/10` is refreshed to loop 853. A fresh
+> loop should exit with `NO_UNBLOCKED_CANDIDATES` only if no candidate above is
+> wanted.
 >
 > **Shipped at loop 845:** authenticated external-registry push/pull deploy
 > proof — fixed `registry::ensure_pull_secret` to use `string_data` (no

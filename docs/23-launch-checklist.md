@@ -72,11 +72,16 @@
   blocks with a fix, exceptions require justification and <=90-day expiry,
   malformed reports fail closed; offline tests + workflow assertions; loop
   840).
-- [x] Legacy GHCR tag cleanup tooling: `scripts/ghcr-legacy-cleanup.py`
-  (plan-first, protects base images/release tags/`main`/full SHAs) and
-  confirmation-guarded `workflow_dispatch` job in `ghcr-cleanup.yml`
-  (offline tests in `scripts/test-ghcr-cleanup.py`; execution still needs
-  owner go-ahead; loop 841).
+- [x] Legacy GHCR tag cleanup tooling and execution:
+  `scripts/ghcr-legacy-cleanup.py` plan-first runtime cleanup (`plan`/`apply
+  --confirm-delete-legacy`) and bookworm base cleanup (`plan-base`/`apply-base
+  --confirm-retire-bookworm-base-tags`), with a target-selector guarded
+  `workflow_dispatch` job in `ghcr-cleanup.yml` (offline tests in
+  `scripts/test-ghcr-cleanup.py`). Runtime legacy tags were retired in loops
+  841/850 (remaining `0.1.0`/`sha-9fa66d7` versions deleted) and superseded
+  bookworm base/buildcache tags in loop 852 (7 versions deleted; 206 kept).
+  GHCR now holds only current trixie base tags, shared buildcache tags, and
+  signatures/attestations.
 - [x] Local release dry run (`make release-dry-run`): works the complete
   release manifest/bundle path against a throwaway local Zot repository with
   local-key cosign and stubbed image manifests, then cleans up (loop 834;

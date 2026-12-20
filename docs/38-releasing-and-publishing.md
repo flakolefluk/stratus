@@ -61,8 +61,10 @@ release artifacts. New dev pushes never publish a chart-version tag.
   a GitHub Release. See section 5.
 - **`.github/workflows/ghcr-cleanup.yml`** is a manually dispatched,
   confirmation-guarded job that runs `scripts/ghcr-legacy-cleanup.py`; the
-  default dispatch is a read-only plan and deletion requires both `apply=true`
-  and the typed `delete-legacy-ghcr-tags` confirmation. See section 4.
+  `target` input selects `runtime-legacy` or `bookworm-base-tags`, the default
+  dispatch is a read-only plan, and deletion requires both `apply=true` and
+  the target's typed confirmation (`delete-legacy-ghcr-tags` or
+  `retire-bookworm-base-tags`). See section 4.
 
 ### 2.2 Changed-image detection
 
@@ -394,44 +396,67 @@ Pin installs with chart values `image.digest`, `operator.image.digest`,
 ## 4. Legacy GHCR tags
 
 Before the pre-release tag policy, `main` builds published `0.1.0`, `main`, and
-`sha-<short>` tags, and the chart published `0.1.0`. Those legacy tags are
-still in GHCR (for example `control-plane:0.1.0`, `charts/stratus:0.1.0`,
-short `sha-9346012`/`sha-9fa66d7`). They are **not releases**. Cleanup is
-tooled in `scripts/ghcr-legacy-cleanup.py` (offline-tested by
-`scripts/test-ghcr-cleanup.py`, wired into `make ci`/CI):
+`sha-<short>` tags, and the chart published `0.1.0`. Those legacy runtime tags
+were retired in loops 850/852; no legacy runtime `0.1.0` or short-`sha` tags
+remain. The move from Debian bookworm to trixie (loop 851) also left
+superseded bookworm base-image and buildcache tags, retired in loop 852.
+Cleanup is tooled in `scripts/ghcr-legacy-cleanup.py` (offline-tested by
+`scripts/test-ghcr-cleanup.py`, wired into `make ci`/CI) with two targets:
 
-- **Read-only plan (default):**
-  `python3 scripts/ghcr-legacy-cleanup.py plan` uses `GH_TOKEN`/`GITHUB_TOKEN`
+- **Runtime legacy plan/apply:** `plan` uses `GH_TOKEN`/`GITHUB_TOKEN`
   (`read:packages`) to list versions of the five runtime packages and
   `stratus/charts/stratus`, printing which versions would be deleted and why
-  each other version is kept.
-- **Guarded apply:**
-  `python3 scripts/ghcr-legacy-cleanup.py apply --confirm-delete-legacy`
-  deletes only versions whose tags are **all** removable legacy tags —
-  short lowercase `sha-<1..39 hex>` tags and `0.1.0` unless a `v0.1.0` git tag
-  exists. It still requires owner go-ahead and a token with `delete:packages`
-  (or `packages: write` for the workflow's `GITHUB_TOKEN`).
-- **Hard protections:** the base-image packages `stratus/rust` and
-  `stratus/php` are never queried or deleted; `main`, full 40-char
-  `sha-*` tags, untagged versions, unknown tags, and versions carrying any
-  protected tag (for example a digest also tagged `main`) are kept intact.
-  Release tags are discovered from `git tag -l 'v*'` (or passed with
-  `--release-tag vX.Y.Z`); if `v0.1.0` exists, `0.1.0` is protected too.
-- **Workflow dispatch:** `.github/workflows/ghcr-cleanup.yml` runs the plan by
-  default (`apply=false`). Applying requires `apply=true` and
-  `confirm=delete-legacy-ghcr-tags`; the job uses the pinned checkout with
-  `fetch-depth: 0` so release tags are visible and only `packages: write` +
-  `contents: read` permissions. Any deletion run must be reviewed by the owner
-  first; API errors abort non-zero.
-- **Execution record (owner-approved, 2026-12-18):** plan run
+  each other version is kept. `apply --confirm-delete-legacy` deletes only
+  versions whose tags are **all** removable legacy tags — short lowercase
+  `sha-<1..39 hex>` tags and `0.1.0` unless a `v0.1.0` git tag exists.
+  Base-image packages `stratus/rust` and `stratus/php` are never queried or
+  deleted; `main`, full 40-char `sha-*` tags, untagged versions, unknown tags,
+  and versions carrying any protected tag (for example a digest also tagged
+  `main`) are kept. Release tags are discovered from `git tag -l 'v*'` (or
+  passed with `--release-tag vX.Y.Z`); if `v0.1.0` exists, `0.1.0` is protected
+  too.
+- **Bookworm base plan/apply:** `plan-base` queries only `stratus/rust` and
+  `stratus/php` and lists versions whose every tag is an explicit superseded
+  bookworm allowlist tag — `X.Y-bookworm`, `X.Y-{fpm,octane}-bookworm`, or
+  `buildcache-*-bookworm-{amd64,arm64}`. `apply-base
+  --confirm-retire-bookworm-base-tags` deletes those versions only. Current
+  trixie tags, shared buildcache tags (`buildcache-amd64`/`-arm64`), signatures
+  and attestations (`sha256-*.sig`/`.att`), untagged versions, and unknown tags
+  are kept. A version carrying any protected tag is kept entirely.
+- **Workflow dispatch:** `.github/workflows/ghcr-cleanup.yml` takes `target`
+  (`runtime-legacy` default or `bookworm-base-tags`) plus `apply` and
+  `confirm`. It runs the read-only plan by default (`apply=false`). Applying
+  requires `apply=true` and the target's phrase: `delete-legacy-ghcr-tags`
+  (runtime) or `retire-bookworm-base-tags` (base). The job uses the pinned
+  checkout with `fetch-depth: 0` so release tags are visible and only
+  `packages: write` + `contents: read` permissions. Any deletion run must be
+  reviewed by the owner first; API errors abort non-zero.
+- **Execution record — runtime (owner-approved, 2026-12-18):** plan run
   **50319525485** found 6 removable versions; guarded apply run
   **50319640187** deleted them: `control-plane`, `operator`, `gateway`, and
   `wake-proxy` short-tag versions `sha-9346012`, `wake-proxy`
   `sha-5a0a7a2`, and the legacy chart version `charts/stratus:0.1.0`
-  (6 versions across 5 packages, 55 kept). Runtime `0.1.0`/`main` tags share
-  a protected `main` package version and therefore remain until the next
-  rebuild moves `main`; re-run plan/apply then to delete those legacy
-  versions. Base images and signature/attestation versions were untouched.
+  (6 versions across 5 packages, 55 kept).
+- **Execution record — runtime follow-up (2026-12-20, loop 850):** after
+  Images moved `main`, plan run **50648771140** found 3 removable versions
+  (`stratus/control-plane`, `stratus/operator`, `stratus/gateway` tagged
+  `sha-9fa66d7, 0.1.0`; 143 kept); apply run **50648866148** deleted them
+  (3 versions across 6 packages; `wake-proxy:0.1.0` shares its version digest
+  with `main` and stays protected; base images and signatures untouched).
+- **Execution record — bookworm base tags (2026-12-20, loop 852):** plan run
+  **50687141265** (`target=bookworm-base-tags`, `apply=false`) found **7
+  versions to delete, 206 kept**: `stratus/rust:1.100-bookworm` and
+  `stratus/php` `8.5-fpm-bookworm`, `8.6-fpm-bookworm`, `8.5-octane-bookworm`,
+  `8.6-octane-bookworm`, `buildcache-8.5-octane-bookworm-amd64`, and
+  `buildcache-8.5-octane-bookworm-arm64`; all current trixie tags, shared
+  buildcache tags, signatures/attestations, untagged versions, and unknown
+  tags were kept. Apply run **50687218413** (`apply=true`,
+  `confirm=retire-bookworm-base-tags`) deleted those 7 versions across 2
+  packages (206 kept). Verified on GHCR afterwards: `stratus/rust` has only
+  `1.100-trixie`, `buildcache-amd64`, `buildcache-arm64` plus 9 sig/att tags;
+  `stratus/php` has the four `*-trixie` tags, eight
+  `buildcache-*-trixie-{amd64,arm64}` tags, plus 30 sig/att tags; no
+  `-bookworm` base/buildcache tags remain.
 
 Do not delete toolchain base-image tags (`rust:1.100-trixie`,
 `php:*-trixie`) or signed image versions that a release manifest references.
@@ -578,10 +603,14 @@ scripts/cosign-release.sh verify-sbom ghcr.io/flakolefluk/stratus/control-plane@
   with a fix; exceptions need a package, justification, and <=90-day expiry;
   offline tests + workflow assertions; loop 840).
 - [x] Legacy GHCR cleanup tooling: plan-first `scripts/ghcr-legacy-cleanup.py`
-  (protects base images, `main`, full SHAs, and release tags; deletes only
-  all-legacy versions) plus confirmation-guarded `ghcr-cleanup.yml`
+  for runtime legacy tags (protects base images, `main`, full SHAs, and
+  release tags; deletes only all-legacy versions) and for superseded bookworm
+  base/buildcache tags (`plan-base`/`apply-base`, allowlist-only; current
+  trixie tags, shared buildcache tags, and signatures/attestations
+  protected), plus target-selector confirmation-guarded `ghcr-cleanup.yml`
   workflow_dispatch job, offline-tested in `scripts/test-ghcr-cleanup.py`
-  (loop 841).
+  (loops 841/852). Runtime follow-up and bookworm base cleanup were executed
+  in loops 850 and 852 (3 + 7 versions deleted; 143 + 206 kept).
 - [x] Images workflow dispatch ergonomics: `workflow_dispatch` accepts
   `images=<targets>` (`all` or individual runtime/base/PHP-tag/chart targets)
   and `force_all=true`; an empty dispatch diffs the HEAD commit instead of
@@ -595,11 +624,15 @@ scripts/cosign-release.sh verify-sbom ghcr.io/flakolefluk/stratus/control-plane@
 - [ ] First release run on a real `vX.Y.Z` tag and GHCR rehearsal of its
   published digests recorded in `docs/07`.
 - [ ] Real-host cold-install acceptance recorded in `docs/07`.
-- [ ] Run the legacy `0.1.0` GHCR cleanup fully before the first release:
+- [x] Run the legacy `0.1.0` GHCR cleanup fully before the first release:
   owner-approved apply run **50319640187** deleted 6 legacy versions (short
-  `sha-9346012`/`sha-5a0a7a2` snapshots and chart `0.1.0`); runtime `0.1.0`
-  tags still share protected `main` versions and need a follow-up cleanup
-  after each image's next rebuild moves `main`.
+  `sha-9346012`/`sha-5a0a7a2` snapshots and chart `0.1.0`); follow-up plan
+  **50648771140** / apply **50648866148** deleted the remaining 3 legacy
+  `control-plane`/`operator`/`gateway` versions (`sha-9fa66d7, 0.1.0`), and
+  base cleanup plan **50687141265** / apply **50687218413** deleted the 7
+  superseded bookworm base/buildcache versions. `wake-proxy:0.1.0` shares its
+  digest with `main` and stays protected; no legacy runtime or bookworm base
+  tags remain.
 
 ## Application registry vs platform images
 
@@ -641,4 +674,6 @@ trixie package set removes four documented bookworm no-fix exceptions
 (two trixie-unfixed packages and 22 npm-bundled `tar` advisories). The
 published image tag suffix changed from `-bookworm` to `-trixie`; runtime
 specs, release assembly/verification, chart defaults, and scripts use the new
-tags. Old `-bookworm` GHCR dev tags are no longer referenced by current specs.
+tags. The superseded `-bookworm` GHCR base/buildcache tags were retired in
+loop 852 (only trixie tags, shared buildcache tags, and signatures/
+attestations remain).

@@ -104,16 +104,23 @@ gateway 47, domain 37, MCP 7, CLI 5, client 5.
   Trivy scan of repository dependencies (CI) and pushed image digests
   (Images/Release); workflow wiring is asserted in
   `scripts/test-vuln-gate.py` and `scripts/test-release-publishing.py`.
-- `scripts/ghcr-legacy-cleanup.py` — plan-first legacy GHCR tag/version
-  cleanup via the GitHub Packages API: protects base images
-  (`stratus/rust`, `stratus/php`), `main`, full 40-char `sha-*` tags, and
-  versions matching local `vX.Y.Z` release tags; deletes only package
-  versions whose tags are all legacy short `sha-*`/`0.1.0` tags; `apply`
-  requires `--confirm-delete-legacy`. The `ghcr-cleanup.yml`
-  `workflow_dispatch` job defaults to the read-only plan and requires
-  `apply=true` + the typed confirmation phrase; offline tests in
+- `scripts/ghcr-legacy-cleanup.py` — plan-first GHCR version cleanup via the
+  GitHub Packages API with two guarded targets. `plan`/`apply
+  --confirm-delete-legacy` retire legacy runtime `0.1.0`/short-`sha-*`
+  versions and never query base-image packages (`stratus/rust`,
+  `stratus/php`); protects `main`, full 40-char `sha-*` tags, and versions
+  matching local `vX.Y.Z` release tags. `plan-base`/`apply-base
+  --confirm-retire-bookworm-base-tags` retire superseded bookworm base tags
+  from `stratus/rust` and `stratus/php` only when every tag is allowlisted
+  (`X.Y[-fpm|-octane]-bookworm` or `buildcache-*-bookworm-{amd64,arm64}`),
+  keeping current trixie tags, shared buildcache tags, signatures/
+  attestations, untagged versions, and unknown tags. The `ghcr-cleanup.yml`
+  `workflow_dispatch` job selects `target` (`runtime-legacy` or
+  `bookworm-base-tags`), defaults to the read-only plan, and requires
+  `apply=true` + the target's typed confirmation phrase; offline tests in
   `scripts/test-ghcr-cleanup.py` cover planning, release/base protection,
-  pagination, auth errors, apply guards, and workflow assertions.
+  allowlist classification, pagination, auth errors, apply guards, and
+  workflow assertions.
 - `scripts/test-release-publishing.py` — offline CI checks for release
   publishing, keyless signing/attestation, action pins, runtime-spec base-image
   manifest keys, and the `images.yml` `changes` selector. It executes the

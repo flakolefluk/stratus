@@ -14798,3 +14798,54 @@ all five runtime images; GHCR shows the new `-trixie` tags and updated
 **50651302758** failed only on control-plane `cargo fmt --check` after the
 shorter `trixie` strings changed line wrapping; fixed with `cargo fmt` in the
 follow-up commit.
+
+## Superseded bookworm GHCR base tags retired (2026-12-20, loop 852)
+
+Extended `scripts/ghcr-legacy-cleanup.py` with `plan-base`/`apply-base`
+commands (allowlist-only: `X.Y[-fpm|-octane]-bookworm` or
+`buildcache-*-bookworm-{amd64,arm64}`; current trixie tags, shared
+`buildcache-amd64`/`-arm64`, signatures/attestations, untagged and unknown tags
+kept) and a `target` choice with per-target confirmation phrase in
+`ghcr-cleanup.yml`. Offline fake-API tests cover base planning, mixed-version
+protection, confirmation refusal, apply and workflow guards;
+`scripts/test-ghcr-cleanup.py` passed and `check-action-pins` remains 85
+references (10 actions) in 6 files.
+
+- **Plan:** run **50687141265** (`target=bookworm-base-tags`, `apply=false`):
+  `base plan: 7 versions to delete, 206 kept`. Removable:
+  `stratus/rust` `1.100-bookworm`; `stratus/php` `8.5-fpm-bookworm`,
+  `8.6-fpm-bookworm`, `8.5-octane-bookworm`, `8.6-octane-bookworm`,
+  `buildcache-8.5-octane-bookworm-amd64`, and
+  `buildcache-8.5-octane-bookworm-arm64`.
+- **Apply:** run **50687218413** (`target=bookworm-base-tags`, `apply=true`,
+  `confirm=retire-bookworm-base-tags`): deleted those 7 versions across 2
+  packages; 206 versions kept.
+- **GHCR after:** `stratus/rust` tags `1.100-trixie`, `buildcache-amd64`,
+  `buildcache-arm64` + 9 sig/att; `stratus/php` tags the four `*-trixie` base
+  tags + eight `buildcache-*-trixie-{amd64,arm64}` tags + 30 sig/att. No
+  `-bookworm` base/buildcache tags remain; signatures/attestations untouched.
+
+## Local dev trixie alignment, smoke fixture, docs/10 refresh (2026-12-20, loop 853)
+
+- Built and pushed trixie base images to local Zot 5050:
+  `stratus/rust:1.100-trixie` (`sha256:29852797…`),
+  `stratus/php:8.6-fpm-trixie` (`sha256:38c5be55…`),
+  `8.5-fpm-trixie` (`sha256:be8055ea…`),
+  `8.5-octane-trixie` (`sha256:c296abdb…`), and
+  `8.6-octane-trixie` (`sha256:c6c3721f…`).
+- Updated `/tmp/start-cp-keyfile.sh` overrides to
+  `host.docker.internal:5050/stratus/rust:1.100-trixie` and
+  `host.docker.internal:5050/stratus/php:8.6-fpm-trixie`, restarted the control
+  plane, and verified `GET /api/applications/siren/build-plan` reports
+  `base_image=host.docker.internal:5050/stratus/rust:1.100-trixie`; `/up` 200.
+  Updated `docs/08` BuildKit setup/restart note and `.dev`-derived launcher.
+- Repaired the pre-existing `default/smoke` fixture pod: built a scratch image
+  with a static Go `/up` server on `:8080` running as uid 65532, loaded it as
+  `smoke:local` into the kind node, and recreated the pod. All **6 default
+  pods** are now Running/Ready (`smoke`, `staging`, `staging-reverb`, gateway,
+  postgres, valkey).
+- Refreshed `docs/10-feature-gap-inventory.md` from the loop-530 snapshot to a
+  status-verified loop-853 inventory (v0.1 host/DNS/owner gates, v0.3 done,
+  v1.0 multi-target done with HA/upstream/host-bound remainders, Trixie
+  supply-chain status, 24 exceptions, cleanup tool, non-goals). Updated
+  `docs/07/08/19/20/23/38`.

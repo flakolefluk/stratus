@@ -492,6 +492,8 @@
 | 849 | Native amd64/arm64 builds and registry build cache (2026-12-20) | 14704 |
 | 850 | Native build live validation, legacy GHCR cleanup follow-up, local stack restore (2026-12-20) | 14724 |
 | 851 | Debian trixie base images and vulnerability exception pruning (2026-12-20) | 14766 |
+| 852 | Superseded bookworm GHCR base/buildcache tags retired (2026-12-20) | 14802 |
+| 853 | Local dev trixie alignment, smoke fixture restore, docs/10 refresh (2026-12-20) | 14828 |
 
 The handoff and live state are in `docs/08-current-state.md`; the fleet
 runbook is `docs/14-agent-fleet-operations.md` and the failure-recovery runbook
