@@ -14787,5 +14787,14 @@ Verified offline: `vuln-gate --check-policy` (exceptions 24),
 `test-vuln-gate`, `test-php-image`, `test-release-publishing`,
 `test-release-dry-run`, `test-verify-release`, `test-secret-scan`,
 `test-ghcr-cleanup`, `check-action-pins`, YAML parse, `cargo fmt --check`,
-domain tests (64), control-plane lib tests (383). Images workflow push run
-validates the published trixie images and scans (follow-up).
+domain tests (64), control-plane lib tests (383). Push `Images` run
+**50651302715** then succeeded green (29/29 jobs): native amd64+arm64 builds,
+merged manifests, keyless signing/attestation, and Trivy scans passed for
+`rust:1.100-trixie`, all four `php:{8.5,8.6}-{fpm,octane}-trixie` tags, and
+all five runtime images; GHCR shows the new `-trixie` tags and updated
+`main` digests. Gate output: `control-plane`, `gateway`, `operator`, and `mcp`
+`findings=200 blocking=0 suppressed=0`; `rust` `suppressed=23`; `php`
+`suppressed=24` (all four tags; per-policy exceptions only). Push CI
+**50651302758** failed only on control-plane `cargo fmt --check` after the
+shorter `trixie` strings changed line wrapping; fixed with `cargo fmt` in the
+follow-up commit.

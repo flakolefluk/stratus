@@ -309,10 +309,16 @@
   `vuln-gate --check-policy`, `test-vuln-gate`, `test-php-image`,
   `test-release-publishing`, `test-release-dry-run`, `test-verify-release`,
   `test-secret-scan`, `test-ghcr-cleanup`, `check-action-pins`, YAML parse,
-  `cargo fmt --check`, domain 64, control-plane 383. Local kind stack
-  restored: port-forwards, rebuilt control plane/operator, `/up` 200,
-  `/api/health` 200, staging HTTP/HTTPS 200; pre-existing `smoke` fixture pod
-  is `ImagePullBackOff` (`smoke:local` absent from node after restart).
+  `cargo fmt --check`, domain 64, control-plane 383. Push `Images` run
+  `50651302715` green (29/29 jobs): `rust:1.100-trixie`, all four
+  `php:{8.5,8.6}-{fpm,octane}-trixie` tags, and all five runtime images built
+  natively, signed/attested, scanned and published; gate results
+  control-plane/gateway/operator/mcp suppressed=0, rust=23, php=24 (per policy).
+  Push CI `50651302758` failed only on control-plane `cargo fmt --check`;
+  formatted in the follow-up commit. Local kind stack restored:
+  port-forwards, rebuilt control plane/operator, `/up` 200, `/api/health` 200,
+  staging HTTP/HTTPS 200; pre-existing `smoke` fixture pod is
+  `ImagePullBackOff` (`smoke:local` absent from node after restart).
 
 ### State at this handoff
 

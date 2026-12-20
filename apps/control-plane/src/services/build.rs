@@ -845,9 +845,7 @@ mod tests {
     fn base_image_override_is_runtime_specific() {
         let lookup = |key: &str| match key {
             "STRATUS_BUILD_BASE_IMAGE" => Some("host.docker.internal:5050/stratus/rust:1.100-trixie".to_string()),
-            "STRATUS_BUILD_BASE_IMAGE_PHP" => {
-                Some("host.docker.internal:5050/stratus/php:8.5-fpm-trixie".to_string())
-            }
+            "STRATUS_BUILD_BASE_IMAGE_PHP" => Some("host.docker.internal:5050/stratus/php:8.5-fpm-trixie".to_string()),
             _ => None,
         };
 
