@@ -18,7 +18,7 @@ versions:
     legacy: ["8.3", "8.4"] # security-supported only; add for pinned apps
     default: "8.6" # stock Laravel 13 fixture verified on 8.6 (loop 808)
     source: composer.json config.platform.php / require.php / app setting
-  node: ["22", "24"]
+  node: ["24", "26"]
 
 base_image: "ghcr.io/flakolefluk/stratus/php:{php_version}-fpm-bookworm"
 octane_base_image: "ghcr.io/flakolefluk/stratus/php:{php_version}-octane-bookworm"

@@ -5,7 +5,7 @@
   "user": "1000:1000",
   "entrypoint": "/usr/local/bin/php-entrypoint",
   "default_php_version": "8.6",
-  "default_node_version": "22",
+  "default_node_version": "26",
   "extensions": [
     "bcmath",
     "ctype",
@@ -30,28 +30,28 @@
   "tags": [
     {
       "php_version": "8.5",
-      "node_version": "22",
+      "node_version": "26",
       "server": "fpm",
       "base_image": "docker.io/library/php:8.5-fpm-bookworm",
       "published": "ghcr.io/flakolefluk/stratus/php:8.5-fpm-bookworm"
     },
     {
       "php_version": "8.6",
-      "node_version": "22",
+      "node_version": "26",
       "server": "fpm",
       "base_image": "docker.io/library/php:8.6-fpm-bookworm",
       "published": "ghcr.io/flakolefluk/stratus/php:8.6-fpm-bookworm"
     },
     {
       "php_version": "8.5",
-      "node_version": "22",
+      "node_version": "26",
       "server": "octane",
       "base_image": "docker.io/dunglas/frankenphp:1-php8.5-bookworm",
       "published": "ghcr.io/flakolefluk/stratus/php:8.5-octane-bookworm"
     },
     {
       "php_version": "8.6",
-      "node_version": "22",
+      "node_version": "26",
       "server": "octane",
       "base_image": "docker.io/dunglas/frankenphp:1-php8.6-bookworm",
       "published": "ghcr.io/flakolefluk/stratus/php:8.6-octane-bookworm"

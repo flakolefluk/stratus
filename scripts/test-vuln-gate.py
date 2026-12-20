@@ -131,6 +131,7 @@ def main() -> int:
         "services/resource-manager/Dockerfile",
         "deploy/images/rust/Dockerfile",
         "deploy/images/php/Dockerfile",
+        "deploy/images/php/Dockerfile.octane",
         "deploy/images/local/control-plane.Dockerfile",
         "deploy/images/local/gateway.Dockerfile",
         "deploy/images/local/operator.Dockerfile",
@@ -139,7 +140,7 @@ def main() -> int:
     for relative in runtime_dockerfiles:
         text = (ROOT / relative).read_text()
         check("apt-get upgrade -y --no-install-recommends" in text, f"{relative} should upgrade Debian packages")
-    for relative in ("deploy/images/rust/Dockerfile", "deploy/images/php/Dockerfile"):
+    for relative in ("deploy/images/rust/Dockerfile", "deploy/images/php/Dockerfile", "deploy/images/php/Dockerfile.octane"):
         text = (ROOT / relative).read_text()
         check("npm install -g npm@12.2.3" in text, f"{relative} should upgrade bundled npm")
 

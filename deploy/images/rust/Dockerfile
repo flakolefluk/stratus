@@ -1,4 +1,4 @@
-# Laravel Rust build base: Rust 1.100 + Node 22.
+# Laravel Rust build base: Rust 1.100 + Node 26 (Node 24 minimum supported).
 
 FROM rust:1.100-slim-bookworm
 
@@ -10,7 +10,7 @@ RUN apt-get update \
         git \
         pkg-config \
         libssl-dev \
-    && curl -fsSL https://deb.nodesource.com/setup_22.x | bash - \
+    && curl -fsSL https://deb.nodesource.com/setup_26.x | bash - \
     && apt-get install -y --no-install-recommends nodejs \
     && npm install -g npm@12.2.3 \
     && npm cache clean --force \

@@ -7,11 +7,11 @@ Images published from the public repository to GHCR by
 
 | Image | Contents |
 |---|---|
-| `ghcr.io/flakolefluk/stratus/rust:1.100-bookworm` | Rust 1.100, cargo, Node 22, npm, git, ca-certificates |
-| `ghcr.io/flakolefluk/stratus/php:8.5-fpm-bookworm` | PHP 8.5 FPM, Nginx, Composer, Node 22, Laravel extensions (`php/`, v0.3) |
-| `ghcr.io/flakolefluk/stratus/php:8.6-fpm-bookworm` | PHP 8.6 FPM (default), Nginx, Composer, Node 22, Laravel extensions (`php/`, v0.3) |
-| `ghcr.io/flakolefluk/stratus/php:8.5-octane-bookworm` | PHP 8.5 FrankenPHP/Caddy Octane variant, Composer, Node 22, Laravel extensions (`php/`, v0.3) |
-| `ghcr.io/flakolefluk/stratus/php:8.6-octane-bookworm` | PHP 8.6 FrankenPHP/Caddy Octane variant (default), Composer, Node 22, Laravel extensions (`php/`, v0.3) |
+| `ghcr.io/flakolefluk/stratus/rust:1.100-bookworm` | Rust 1.100, cargo, Node 26, npm, git, ca-certificates |
+| `ghcr.io/flakolefluk/stratus/php:8.5-fpm-bookworm` | PHP 8.5 FPM, Nginx, Composer, Node 26, Laravel extensions (`php/`, v0.3) |
+| `ghcr.io/flakolefluk/stratus/php:8.6-fpm-bookworm` | PHP 8.6 FPM (default), Nginx, Composer, Node 26, Laravel extensions (`php/`, v0.3) |
+| `ghcr.io/flakolefluk/stratus/php:8.5-octane-bookworm` | PHP 8.5 FrankenPHP/Caddy Octane variant, Composer, Node 26, Laravel extensions (`php/`, v0.3) |
+| `ghcr.io/flakolefluk/stratus/php:8.6-octane-bookworm` | PHP 8.6 FrankenPHP/Caddy Octane variant (default), Composer, Node 26, Laravel extensions (`php/`, v0.3) |
 | `ghcr.io/flakolefluk/stratus/node:26-bookworm` | Post-v0.1 |
 | `ghcr.io/flakolefluk/stratus/python:3.14-bookworm` | Post-v0.1 |
 | `ghcr.io/flakolefluk/stratus/ruby:4.0-bookworm` | Post-v0.1 |

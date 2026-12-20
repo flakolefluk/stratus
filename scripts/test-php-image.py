@@ -62,7 +62,7 @@ def main() -> int:
     # Runtime spec matches the snapshot.
     check('supported: ["8.5", "8.6"]' in spec, "runtime spec should list PHP 8.5/8.6")
     check('default: "8.6"' in spec, "runtime spec default PHP version")
-    check('node: ["22", "24"]' in spec, "runtime spec should list Node 22/24")
+    check('node: ["24", "26"]' in spec, "runtime spec should list Node 24/26 (26 default)")
     check("workdir: /workspace" in spec, "runtime spec workdir")
     check("port: 8080" in spec, "runtime spec port")
     check('user: "1000:1000"' in spec, "runtime spec user")
@@ -80,7 +80,7 @@ def main() -> int:
     check("s.build ? 0 : 1" in spec, "runtime spec gates npm run build on scripts.build")
 
     # Dockerfile matrix and build arguments.
-    check("ARG NODE_VERSION=22" in dockerfile, "Dockerfile default NODE_VERSION")
+    check("ARG NODE_VERSION=26" in dockerfile, "Dockerfile default NODE_VERSION")
     check(f"ARG PHP_VERSION={fixture['default_php_version']}" in dockerfile, "fixture default PHP matches Dockerfile")
     check(f"ARG NODE_VERSION={fixture['default_node_version']}" in dockerfile, "fixture default Node matches Dockerfile")
     check("FROM php:${PHP_VERSION}-fpm-bookworm" in dockerfile, "Dockerfile base FROM")

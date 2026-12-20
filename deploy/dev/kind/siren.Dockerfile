@@ -2,7 +2,7 @@
 # Context: ../laravel-rust/siren
 #   docker build -f deploy/dev/kind/siren.Dockerfile -t siren:local ../laravel-rust/siren
 
-FROM node:22-bookworm AS assets
+FROM node:26-bookworm AS assets
 WORKDIR /app
 COPY package.json package-lock.json vite.config.ts tsconfig.json ./
 RUN npm ci
@@ -18,6 +18,7 @@ RUN cargo build --release
 
 FROM debian:bookworm-slim
 RUN apt-get update \
+    && apt-get upgrade -y --no-install-recommends \
     && apt-get install -y --no-install-recommends ca-certificates libssl3 tzdata \
     && rm -rf /var/lib/apt/lists/*
 

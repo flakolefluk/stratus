@@ -235,7 +235,7 @@ limits: 15 min wall clock, CPU/mem/disk, no host mounts, no runtime socket
 
 **Isolation:** no `/var/run/docker.sock`, no hostPath, `allowPrivilegeEscalation: false`, seccomp, read-only root where possible, egress allowlist, metadata endpoint blocked, gVisor/Kata option.
 
-**Base image matrix:** PHP 8.2–8.5; Node 22/24/26; Bun 1.3/1.4; Deno 2.9; Go 1.25–1.27; Python 3.10–3.14; Ruby 3.3/3.4/4.0; Rust stable. Build add-ons: FFmpeg, Chromium, LibreOffice, ImageMagick, etc. (install into the image, cached).
+**Base image matrix:** PHP 8.2–8.5; Node 24/26; Bun 1.3/1.4; Deno 2.9; Go 1.25–1.27; Python 3.10–3.14; Ruby 3.3/3.4/4.0; Rust stable. Build add-ons: FFmpeg, Chromium, LibreOffice, ImageMagick, etc. (install into the image, cached).
 
 **Acceptance tests:** stock Laravel, Laravel + Octane, private Composer repo, monorepo root, Node build, Python venv, Rails assets, Go binary, Rust release; malicious fixture (socket mount, metadata fetch, fork bomb) must fail closed.
 

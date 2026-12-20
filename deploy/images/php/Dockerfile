@@ -3,12 +3,12 @@
 #
 # Build args:
 #   PHP_VERSION   8.6 (default) or 8.5  -> ghcr.io/flakolefluk/stratus/php:<version>-fpm-bookworm
-#   NODE_VERSION  22 (default) or 24
+#   NODE_VERSION  26 (default) or 24 (minimum)
 #
 # See deploy/images/php/README.md and docs/37-laravel-php-runtime-plan.md.
 
 ARG PHP_VERSION=8.6
-ARG NODE_VERSION=22
+ARG NODE_VERSION=26
 
 FROM php:${PHP_VERSION}-fpm-bookworm
 

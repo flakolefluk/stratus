@@ -1,7 +1,7 @@
 # Build from the repository root:
 #   docker build -f apps/control-plane/Dockerfile -t stratus/control-plane .
 
-FROM node:22-bookworm AS assets
+FROM node:26-bookworm AS assets
 WORKDIR /app
 COPY apps/control-plane/package.json apps/control-plane/package-lock.json* ./
 RUN npm ci

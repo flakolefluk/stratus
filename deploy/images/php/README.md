@@ -7,12 +7,12 @@ Images are multi-arch (`linux/amd64`, `linux/arm64`) and run as `1000:1000` in
 
 | Tag | PHP | Node | Server |
 |---|---|---|---|
-| `ghcr.io/flakolefluk/stratus/php:8.5-fpm-bookworm` | 8.5 | 22 | Nginx + PHP-FPM |
-| `ghcr.io/flakolefluk/stratus/php:8.6-fpm-bookworm` | 8.6 | 22 | Nginx + PHP-FPM |
-| `ghcr.io/flakolefluk/stratus/php:8.5-octane-bookworm` | 8.5 | 22 | FrankenPHP/Caddy (Octane) |
-| `ghcr.io/flakolefluk/stratus/php:8.6-octane-bookworm` | 8.6 | 22 | FrankenPHP/Caddy (Octane) |
+| `ghcr.io/flakolefluk/stratus/php:8.5-fpm-bookworm` | 8.5 | 26 | Nginx + PHP-FPM |
+| `ghcr.io/flakolefluk/stratus/php:8.6-fpm-bookworm` | 8.6 | 26 | Nginx + PHP-FPM |
+| `ghcr.io/flakolefluk/stratus/php:8.5-octane-bookworm` | 8.5 | 26 | FrankenPHP/Caddy (Octane) |
+| `ghcr.io/flakolefluk/stratus/php:8.6-octane-bookworm` | 8.6 | 26 | FrankenPHP/Caddy (Octane) |
 
-`NODE_VERSION=24` is supported through the build arg for custom builds. The
+Node 24 is the minimum supported and Node 26 is the default; pass `--build-arg NODE_VERSION=24` for a custom Node 24 build. The
 Octane variant is `Dockerfile.octane` (based on the official FrankenPHP image);
 build it with `scripts/build-php-image.sh --server octane 8.6`.
 
@@ -25,7 +25,7 @@ compile `mbstring` when missing, and build `phpredis` 6.4.0RC3 from source when
 ## Build
 
 ```sh
-docker build --build-arg PHP_VERSION=8.6 --build-arg NODE_VERSION=22 \
+docker build --build-arg PHP_VERSION=8.6 --build-arg NODE_VERSION=26 \
   -t stratus/php:8.6-fpm-bookworm deploy/images/php
 ```
 

@@ -7,7 +7,7 @@
 > application create/update/import validation, Laravel detection, build-plan
 > selection, doctor dispatch, and CLI/MCP/OpenAPI/dashboard runtime surfaces.
 > Phase 1 (base image matrix) shipped in loop 782: `deploy/images/php` PHP
-> 8.5/8.6 FPM + Nginx + Composer + Node 22/24 matrix with labels/extension
+> 8.5/8.6 FPM + Nginx + Composer + Node 24/26 matrix (26 default) with labels/extension
 > checks, `scripts/build-php-image.sh` local build/Zot/kind path,
 > `STRATUS_BUILD_BASE_IMAGE_PHP`, workflow SBOM/scan steps, and fixture
 > snapshot checks. Phase 2 (PHP Dockerfile/build plan) shipped in loop 783:
@@ -227,7 +227,7 @@ versions:
     legacy: ["8.3", "8.4"]     # security-supported only; add for pinned apps
     default: "8.6"             # promoted loop 808 after stock Laravel 13 fixture passed
     source: composer.json config.platform.php / require.php / app setting
-  node: ["22", "24"]
+  node: ["24", "26"]
 
 base_image: "ghcr.io/flakolefluk/stratus/php:{php_version}-fpm-bookworm"
 workdir: /workspace
@@ -311,7 +311,7 @@ Add one Debian-based PHP image matrix, built multi-arch
 
 - PHP 8.5 and 8.6 FPM images, Debian bookworm (first slice 8.5, then 8.6;
   optional legacy 8.3/8.4 tags only for pinned apps).
-- Nginx (or Caddy/FrankenPHP variant later), Composer, Node 22/24 + npm/yarn,
+- Nginx (or Caddy/FrankenPHP variant later), Composer, Node 24/26 + npm/yarn,
   git/curl/certs, `libpq`/MySQL clients.
 - Extensions: `bcmath`, `ctype`, `curl`, `dom`, `exif`, `fileinfo`, `gd`,
   `intl`, `mbstring`, `openssl`, `pcntl`, `pdo_pgsql`, `pdo_mysql`, `pgsql`,

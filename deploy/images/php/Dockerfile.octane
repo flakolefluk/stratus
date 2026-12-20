@@ -4,12 +4,12 @@
 #
 # Build args:
 #   PHP_VERSION   8.6 (default) or 8.5  -> ghcr.io/flakolefluk/stratus/php:<version>-octane-bookworm
-#   NODE_VERSION  22 (default) or 24
+#   NODE_VERSION  26 (default) or 24 (minimum)
 #
 # See deploy/images/php/README.md and docs/37-laravel-php-runtime-plan.md.
 
 ARG PHP_VERSION=8.6
-ARG NODE_VERSION=22
+ARG NODE_VERSION=26
 
 FROM dunglas/frankenphp:1-php${PHP_VERSION}-bookworm
 
@@ -31,6 +31,7 @@ ENV DEBIAN_FRONTEND=noninteractive
 
 RUN set -eux; \
     apt-get update; \
+    apt-get upgrade -y --no-install-recommends; \
     apt-get install -y --no-install-recommends \
         ca-certificates \
         curl \
@@ -42,6 +43,8 @@ RUN set -eux; \
         libonig-dev; \
     curl -fsSL "https://deb.nodesource.com/setup_${NODE_VERSION}.x" | bash -; \
     apt-get install -y --no-install-recommends nodejs; \
+    npm install -g npm@12.2.3; \
+    npm cache clean --force; \
     install-php-extensions \
         bcmath \
         exif \

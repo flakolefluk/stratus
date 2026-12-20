@@ -41,7 +41,7 @@ npm run build
 cargo build --release
 ```
 
-- Toolchain: Rust 1.99+ (Siren `rust-version = "1.99"`; Phase 0 used 1.100.1), Node 22/24/26.
+- Toolchain: Rust 1.99+ (Siren `rust-version = "1.99"`; Phase 0 used 1.100.1), Node 24/26.
 - Output: `target/release/siren` (the package name).
 - Frontend: Vite Plus (`vp build`) via `npm run build`; assets land in `public/build/`.
 - Cache: `~/.cargo/registry`, `~/.cargo/git`, and `target/` must be BuildKit cache mounts. Phase 0 saw **5.8 GB** of shared cache; set a per-app cache quota and a GC job.

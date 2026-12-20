@@ -48,7 +48,7 @@ impl BuildRuntime {
     pub fn laravel_rust() -> Self {
         Self::LaravelRust {
             rust_version: "1.100".to_string(),
-            node_version: "22".to_string(),
+            node_version: "26".to_string(),
         }
     }
 
@@ -59,7 +59,7 @@ impl BuildRuntime {
     pub fn laravel_php_with(php_version: impl Into<String>, server: PhpServer) -> Self {
         Self::LaravelPhp {
             php_version: php_version.into(),
-            node_version: "22".to_string(),
+            node_version: "26".to_string(),
             server,
         }
     }

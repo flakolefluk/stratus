@@ -14663,3 +14663,23 @@ bundled `tar@7.5.22`), and the policy documents 27 explicit 90-day exceptions
 expire 2027-03-18). `scripts/test-vuln-gate.py` checks those exceptions and
 the Dockerfile npm upgrade. Offline checks passed (`vuln-gate --check-policy`,
 `test-vuln-gate.py`, `test-release-publishing.py`, `make docs-check`).
+
+## Node 24 minimum, Node 26 default (2026-12-19)
+
+The build bases had kept Node 22 from the original scaffold because it was the
+current LTS at the time; Node 22 is now maintenance-only, so Node 24 is the
+minimum supported runtime and Node 26 is the default where available
+(`deb.nodesource.com/setup_26.x` 26.15.1 and `node:26-bookworm` verified
+available).
+
+Updated: `deploy/images/rust/Dockerfile` (NodeSource 26.x),
+`deploy/images/php/Dockerfile` + `Dockerfile.octane` (`ARG NODE_VERSION=26`,
+24 supported; Octane also got the apt upgrade + npm 12.2.3 fix), the Images
+PHP matrix + expected-images fixture, `packages/runtime-specs/php-laravel.yaml`
+(`node: ["24","26"]`), `scripts/build-php-image.sh`, `crates/domain` build
+defaults, `apps/control-plane/Dockerfile` + `deploy/dev/kind/siren.Dockerfile`
+(`node:26-bookworm`), control-plane `engines` (`^24.11.0 || >=26.0.0`) and
+`@types/node` 26, plus docs/READMEs. Verified: `types:check`, `npm run build`,
+`test-php-image.py`, `test-vuln-gate.py`, `test-release-publishing.py`,
+`vuln-gate --check-policy`, `cargo test --manifest-path crates/domain/Cargo.toml`
+(64 passed), `make docs-check`.

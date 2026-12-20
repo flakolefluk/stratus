@@ -6,7 +6,7 @@
 #   scripts/build-php-image.sh 8.6                   # one version (8.6 is the default runtime)
 #   scripts/build-php-image.sh --push 8.5            # also push to Zot
 #   scripts/build-php-image.sh --push --load-kind 8.5 8.6
-#   scripts/build-php-image.sh --node 24 8.5         # Node 24 variant
+#   scripts/build-php-image.sh --node 24 8.5         # Node 24 minimum variant (default is 26)
 #   scripts/build-php-image.sh --server octane 8.5   # FrankenPHP/Octane base variant
 #
 # Environment overrides:
@@ -17,7 +17,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 ZOT="${STRATUS_ZOT_ADDR:-127.0.0.1:5050}"
 KIND_CLUSTER="${STRATUS_KIND_CLUSTER:-stratus}"
-NODE_VERSION="22"
+NODE_VERSION="26"
 SERVER="fpm"
 PUSH=0
 LOAD_KIND=0
@@ -54,7 +54,7 @@ fi
 
 case "$NODE_VERSION" in
   22|24) ;;
-  *) echo "unsupported NODE_VERSION=$NODE_VERSION (expected 22 or 24)" >&2; exit 2 ;;
+  *) echo "unsupported NODE_VERSION=$NODE_VERSION (expected 24 or 26)" >&2; exit 2 ;;
 esac
 
 case "$SERVER" in

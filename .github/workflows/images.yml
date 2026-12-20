@@ -75,28 +75,28 @@ jobs:
           PHP_ENTRIES = {
               "8.5-fpm": {
                   "php_version": "8.5",
-                  "node_version": "22",
+                  "node_version": "26",
                   "server": "fpm",
                   "dockerfile": "deploy/images/php/Dockerfile",
                   "tag": "8.5-fpm-bookworm",
               },
               "8.6-fpm": {
                   "php_version": "8.6",
-                  "node_version": "22",
+                  "node_version": "26",
                   "server": "fpm",
                   "dockerfile": "deploy/images/php/Dockerfile",
                   "tag": "8.6-fpm-bookworm",
               },
               "8.5-octane": {
                   "php_version": "8.5",
-                  "node_version": "22",
+                  "node_version": "26",
                   "server": "octane",
                   "dockerfile": "deploy/images/php/Dockerfile.octane",
                   "tag": "8.5-octane-bookworm",
               },
               "8.6-octane": {
                   "php_version": "8.6",
-                  "node_version": "22",
+                  "node_version": "26",
                   "server": "octane",
                   "dockerfile": "deploy/images/php/Dockerfile.octane",
                   "tag": "8.6-octane-bookworm",
