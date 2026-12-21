@@ -14,6 +14,9 @@ data:
   STRATUS_KMS_TRANSIT_KEY: {{ .Values.secrets.kms.transitKey | quote }}
   {{- end }}
   STRATUS_DEFAULT_REGION: "us-east-1"
+  # The local gateway (SNI certificates and roll) lives in the release
+  # namespace, which can differ from the tenant namespace in STRATUS_NAMESPACE.
+  STRATUS_GATEWAY_NAMESPACE: {{ include "stratus.namespace" . | quote }}
   STRATUS_REGISTRY: {{ default (printf "%s-registry.%s.svc.cluster.local:5000" (include "stratus.fullname" .) (include "stratus.namespace" .)) .Values.registry.url | quote }}
   {{- if .Values.registry.enabled }}
   STRATUS_REGISTRY_INSECURE: "true"

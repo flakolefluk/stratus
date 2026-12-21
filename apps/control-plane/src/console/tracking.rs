@@ -182,6 +182,14 @@ pub async fn route_alerts() -> laravel::Result<()> {
     track("route_alerts", super::maintenance::route_alerts_scheduled()).await
 }
 
+pub async fn backfill_certificates() -> laravel::Result<()> {
+    track(
+        "backfill_certificates",
+        super::maintenance::backfill_certificates_scheduled(),
+    )
+    .await
+}
+
 pub async fn log_drains() -> laravel::Result<()> {
     track("log_drains", super::maintenance::log_drains_scheduled()).await
 }

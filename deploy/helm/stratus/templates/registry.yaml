@@ -94,8 +94,14 @@ spec:
   selector:
     {{- include "stratus.selectorLabels" . | nindent 4 }}
     app.kubernetes.io/component: registry
+  {{- if .Values.registry.nodePort }}
+  type: NodePort
+  {{- end }}
   ports:
     - name: registry
       port: 5000
       targetPort: registry
+      {{- if .Values.registry.nodePort }}
+      nodePort: {{ .Values.registry.nodePort }}
+      {{- end }}
 {{- end }}

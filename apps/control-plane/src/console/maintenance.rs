@@ -774,16 +774,55 @@ pub async fn recover_deployments(
     let mut recovered = 0;
 
     for mut deployment in stale {
+        if deployment.status == "queued"
+            && crate::services::approvals::pending_for_deployment(deployment.id)
+                .await
+                .is_some()
+        {
+            continue;
+        }
+
+        let abandoned = deployment.clone();
         update!(deployment {
             status: stratus_domain::DeploymentState::Cancelled.as_str().to_string(),
             failure_reason: Some("deployment abandoned; the control plane restarted or the job stopped".to_string()),
             finished_at: Some(laravel::now()),
         })
         .await?;
+        crate::services::deployment::cleanup_build_artifacts(&abandoned).await;
         recovered += 1;
     }
 
     console.info(format!("{recovered} abandoned deployment(s) cancelled"));
+
+    Ok(())
+}
+
+/// Cancel non-terminal deployments left behind by a control-plane restart.
+/// Deployments waiting for a human approval are not abandoned and stay queued.
+pub async fn recover_abandoned_on_startup() -> laravel::Result<()> {
+    let deployments = Deployment::query().get().await?;
+    for mut deployment in deployments {
+        if !stratus_domain::DeploymentState::parse(&deployment.status).is_some_and(|state| !state.is_terminal()) {
+            continue;
+        }
+        if deployment.status == "queued"
+            && crate::services::approvals::pending_for_deployment(deployment.id)
+                .await
+                .is_some()
+        {
+            continue;
+        }
+
+        let stale = deployment.clone();
+        update!(deployment {
+            status: stratus_domain::DeploymentState::Cancelled.as_str().to_string(),
+            failure_reason: Some("deployment abandoned; the control plane restarted".to_string()),
+            finished_at: Some(laravel::now()),
+        })
+        .await?;
+        crate::services::deployment::cleanup_build_artifacts(&stale).await;
+    }
 
     Ok(())
 }
@@ -802,14 +841,30 @@ pub async fn recover_deployments_scheduled() -> laravel::Result<()> {
         .collect::<Vec<_>>();
 
     for mut deployment in stale {
+        if deployment.status == "queued"
+            && crate::services::approvals::pending_for_deployment(deployment.id)
+                .await
+                .is_some()
+        {
+            continue;
+        }
+
+        let stale = deployment.clone();
         update!(deployment {
             status: stratus_domain::DeploymentState::Cancelled.as_str().to_string(),
             failure_reason: Some("deployment abandoned; the control plane restarted or the job stopped".to_string()),
             finished_at: Some(laravel::now()),
         })
         .await?;
+        crate::services::deployment::cleanup_build_artifacts(&stale).await;
     }
 
+    Ok(())
+}
+
+/// Backfill missing TLS certificates for environment, preview, and Reverb hosts.
+pub async fn backfill_certificates_scheduled() -> laravel::Result<()> {
+    let _ = crate::services::certificates::backfill_routes().await;
     Ok(())
 }
 

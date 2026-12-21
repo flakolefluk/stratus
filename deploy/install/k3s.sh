@@ -44,21 +44,25 @@ fi
 echo "Waiting for k3s to be ready..."
 kubectl wait --for=condition=Ready node --all --timeout=120s
 
-# Bundled Zot serves plain HTTP on a cluster-internal Service. Containerd on
-# the node needs a mirror entry to pull tenant images from it; external
-# registry mode leaves node configuration untouched.
+# Bundled Zot is exposed on a NodePort so containerd on the node can reach it
+# by IP: k3s containerd cannot resolve cluster-DNS names for mirror endpoints.
+# External registry mode leaves node configuration untouched.
 if [ "${STRATUS_REGISTRY_MODE:-bundled}" = "bundled" ] && { [ "$(id -u)" = "0" ] || [ -n "${STRATUS_K3S_CONFIG_DIR:-}" ]; }; then
     k3s_config_dir="${STRATUS_K3S_CONFIG_DIR:-/etc/rancher/k3s}"
     registry_host="${RELEASE}-registry.${NAMESPACE}.svc.cluster.local:5000"
+    registry_node_port="${STRATUS_REGISTRY_NODE_PORT:-30500}"
+    node_ip="${STRATUS_NODE_IP:-$(hostname -I 2>/dev/null | awk '{print $1}')}"
+    [ -n "$node_ip" ] || node_ip="127.0.0.1"
+    registry_endpoint="http://${node_ip}:${registry_node_port}"
     registries="$k3s_config_dir/registries.yaml"
     if [ -d "$k3s_config_dir" ] && [ ! -f "$registries" ]; then
         cat > "$registries" <<YAML
 mirrors:
   "${registry_host}":
     endpoint:
-      - "http://${registry_host}"
+      - "${registry_endpoint}"
 YAML
-        echo "Configured containerd HTTP mirror for bundled registry ${registry_host}..."
+        echo "Configured containerd HTTP mirror for bundled registry ${registry_host} via ${registry_endpoint}..."
         if [ -z "${STRATUS_K3S_CONFIG_DIR:-}" ] && command -v systemctl >/dev/null 2>&1; then
             systemctl restart k3s || true
             kubectl wait --for=condition=Ready node --all --timeout=180s || true

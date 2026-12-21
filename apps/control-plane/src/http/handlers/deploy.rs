@@ -480,16 +480,9 @@ async fn deploy(
         &applied_variables,
         &crate::services::config_staging::pending(&environment),
     );
-    let secret_keys =
-        if stratus_domain::RuntimeKind::parse(&application.runtime) == Some(stratus_domain::RuntimeKind::LaravelPhp) {
-            let secrets = crate::services::secrets::EnvironmentSecrets::with_client(
-                cluster.client.clone(),
-                cluster.namespace.clone(),
-            );
-            crate::services::environments::env_from_secret_keys(&secrets, &environment.slug, &spec).await
-        } else {
-            Vec::new()
-        };
+    let secrets =
+        crate::services::secrets::EnvironmentSecrets::with_client(cluster.client.clone(), cluster.namespace.clone());
+    let secret_keys = crate::services::environments::env_from_secret_keys(&secrets, &environment.slug, &spec).await;
     let manifest_path = if base_image_override(&application.runtime, |key| std::env::var(key).ok()).is_some() {
         None
     } else {
@@ -505,6 +498,15 @@ async fn deploy(
         if let Err(error) = result {
             return Err((StatusCode::UNPROCESSABLE_ENTITY, error).into_response());
         }
+    }
+
+    // Laravel Rust has no separate key-generation step: inject a per-environment
+    // key into the environment Secret when the user did not provide one.
+    if stratus_domain::RuntimeKind::parse(&application.runtime) != Some(stratus_domain::RuntimeKind::LaravelPhp)
+        && let Err(error) =
+            crate::services::environments::ensure_app_key(&secrets, &environment.slug, &variables, &secret_keys).await
+    {
+        return Err((StatusCode::SERVICE_UNAVAILABLE, error).into_response());
     }
 
     let commit = match form
@@ -800,6 +802,8 @@ async fn start_deployment(
 
         if let Err(error) = crate::services::audit::with_actor("system:deploy".to_string(), job.run()).await {
             tracing::error!(%error, deployment_id, "deploy job failed");
+        } else {
+            crate::services::certificates::kick_backfill();
         }
     });
 

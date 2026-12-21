@@ -193,7 +193,12 @@ pub async fn store_web(application: Application, Valid(form): Valid<CreateQueue>
     let max_workers = form.max_workers.unwrap_or(1);
     let min_workers = form.min_workers.unwrap_or(1).min(max_workers);
     let queue_name = form.queue_name.clone().unwrap_or_else(|| "default".to_string());
-    let queue_command = default_queue_command(&application.runtime, &queue_name, form.command.clone());
+    let queue_command = default_queue_command(
+        &application.runtime,
+        &application.slug,
+        &queue_name,
+        form.command.clone(),
+    );
 
     let mut spec = json!({
         "application": application.slug,
@@ -262,7 +267,12 @@ pub async fn store(
     let max_workers = form.max_workers.unwrap_or(1);
     let min_workers = form.min_workers.unwrap_or(1).min(max_workers);
     let queue_name = form.queue_name.clone().unwrap_or_else(|| "default".to_string());
-    let queue_command = default_queue_command(&application.runtime, &queue_name, form.command.clone());
+    let queue_command = default_queue_command(
+        &application.runtime,
+        &application.slug,
+        &queue_name,
+        form.command.clone(),
+    );
 
     let mut spec = json!({
         "application": application.slug,
@@ -383,9 +393,23 @@ pub async fn update(Params(queue): Params<String>, Valid(form): Valid<UpdateQueu
 /// Explicit worker command wins; otherwise use the runtime's default
 /// (`php artisan queue:work --queue=<name>` for Laravel PHP, `./app
 /// queue:work` in the operator for Laravel Rust).
-fn default_queue_command(runtime: &str, queue_name: &str, explicit: Option<Vec<String>>) -> Vec<String> {
+fn default_queue_command(
+    runtime: &str,
+    application: &str,
+    queue_name: &str,
+    explicit: Option<Vec<String>>,
+) -> Vec<String> {
     if let Some(command) = explicit.filter(|command| !command.is_empty()) {
         return command;
+    }
+    if crate::services::runtime_commands::queue_command(runtime, queue_name).is_none() {
+        // Laravel Rust installs the binary under /usr/local/bin; the worker
+        // command mirrors the runtime spec's queue:work default.
+        return vec![
+            format!("/usr/local/bin/{application}"),
+            "queue:work".to_string(),
+            format!("--queue={queue_name}"),
+        ];
     }
     crate::services::runtime_commands::queue_command(runtime, queue_name).unwrap_or_default()
 }
@@ -918,20 +942,20 @@ mod tests {
     #[test]
     fn queue_commands_default_by_runtime_and_keep_explicit_overrides() {
         assert_eq!(
-            default_queue_command("php-laravel", "notifications", None),
+            default_queue_command("php-laravel", "siren", "notifications", None),
             vec!["php", "artisan", "queue:work", "--queue=notifications"]
         );
         assert_eq!(
-            default_queue_command("laravel-rust", "default", None),
-            Vec::<String>::new()
+            default_queue_command("laravel-rust", "siren", "default", None),
+            vec!["/usr/local/bin/siren", "queue:work", "--queue=default"]
         );
         let explicit = vec!["php".to_string(), "artisan".to_string(), "horizon".to_string()];
         assert_eq!(
-            default_queue_command("php-laravel", "default", Some(explicit.clone())),
+            default_queue_command("php-laravel", "siren", "default", Some(explicit.clone())),
             explicit
         );
         assert_eq!(
-            default_queue_command("php-laravel", "default", Some(vec![])),
+            default_queue_command("php-laravel", "siren", "default", Some(vec![])),
             vec!["php", "artisan", "queue:work", "--queue=default"]
         );
     }

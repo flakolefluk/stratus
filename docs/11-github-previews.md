@@ -35,7 +35,7 @@ the slug differs from the repo name.
 | `STRATUS_PREVIEW_BASE_ENV` | Environment whose resources are replicated | `production` |
 | `STRATUS_PREVIEW_IMAGE` | Image to run (usually the built app image) | none |
 | `STRATUS_PREVIEW_DATABASE_BRANCH` | Replicate Postgres into a preview database when `true`/`1` | off |
-| `STRATUS_PREVIEW_URL_SCHEME` / `STRATUS_PREVIEW_URL_PORT` | `APP_URL` injected into a preview | scheme `http`, no port |
+| `STRATUS_PREVIEW_URL_SCHEME` / `STRATUS_PREVIEW_URL_PORT` | `APP_URL` injected into a preview | scheme `https`, no port |
 | `STRATUS_PREVIEW_TTL_DAYS` | Delete unused previews after this many days | `7` |
 | `STRATUS_GITHUB_TOKEN` | Comment the preview URL on the pull request | unset (no comments) |
 | `STRATUS_GITHUB_API` | GitHub API base, for tests or GitHub Enterprise | `https://api.github.com` |

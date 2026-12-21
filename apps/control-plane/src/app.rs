@@ -44,6 +44,20 @@ pub fn configure() -> ApplicationBuilder {
                 api.append(track_http_metrics);
             });
         })
+        .booted(async |_| {
+            // A control plane restart abandons in-flight deploy tasks; cancel
+            // those rows and clean their build Jobs before the scheduler's
+            // next five-minute tick. Tests/dev without API auth skip this.
+            if std::env::var("STRATUS_AUTH_REQUIRED").is_ok_and(|value| value == "true" || value == "1") {
+                laravel::task::spawn(async {
+                    if let Err(error) = crate::console::maintenance::recover_abandoned_on_startup().await {
+                        tracing::warn!(%error, "startup deployment recovery failed");
+                    }
+                });
+            }
+            crate::services::certificates::kick_backfill();
+            Ok(())
+        })
 }
 
 /// Hosts trusted for absolute URL generation, extending the default `APP_URL`

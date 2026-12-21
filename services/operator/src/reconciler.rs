@@ -29,9 +29,10 @@ use crate::resources::{
     database_is_mysql, database_pvc_for, database_replica_deployment_for_with_promotion, database_replica_pvc_for,
     database_replica_service_for, database_secret_for, database_service_for, database_wake_deployment_for,
     database_wal_pvc_for, deployment_for_with_replicas, egress_network_policy_for, environment_for_preview,
-    merge_preview_secrets, pod_disruption_budget_for, queue_deployment_for, reverb_deployment_for, reverb_service_for,
-    schedule_wake_due, scheduled_replicas, scheduler_active, scheduler_cronjob_for, service_for, wake_proxy_role,
-    wake_proxy_role_binding, wake_proxy_service_account, within_awake_window,
+    environment_has_image, merge_preview_secrets, pod_disruption_budget_for, queue_deployment_for,
+    reverb_deployment_for, reverb_service_for, schedule_wake_due, scheduled_replicas, scheduler_active,
+    scheduler_cronjob_for, service_for, wake_proxy_role, wake_proxy_role_binding, wake_proxy_service_account,
+    within_awake_window,
 };
 
 /// Apply the shared wake-proxy identity into a namespace.
@@ -141,16 +142,21 @@ pub async fn reconcile_environment(environment: Arc<Environment>, ctx: Arc<Conte
     } else {
         None
     };
-    deployments
-        .patch(
-            &name,
-            &params,
-            &Patch::Apply(deployment_for_with_replicas(&environment, replicas)),
-        )
-        .await?;
+    let has_image = environment_has_image(&environment);
+    if has_image {
+        deployments
+            .patch(
+                &name,
+                &params,
+                &Patch::Apply(deployment_for_with_replicas(&environment, replicas)),
+            )
+            .await?;
+    } else if deployments.get_opt(&name).await?.is_some() {
+        deployments.delete(&name, &Default::default()).await?;
+    }
 
     let budgets: Api<PodDisruptionBudget> = Api::namespaced(ctx.client.clone(), &namespace);
-    let protected = replicas.is_none() || replicas.unwrap_or(0) > 1;
+    let protected = has_image && (replicas.is_none() || replicas.unwrap_or(0) > 1);
     if protected {
         budgets
             .patch(&name, &params, &Patch::Apply(pod_disruption_budget_for(&environment)))
@@ -991,13 +997,17 @@ pub async fn reconcile_queue(queue: Arc<Queue>, ctx: Arc<Context>) -> Result<Act
 
     let params = PatchParams::apply("stratus-operator").force();
     let deployments: Api<Deployment> = Api::namespaced(ctx.client.clone(), &namespace);
-    deployments
-        .patch(
-            &name,
-            &params,
-            &Patch::Apply(queue_deployment_for(&queue, &environment)),
-        )
-        .await?;
+    if environment_has_image(&environment) {
+        deployments
+            .patch(
+                &name,
+                &params,
+                &Patch::Apply(queue_deployment_for(&queue, &environment)),
+            )
+            .await?;
+    } else if deployments.get_opt(&name).await?.is_some() {
+        deployments.delete(&name, &Default::default()).await?;
+    }
 
     let ready = deployments
         .get_opt(&name)

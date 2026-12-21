@@ -739,7 +739,7 @@ always enforced.
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
-| `STRATUS_AUTH_REQUIRED` | `false` | Require bearer tokens on `/api` |
+| `STRATUS_AUTH_REQUIRED` | `false` (Helm chart sets `true`) | Require bearer tokens on `/api` and `/mcp` |
 | `STRATUS_DASHBOARD_PASSWORD` | `unset` | Dashboard password gate |
 | `STRATUS_API_RATE_LIMIT_PER_MINUTE` | `600` | Default per-token minute limit (0 disables) |
 | `STRATUS_TOKEN_ROTATION_GRACE_HOURS` | `24` | Old hash overlap after rotation (0 disables) |

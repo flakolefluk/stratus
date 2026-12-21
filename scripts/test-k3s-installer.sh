@@ -71,9 +71,9 @@ args_missing "--wait"
 args_contain "gateway.tls.enabled=true"
 args_contain "gateway.tls.secretName=stratus-console-tls"
 mkdir -p "$TMP/k3s"
-run_install STRATUS_K3S_CONFIG_DIR="$TMP/k3s"
+run_install STRATUS_K3S_CONFIG_DIR="$TMP/k3s" STRATUS_NODE_IP=203.0.113.10
 grep -Fq 'stratus-registry.stratus-system.svc.cluster.local:5000' "$TMP/k3s/registries.yaml"
-grep -Fq 'http://stratus-registry.stratus-system.svc.cluster.local:5000' "$TMP/k3s/registries.yaml"
+grep -Fq 'http://203.0.113.10:30500' "$TMP/k3s/registries.yaml"
 grep -Fxq -- "apply --server-side --force-conflicts -f https://github.com/cloudnative-pg/cloudnative-pg/releases/download/v1.25.1/cnpg-1.25.1.yaml" "$TMP/kubectl-log"
 grep -Fxq -- "apply -f https://github.com/cert-manager/cert-manager/releases/download/v1.17.1/cert-manager.yaml" "$TMP/kubectl-log"
 

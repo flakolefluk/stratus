@@ -37,12 +37,34 @@ const REVERB_KEYS: &[&str] = &[
     "PUSHER_SCHEME",
 ];
 
-fn namespace() -> String {
-    std::env::var("STRATUS_NAMESPACE").unwrap_or_else(|_| "default".to_string())
-}
-
 fn base_domain() -> String {
     std::env::var("STRATUS_BASE_DOMAIN").unwrap_or_else(|_| "apps.local".to_string())
+}
+
+/// Optional internal gateway host used by server-side broadcasts in local/dev
+/// clusters where the public WebSocket hostname is not resolvable from pods.
+/// Production leaves it unset and broadcasts through the public TLS host.
+fn internal_gateway_host() -> Option<String> {
+    std::env::var("STRATUS_REVERB_INTERNAL_HOST")
+        .ok()
+        .map(|host| host.trim().to_string())
+        .filter(|host| !host.is_empty())
+}
+
+fn public_scheme() -> String {
+    std::env::var("STRATUS_APP_URL_SCHEME")
+        .ok()
+        .map(|scheme| scheme.trim().to_ascii_lowercase())
+        .filter(|scheme| !scheme.is_empty())
+        .unwrap_or_else(|| "https".to_string())
+}
+
+fn public_port(scheme: &str) -> String {
+    std::env::var("STRATUS_APP_URL_PORT")
+        .ok()
+        .map(|port| port.trim().to_string())
+        .filter(|port| !port.is_empty())
+        .unwrap_or_else(|| if scheme == "https" { "443" } else { "80" }.to_string())
 }
 
 pub fn reverb_name(environment: &str) -> String {
@@ -260,26 +282,31 @@ fn normalize_origin(origin: &str) -> String {
 /// Matches Laravel Cloud by injecting both the `REVERB_*` (Laravel) and
 /// `PUSHER_*` (Pusher SDK) names.
 pub fn environment_variables(host: &str, app_id: &str, app_key: &str, app_secret: &str) -> BTreeMap<String, String> {
-    let gateway = format!("stratus-gateway.{}.svc.cluster.local", namespace());
+    let scheme = public_scheme();
+    let port = public_port(&scheme);
+    let (server_host, server_port, server_scheme) = match internal_gateway_host() {
+        Some(internal) => (internal, "80".to_string(), "http".to_string()),
+        None => (host.to_string(), port.clone(), scheme.clone()),
+    };
 
     BTreeMap::from([
         ("BROADCAST_CONNECTION".to_string(), "reverb".to_string()),
         ("REVERB_APP_ID".to_string(), app_id.to_string()),
         ("REVERB_APP_KEY".to_string(), app_key.to_string()),
         ("REVERB_APP_SECRET".to_string(), app_secret.to_string()),
-        ("REVERB_HOST".to_string(), gateway.clone()),
-        ("REVERB_PORT".to_string(), "80".to_string()),
-        ("REVERB_SCHEME".to_string(), "http".to_string()),
+        ("REVERB_HOST".to_string(), server_host.clone()),
+        ("REVERB_PORT".to_string(), server_port.clone()),
+        ("REVERB_SCHEME".to_string(), server_scheme.clone()),
         ("VITE_REVERB_APP_KEY".to_string(), app_key.to_string()),
         ("VITE_REVERB_HOST".to_string(), host.to_string()),
-        ("VITE_REVERB_PORT".to_string(), "80".to_string()),
-        ("VITE_REVERB_SCHEME".to_string(), "http".to_string()),
+        ("VITE_REVERB_PORT".to_string(), port.clone()),
+        ("VITE_REVERB_SCHEME".to_string(), scheme),
         ("PUSHER_APP_ID".to_string(), app_id.to_string()),
         ("PUSHER_APP_KEY".to_string(), app_key.to_string()),
         ("PUSHER_APP_SECRET".to_string(), app_secret.to_string()),
-        ("PUSHER_HOST".to_string(), gateway),
-        ("PUSHER_PORT".to_string(), "80".to_string()),
-        ("PUSHER_SCHEME".to_string(), "http".to_string()),
+        ("PUSHER_HOST".to_string(), server_host),
+        ("PUSHER_PORT".to_string(), server_port),
+        ("PUSHER_SCHEME".to_string(), server_scheme),
     ])
 }
 
@@ -335,6 +362,13 @@ pub async fn attach(
         reverb_env["REVERB_APP_ALLOWED_ORIGINS"] = json!(origins.join(","));
     }
 
+    let mut hosts = vec![host.clone()];
+    if let Some(internal) = internal_gateway_host()
+        && !hosts.contains(&internal)
+    {
+        hosts.push(internal);
+    }
+
     resources
         .apply(
             "Reverb",
@@ -346,7 +380,7 @@ pub async fn attach(
                 "port": REVERB_PORT,
                 "replicas": replicas,
                 "env": reverb_env,
-                "hosts": [host],
+                "hosts": hosts,
             }),
         )
         .await?;
@@ -357,6 +391,8 @@ pub async fn attach(
             &environment_variables(&host, &app_id, &app_key, &app_secret),
         )
         .await?;
+
+    crate::services::certificates::kick_backfill();
 
     status(scope, environment).await
 }
@@ -544,12 +580,18 @@ mod tests {
         assert_eq!(variables["REVERB_APP_SECRET"], "secret_123");
         assert_eq!(variables["VITE_REVERB_APP_KEY"], "key_123");
         assert_eq!(variables["VITE_REVERB_HOST"], "ws.siren.local");
-        assert_eq!(variables["REVERB_SCHEME"], "http");
+        assert_eq!(variables["VITE_REVERB_PORT"], "443");
+        assert_eq!(variables["VITE_REVERB_SCHEME"], "https");
+        assert_eq!(variables["REVERB_HOST"], "ws.siren.local");
+        assert_eq!(variables["REVERB_PORT"], "443");
+        assert_eq!(variables["REVERB_SCHEME"], "https");
 
         assert_eq!(variables["PUSHER_APP_ID"], "10001");
         assert_eq!(variables["PUSHER_APP_KEY"], "key_123");
         assert_eq!(variables["PUSHER_APP_SECRET"], "secret_123");
-        assert_eq!(variables["PUSHER_SCHEME"], "http");
+        assert_eq!(variables["PUSHER_HOST"], "ws.siren.local");
+        assert_eq!(variables["PUSHER_PORT"], "443");
+        assert_eq!(variables["PUSHER_SCHEME"], "https");
     }
 
     #[test]

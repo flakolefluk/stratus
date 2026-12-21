@@ -18,7 +18,7 @@ use laravel::model::update;
 use serde_json::json;
 
 use crate::jobs::deploy::{DeployTarget, DeploymentStore};
-use crate::models::Deployment;
+use crate::models::{Application, Deployment, Environment};
 use crate::services::build::{BuildOutput, BuildPlan};
 use stratus_domain::DeploymentState;
 
@@ -112,6 +112,27 @@ pub fn with_duration(deployment: &Deployment) -> serde_json::Value {
     }
 
     value
+}
+
+/// Best-effort cleanup of a deployment's in-cluster build Job and supporting
+/// objects (cancel, failed build, or abandoned after a control-plane restart).
+pub async fn cleanup_build_artifacts(deployment: &Deployment) {
+    let Ok(environment) = Environment::find_or_fail(deployment.environment_id).await else {
+        return;
+    };
+    let Ok(application) = Application::find_or_fail(environment.application_id).await else {
+        return;
+    };
+    let Ok(cluster) = crate::services::clusters::for_environment(&environment).await else {
+        return;
+    };
+    let registry = std::env::var("STRATUS_REGISTRY").unwrap_or_else(|_| "stratus-registry:5000".to_string());
+    let image = deployment
+        .image
+        .clone()
+        .unwrap_or_else(|| format!("{}/{}:manual-{}", registry, application.slug, deployment.id));
+
+    crate::services::build_job::cleanup_orphan(&cluster.client, &cluster.namespace, &image).await;
 }
 
 #[derive(Debug, Default)]
@@ -382,39 +403,60 @@ impl DeployTarget for OperatorDeployTarget {
             })
             .unwrap_or_default();
 
-        // Deploy commands run before the rollout, so staged variables reach
-        // them here instead of through the spec.
+        // Deploy commands run before the rollout, so staged variables and
+        // resources reach them here instead of through the spec.
         if let Some(patch) = self.pending.get("env").and_then(serde_json::Value::as_object) {
             for (key, value) in patch {
                 match value.as_str() {
-                    Some(value) => match env.iter_mut().find(|variable| variable.name == *key) {
-                        Some(variable) => variable.value = Some(value.to_string()),
-                        None => env.push(EnvVar {
-                            name: key.clone(),
-                            value: Some(value.to_string()),
-                            ..Default::default()
-                        }),
-                    },
+                    Some(value) => {
+                        let value = crate::services::secrets_at_rest::open_value(value);
+                        match env.iter_mut().find(|variable| variable.name == *key) {
+                            Some(variable) => variable.value = Some(value),
+                            None => env.push(EnvVar {
+                                name: key.clone(),
+                                value: Some(value),
+                                ..Default::default()
+                            }),
+                        }
+                    }
                     None => env.retain(|variable| variable.name != *key),
                 }
             }
         }
 
-        let mut env_from = vec![EnvFromSource {
-            secret_ref: Some(SecretEnvSource {
-                name: format!("{}-secrets", self.environment),
-                optional: Some(true),
-            }),
-            ..Default::default()
-        }];
-        for resource in environment
+        let mut env_from = Vec::new();
+        if let Some(organization) = environment
             .data
-            .pointer("/spec/resources")
-            .and_then(serde_json::Value::as_array)
-            .into_iter()
-            .flatten()
-            .filter_map(serde_json::Value::as_str)
+            .pointer("/spec/organization")
+            .and_then(serde_json::Value::as_str)
+            .filter(|organization| !organization.is_empty())
         {
+            env_from.push(EnvFromSource {
+                secret_ref: Some(SecretEnvSource {
+                    name: format!("org-{organization}-secrets"),
+                    optional: Some(true),
+                }),
+                ..Default::default()
+            });
+        }
+        let mut resources: Vec<String> = Vec::new();
+        for list in [
+            environment
+                .data
+                .pointer("/spec/resources")
+                .and_then(serde_json::Value::as_array),
+            self.pending.get("resources").and_then(serde_json::Value::as_array),
+        ]
+        .into_iter()
+        .flatten()
+        {
+            for resource in list.iter().filter_map(serde_json::Value::as_str) {
+                if !resources.iter().any(|existing| existing == resource) {
+                    resources.push(resource.to_string());
+                }
+            }
+        }
+        for resource in resources {
             env_from.push(EnvFromSource {
                 secret_ref: Some(SecretEnvSource {
                     name: format!("{resource}-env"),
@@ -423,6 +465,13 @@ impl DeployTarget for OperatorDeployTarget {
                 ..Default::default()
             });
         }
+        env_from.push(EnvFromSource {
+            secret_ref: Some(SecretEnvSource {
+                name: format!("{}-secrets", self.environment),
+                optional: Some(true),
+            }),
+            ..Default::default()
+        });
 
         let stamp = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
@@ -544,7 +593,6 @@ impl DeployTarget for OperatorDeployTarget {
             }
             spec.insert("env".to_string(), serde_json::Value::Object(env));
         }
-        spec.insert("image".to_string(), json!(build.image));
         let applied_spec = self
             .environments()
             .get_opt(&self.environment)
@@ -552,6 +600,39 @@ impl DeployTarget for OperatorDeployTarget {
             .map_err(|error| error.to_string())?
             .and_then(|environment| environment.data.get("spec").cloned())
             .unwrap_or_else(|| json!({}));
+        // Existing environments created before platform defaults were injected
+        // pick them up on the next deploy; explicit env (applied or staged,
+        // including staged removals) always wins.
+        let primary_host = self
+            .pending
+            .get("hosts")
+            .and_then(serde_json::Value::as_array)
+            .or_else(|| applied_spec.get("hosts").and_then(serde_json::Value::as_array))
+            .and_then(|hosts| hosts.first())
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or_default();
+        if !primary_host.is_empty() {
+            let applied_env = applied_spec
+                .get("env")
+                .and_then(serde_json::Value::as_object)
+                .cloned()
+                .unwrap_or_default();
+            let pending_env = spec
+                .get("env")
+                .and_then(serde_json::Value::as_object)
+                .cloned()
+                .unwrap_or_default();
+            let mut env = pending_env;
+            for (key, value) in crate::services::environments::platform_env_defaults(primary_host) {
+                if !applied_env.contains_key(&key) && !env.contains_key(&key) {
+                    env.insert(key, json!(value));
+                }
+            }
+            if !env.is_empty() {
+                spec.insert("env".to_string(), serde_json::Value::Object(env));
+            }
+        }
+        spec.insert("image".to_string(), json!(build.image));
         if let Some(pull_secrets) =
             pull_secrets_for_image(&self.client, &self.namespace, &applied_spec, &build.image).await?
         {

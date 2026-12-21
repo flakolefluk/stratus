@@ -582,6 +582,76 @@ pub async fn env_from_secret_keys(
     keys
 }
 
+/// Public base URL for an environment's primary host. The scheme and optional
+/// port default to HTTPS/443; local dev overrides them for its HTTP gateway.
+pub fn app_url(host: &str) -> String {
+    let scheme = std::env::var("STRATUS_APP_URL_SCHEME")
+        .ok()
+        .map(|scheme| scheme.trim().to_ascii_lowercase())
+        .filter(|scheme| !scheme.is_empty())
+        .unwrap_or_else(|| "https".to_string());
+    let host = host.trim().trim_end_matches('.');
+
+    match std::env::var("STRATUS_APP_URL_PORT")
+        .ok()
+        .map(|port| port.trim().to_string())
+        .filter(|port| !port.is_empty())
+    {
+        Some(port) => format!("{scheme}://{host}:{port}"),
+        None => format!("{scheme}://{host}"),
+    }
+}
+
+/// Platform-injected production defaults. Explicit user variables override
+/// these; the deploy rollout fills any missing key for older environments.
+pub fn platform_env_defaults(host: &str) -> BTreeMap<String, String> {
+    BTreeMap::from([
+        ("APP_ENV".to_string(), "production".to_string()),
+        ("APP_DEBUG".to_string(), "false".to_string()),
+        ("APP_URL".to_string(), app_url(host)),
+    ])
+}
+
+/// Merge defaults into an env map without overwriting explicit values.
+pub fn merge_platform_env_defaults(env: &mut BTreeMap<String, String>, host: &str) {
+    for (key, value) in platform_env_defaults(host) {
+        env.entry(key).or_insert(value);
+    }
+}
+
+/// Generate a per-environment Laravel `APP_KEY` (`base64:<32 random bytes>`).
+pub fn generate_app_key() -> String {
+    use base64::Engine as _;
+    use rand::RngCore;
+
+    let mut bytes = [0u8; 32];
+    rand::rng().fill_bytes(&mut bytes);
+    format!("base64:{}", base64::engine::general_purpose::STANDARD.encode(bytes))
+}
+
+/// Whether an environment already has an `APP_KEY` in env or its Secret.
+pub fn has_app_key(variables: &BTreeMap<String, String>, secret_keys: &[String]) -> bool {
+    variables.get("APP_KEY").is_some_and(|value| !value.trim().is_empty())
+        || secret_keys.iter().any(|key| key == "APP_KEY")
+}
+
+/// Generate and store an `APP_KEY` in `<environment>-secrets` when absent.
+/// Returns true when a new key was written.
+pub async fn ensure_app_key(
+    secrets: &crate::services::secrets::EnvironmentSecrets,
+    environment: &str,
+    variables: &BTreeMap<String, String>,
+    secret_keys: &[String],
+) -> Result<bool, String> {
+    if has_app_key(variables, secret_keys) {
+        return Ok(false);
+    }
+
+    let values = BTreeMap::from([("APP_KEY".to_string(), generate_app_key())]);
+    secrets.apply(environment, &values).await?;
+    Ok(true)
+}
+
 /// Resolve one environment variable: explicit `spec.env` wins over injected
 /// `envFrom` secrets, and later secret sources override earlier ones. Blank
 /// values are ignored.

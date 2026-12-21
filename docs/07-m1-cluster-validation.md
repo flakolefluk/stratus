@@ -15073,3 +15073,83 @@ Further findings:
   (`production-5d658f5c58-rfpf6`, `production-f58956979-7b84n`) remain
   `ErrImagePull` after successful rollouts; operator/control-plane cleanup or
   reconciliation needed.
+
+### Real-host Siren acceptance and fresh-host findings (2026-12-21, loop 856)
+
+On the Hetzner CX23 host (`https://console.apps.49-12-105-22.sslip.io`),
+managed Postgres with pgvector (`siren-db`), Valkey (`siren-cache`), a queue
+worker (`siren-queue`), and managed Reverb (`production-reverb`) were attached
+to `production`, with `QUEUE_CONNECTION=redis`, `CACHE_STORE=redis`,
+`SESSION_DRIVER=database`, `SEARCH_ENGINE=database`, and
+`BROADCAST_CONNECTION=reverb`. Deployment 6 ran migrations and succeeded;
+`/siren` returned 200 with ETag + `304` on `If-None-Match` after seeding.
+Siren incident declare/update, queue workflows, notification deliveries,
+pgvector hybrid/semantic search, and Reverb `IncidentUpdated` broadcast through
+the gateway were verified. Preview `pr-1` served HTTPS `/siren` 200 after
+issuing its certificate and overriding `APP_URL`. Backup `siren-db-backup-1797853133`
+created, verified (28 tables), and restored in place with incidents, updates,
+deliveries, and the `vector` extension intact. Remote MCP initialize/tools,
+profiles (`read` 87 / `deploy` 98 / `admin` 291), agent deployment approval,
+action approval (`202` → human approve → `X-Stratus-Approval` retry → `204`,
+reuse `409`), destructive `428`/dry-run/confirm gate, agent-minted token forced
+to `actor=agent`, agent decision blocked (`403 agent_cannot_decide`),
+token budget exhaustion (`429 budget_exhausted`), usage attribution/budgets,
+and signed `approval.requested`/`approval.decided` webhooks (delivered,
+`X-Stratus-Signature`, notification history) were verified.
+
+Fresh-host findings exposed during this acceptance:
+
+- **Critical — API/MCP auth disabled by default in the chart.** The Helm chart
+  did not set `STRATUS_AUTH_REQUIRED=true`, so `/api` and `/mcp` accepted
+  unauthenticated or invalid tokens; audit actor was `api`, usage metering was
+  zero, and an agent token could approve deployments. Enabling auth live fixed
+  all of those behaviors. Chart now defaults `STRATUS_AUTH_REQUIRED=true`.
+- **Critical — operator RBAC missing HPA/PDB.** `reconcile_environment` failed
+  on every pass at `horizontalpodautoscalers` get (403), so environment status
+  never updated (`ready_replicas=0` in routes) and PDB creation would fail.
+  Added `autoscaling/horizontalpodautoscalers` and
+  `policy/poddisruptionbudgets` to the operator ClusterRole.
+- **Control-plane RBAC incomplete.** Backup schedule/create failed on
+  `cronjobs` get and `persistentvolumeclaims` patch; also missing pods
+  delete/exec, events/namespaces, and networkpolicies. Expanded the chart
+  ClusterRole accordingly.
+- **Gateway certificate namespace.** Cert-manager Certificates and the gateway
+  SNI secret were written in tenant `default` instead of release
+  `stratus-system`; added `STRATUS_GATEWAY_NAMESPACE` (chart sets release
+  namespace) for certificate/secret/roll and remote sync source.
+- **Route certificates not auto-issued.** Production, preview, and Reverb hosts
+  stayed `tls.state=missing` until manual issue; ACME issue could exceed the
+  30s request timeout. Added background/scheduled `backfill_routes` covering
+  environment/preview/Reverb hosts, kicked after deploy/preview/Reverb attach,
+  and raised issue routes to 2 minutes.
+- **Reverb env/routing.** Injected `REVERB_HOST`/`PUSHER_HOST` used the tenant
+  namespace gateway host (404; no route) and browser `VITE_REVERB_*` used
+  http/80. Env now uses the public TLS ws host by default with
+  `https/443` (dev override `STRATUS_REVERB_INTERNAL_HOST`), and the Reverb CR
+  hosts include the internal host only when overridden.
+- **Preview `APP_URL`.** Manual preview creation inherited production
+  `APP_URL` and returned 400; previews now inject `APP_URL` from the preview
+  host in both manual and webhook paths.
+- **Deploy command did not see staged resources.** Retrying with staged
+  `resources` ran migrations without `DATABASE_URL`; deploy-command Jobs now
+  merge pending resources (and org secrets) and open sealed staged env values.
+- **Platform env defaults / APP_KEY.** Added platform `APP_ENV`, `APP_DEBUG`,
+  `APP_URL` injection on create/rollout and per-environment `APP_KEY`
+  generation into `<env>-secrets`.
+- **Queue command.** Laravel Rust queue creation produced an empty command and
+  the operator fallback was `./app`; now defaults to
+  `/usr/local/bin/<app> queue:work --queue=<name>`.
+- **Placeholder pods / stale Jobs.** Operator now skips/deletes app and queue
+  workloads until a real image exists; build Jobs get TTL cleanup, cancel
+  deletes the build Job, and startup recovery cancels abandoned non-terminal
+  deployments (keeping approval-pending queued ones).
+- **Bundled registry mirror.** Chart Service is NodePort 30500 and the
+  installer mirror endpoint uses node IP:30500 (containerd cannot resolve
+  cluster DNS).
+- **Live build logs.** `/api/deployments/{id}/logs` and the Logs page fall back
+  to the running build Job's `build` container logs and show an in-progress
+  empty state.
+
+Code/chart/installer fixes and tests were applied in loop 856; the host still
+needs the next image rollout + Helm upgrade to drop the manual workarounds and
+re-verify the clean acceptance.

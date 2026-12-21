@@ -1,5 +1,6 @@
-use laravel::http::middleware::PreventRequestForgery;
+use laravel::http::middleware::{PreventRequestForgery, Timeout};
 use laravel::prelude::*;
+use laravel::time::ToSpan;
 
 use crate::http::handlers::{
     agent, applications, approvals, audit_subscriptions, auth, backups, bitbucket, buckets, caches, canary, commands,
@@ -102,7 +103,9 @@ pub fn routes(route: &mut Router) {
         route.post("/routes/alerts/states/{host}/clear", routes::clear_alert_state_web);
         route.get("/search", search::page);
         route.get("/routes/traffic/export", routes::traffic_export);
-        route.post("/routes/{host}/issue", routes::issue_certificate_web);
+        route
+            .post("/routes/{host}/issue", routes::issue_certificate_web)
+            .middleware(Timeout::after(2.minutes()));
         route.post("/routes/{host}/certificate/remove", routes::remove_certificate_web);
         route.get("/schedules", scheduled_runs::page);
         route.post("/maintenance/log-sink", ops::log_sink_web);
@@ -406,7 +409,9 @@ pub fn routes(route: &mut Router) {
         route.post("/environments/{environment}/reverb", reverb::update_web);
         route.post("/environments/{environment}/deploy-hook", deploy_hooks::update_web);
         route.post("/environments/{environment}/purge-cache", environments::purge_cache_web);
-        route.post("/environments/{environment}/domains", domains::store_web);
+        route
+            .post("/environments/{environment}/domains", domains::store_web)
+            .middleware(Timeout::after(2.minutes()));
         route.post(
             "/environments/{environment}/members",
             environment_members::store_member_web,
@@ -416,7 +421,9 @@ pub fn routes(route: &mut Router) {
             environment_members::destroy_member_web,
         );
         route.post("/domains/{domain}/delete", domains::destroy_web);
-        route.post("/domains/{domain}/certificate", domains::issue_certificate_web);
+        route
+            .post("/domains/{domain}/certificate", domains::issue_certificate_web)
+            .middleware(Timeout::after(2.minutes()));
         route.post("/domains/{domain}/verify", domains::verify_web);
         route.post("/environments/{environment}/clone", environments::clone_web);
         route.post(

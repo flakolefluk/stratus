@@ -5,6 +5,7 @@
 //! reads its per-domain directory at startup, so issuing or renewing a
 //! certificate rolls the gateway Deployment.
 
+use std::collections::BTreeSet;
 use std::time::Duration as StdDuration;
 
 use base64::Engine as _;
@@ -35,6 +36,18 @@ pub struct CertificateInfo {
 
 fn namespace() -> String {
     std::env::var("STRATUS_NAMESPACE").unwrap_or_else(|_| "default".to_string())
+}
+
+/// Namespace of the local edge gateway (SNI certificate bundle, cert-manager
+/// Certificates, and gateway rollout). The Helm chart runs the gateway in the
+/// release namespace, which differs from the tenant namespace in
+/// `STRATUS_NAMESPACE`; local dev keeps both in `default`.
+fn gateway_namespace() -> String {
+    std::env::var("STRATUS_GATEWAY_NAMESPACE")
+        .ok()
+        .map(|value| value.trim().to_string())
+        .filter(|value| !value.is_empty())
+        .unwrap_or_else(namespace)
 }
 
 fn ca_secret_name() -> String {
@@ -119,7 +132,7 @@ fn issuer(ca_key: &KeyPair) -> Result<rcgen::Certificate, String> {
 }
 
 async fn ensure_ca(client: &Client) -> Result<(String, String), String> {
-    let secrets: Api<Secret> = Api::namespaced(client.clone(), &namespace());
+    let secrets: Api<Secret> = Api::namespaced(client.clone(), &gateway_namespace());
     let name = ca_secret_name();
 
     if let Some(secret) = secrets.get_opt(&name).await.map_err(|error| error.to_string())?
@@ -140,7 +153,7 @@ async fn ensure_ca(client: &Client) -> Result<(String, String), String> {
             &Patch::Apply(json!({
                 "apiVersion": "v1",
                 "kind": "Secret",
-                "metadata": { "name": name, "namespace": namespace() },
+                "metadata": { "name": name, "namespace": gateway_namespace() },
                 "type": "Opaque",
                 "data": {
                     "ca.crt": BASE64.encode(certificate_pem.as_bytes()),
@@ -171,7 +184,7 @@ async fn ensure_gateway_secret(secrets: &Api<Secret>, name: &str) -> Result<(), 
             &Patch::Apply(json!({
                 "apiVersion": "v1",
                 "kind": "Secret",
-                "metadata": { "name": name, "namespace": namespace() },
+                "metadata": { "name": name, "namespace": gateway_namespace() },
                 "type": "Opaque",
             })),
         )
@@ -182,7 +195,7 @@ async fn ensure_gateway_secret(secrets: &Api<Secret>, name: &str) -> Result<(), 
 }
 
 async fn roll_gateway(client: &Client) -> Result<(), String> {
-    roll_deployment(client, &namespace(), &gateway_deployment_name()).await
+    roll_deployment(client, &gateway_namespace(), &gateway_deployment_name()).await
 }
 
 async fn roll_deployment(client: &Client, namespace: &str, name: &str) -> Result<(), String> {
@@ -255,7 +268,7 @@ pub async fn issue(hostname: &str) -> Result<CertificateInfo, String> {
     let key_pem = key.serialize_pem();
     let expires_at = expires.format(&Rfc3339).map_err(|error| error.to_string())?;
 
-    let secrets: Api<Secret> = Api::namespaced(client.clone(), &namespace());
+    let secrets: Api<Secret> = Api::namespaced(client.clone(), &gateway_namespace());
     let secret_name = gateway_secret_name();
     ensure_gateway_secret(&secrets, &secret_name).await?;
 
@@ -300,7 +313,7 @@ pub async fn issue(hostname: &str) -> Result<CertificateInfo, String> {
 pub async fn show(hostname: &str) -> Result<Option<CertificateInfo>, String> {
     let hostname = hostname.trim().trim_end_matches('.').to_ascii_lowercase();
     let client = Client::try_default().await.map_err(|error| error.to_string())?;
-    let secrets: Api<Secret> = Api::namespaced(client, &namespace());
+    let secrets: Api<Secret> = Api::namespaced(client, &gateway_namespace());
 
     let Some(secret) = secrets
         .get_opt(&gateway_secret_name())
@@ -330,12 +343,12 @@ pub async fn show(hostname: &str) -> Result<Option<CertificateInfo>, String> {
 pub async fn remove(hostname: &str) -> Result<(), String> {
     let hostname = hostname.trim().trim_end_matches('.').to_ascii_lowercase();
     let client = Client::try_default().await.map_err(|error| error.to_string())?;
-    let secrets: Api<Secret> = Api::namespaced(client.clone(), &namespace());
+    let secrets: Api<Secret> = Api::namespaced(client.clone(), &gateway_namespace());
     let name = gateway_secret_name();
 
     if cert_manager_issuer().is_some() {
         let certificates: Api<DynamicObject> =
-            Api::namespaced_with(client.clone(), &namespace(), &certificate_resource());
+            Api::namespaced_with(client.clone(), &gateway_namespace(), &certificate_resource());
         let cert_name = certificate_name(&hostname);
         if certificates
             .get_opt(&cert_name)
@@ -419,6 +432,60 @@ pub async fn backfill(hostnames: Vec<String>) -> Result<usize, String> {
     Ok(issued)
 }
 
+/// Public hostnames that should have a certificate: environment routes and
+/// managed Reverb WebSocket hosts across every cluster. Internal Service names
+/// are skipped; cert-manager cannot issue for them.
+pub async fn route_hostnames() -> Result<Vec<String>, String> {
+    let mut hosts = BTreeSet::new();
+
+    for scope in crate::services::clusters::candidate_scopes().await? {
+        let resources = scope.resources();
+        for (kind, plural) in [("Environment", "environments"), ("Reverb", "reverbs")] {
+            let Ok(items) = resources.list_all(kind, plural).await else {
+                continue;
+            };
+            for item in items {
+                let Some(list) = item.pointer("/spec/hosts").and_then(serde_json::Value::as_array) else {
+                    continue;
+                };
+                for host in list.iter().filter_map(serde_json::Value::as_str) {
+                    let host = host.trim().trim_end_matches('.').to_ascii_lowercase();
+                    if !host.is_empty() && !host.ends_with(".svc.cluster.local") && host != "localhost" {
+                        hosts.insert(host);
+                    }
+                }
+            }
+        }
+    }
+
+    Ok(hosts.into_iter().collect())
+}
+
+/// Issue certificates for every route host that is missing one. Used by the
+/// scheduled sweep and after deploy/preview/Reverb changes so a fresh host gets
+/// TLS without an operator calling the issue endpoint.
+pub async fn backfill_routes() -> Result<usize, String> {
+    if !auto_issue_enabled() {
+        return Ok(0);
+    }
+
+    let hosts = route_hostnames().await?;
+    backfill(hosts).await
+}
+
+/// Kick a background certificate backfill without delaying the caller.
+pub fn kick_backfill() {
+    if !auto_issue_enabled() {
+        return;
+    }
+
+    laravel::task::spawn(async {
+        if let Err(error) = backfill_routes().await {
+            tracing::warn!(%error, "certificate backfill failed");
+        }
+    });
+}
+
 /// cert-manager condition reasons that mean issuance will not recover on its
 /// own; everything else (`DoesNotExist`, `Issuing`) is worth polling through.
 fn fatal_certificate_reason(reason: &str) -> bool {
@@ -436,7 +503,7 @@ fn certificate_resource() -> ApiResource {
 }
 
 async fn issue_via_cert_manager(client: &Client, hostname: &str, issuer: &str) -> Result<CertificateInfo, String> {
-    let namespace = namespace();
+    let namespace = gateway_namespace();
     let certificates: Api<DynamicObject> = Api::namespaced_with(client.clone(), &namespace, &certificate_resource());
     let name = certificate_name(hostname);
     let secret_name = certificate_secret(hostname);
@@ -631,7 +698,7 @@ pub async fn sync_registered() -> Result<usize, String> {
 pub async fn sync_cluster(name: &str, edge_namespace: &str) -> Result<(), String> {
     let target = crate::services::clusters::target(name).await?;
     let local = Client::try_default().await.map_err(|error| error.to_string())?;
-    let source: Api<Secret> = Api::namespaced(local, &namespace());
+    let source: Api<Secret> = Api::namespaced(local, &gateway_namespace());
 
     // The edge namespace is owned by the gateway chart; syncing into a
     // missing namespace fails and is retried with maintenance:sync-certificates.

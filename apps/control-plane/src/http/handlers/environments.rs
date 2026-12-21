@@ -2881,6 +2881,20 @@ async fn create_environment(application: Application, form: StoreEnvironment) ->
     let image = form.image.clone();
     let (default_health_delay, default_health_period) = runtime_health_defaults(&application.runtime);
     let default_scheduler_command = crate::services::runtime_commands::scheduler_command(&application.runtime);
+    let mut environment_env = crate::services::environments::platform_env_defaults(&host);
+    if let Some(env) = &form.env {
+        environment_env.extend(env.clone());
+    }
+    let mut environment_secrets = form.secrets.clone().unwrap_or_default();
+    let has_key = environment_env
+        .get("APP_KEY")
+        .is_some_and(|value| !value.trim().is_empty())
+        || environment_secrets
+            .get("APP_KEY")
+            .is_some_and(|value| !value.trim().is_empty());
+    if !has_key {
+        environment_secrets.insert("APP_KEY".to_string(), crate::services::environments::generate_app_key());
+    }
 
     let environment = create!(Environment {
         application_id: application.id,
@@ -2910,13 +2924,11 @@ async fn create_environment(application: Application, form: StoreEnvironment) ->
         let _ = crate::services::secrets::copy_org_secret(&organization.slug, &scope).await;
     }
 
-    if let Some(secrets) = &form.secrets
-        && !secrets.is_empty()
-    {
+    if !environment_secrets.is_empty() {
         let store = EnvironmentSecrets::for_environment(&environment)
             .await
             .map_err(|error| ResponseError::Cluster(error.to_string()))?;
-        if let Err(error) = store.apply(&environment.slug, secrets).await {
+        if let Err(error) = store.apply(&environment.slug, &environment_secrets).await {
             let _ = environment.delete().await;
             return Err(ResponseError::Cluster(error));
         }
@@ -2930,7 +2942,7 @@ async fn create_environment(application: Application, form: StoreEnvironment) ->
             branch: &environment.branch,
             host: &host,
             image: image.as_deref(),
-            env: form.env.as_ref(),
+            env: Some(&environment_env),
             resources: form.resources.as_deref(),
             scheduler: form.scheduler,
             scheduler_command: form

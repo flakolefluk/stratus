@@ -108,6 +108,9 @@ controlPlane:
     # can reach the pod. The framework defaults to 127.0.0.1.
     SERVER_HOST: "0.0.0.0"
     APP_DEBUG: "false"
+    # Require a scoped bearer token on /api and /mcp. Never ship a fresh
+    # install with an unauthenticated API; override only for isolated tests.
+    STRATUS_AUTH_REQUIRED: "true"
     LOG_CHANNEL: stderr
     CACHE_STORE: database
     SESSION_DRIVER: database
@@ -348,6 +351,10 @@ registry:
   caCert: ""
   image: ghcr.io/project-zot/zot:latest
   storage: 10Gi
+  # NodePort for the bundled Zot Service. Containerd on a k3s node cannot
+  # resolve cluster-DNS names for the mirror endpoint, so the installer points
+  # it at the node IP and this port. Set 0 to keep the Service ClusterIP-only.
+  nodePort: 30500
 
 build:
   # Clone each application's repository and build it in a dedicated Job.

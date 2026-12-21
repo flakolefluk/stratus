@@ -237,7 +237,11 @@ async fn create_preview(application: Application, form: StorePreview) -> Result<
         .map_err(ResponseError::Cluster)?;
     let target = scope.previews();
 
-    let mut env = form.env.clone().unwrap_or_default();
+    let mut env = crate::services::environments::platform_env_defaults(&host);
+    env.insert("APP_URL".to_string(), preview_url(&host));
+    if let Some(form_env) = &form.env {
+        env.extend(form_env.clone());
+    }
 
     let database_branch = form.database_branch.unwrap_or_else(|| {
         application.preview_database_branch
@@ -271,7 +275,6 @@ async fn create_preview(application: Application, form: StorePreview) -> Result<
         stratus_domain::sync_database_aliases(&mut env, None, &url);
     }
 
-    let env = (!env.is_empty()).then_some(env);
     let resources = crate::services::previews::attachable_resources(&application)
         .await
         .map_err(ResponseError::Cluster)?;
@@ -285,7 +288,7 @@ async fn create_preview(application: Application, form: StorePreview) -> Result<
             host: &host,
             base_environment: base_environment.as_deref(),
             image: form.image.as_deref(),
-            env: env.as_ref(),
+            env: Some(&env),
             replicas: form.replicas,
             scale_to_zero: form.scale_to_zero,
             sleep_timeout_seconds: form.sleep_timeout_seconds,
@@ -293,6 +296,8 @@ async fn create_preview(application: Application, form: StorePreview) -> Result<
         })
         .await
         .map_err(ResponseError::Cluster)?;
+
+    crate::services::certificates::kick_backfill();
 
     notifications::event(
         application.notifications_url.as_deref(),
@@ -1008,10 +1013,8 @@ fn webhook_host(application: &Application, pull_request: i64) -> String {
 }
 
 fn webhook_env(host: &str) -> Option<std::collections::BTreeMap<String, String>> {
-    let port = std::env::var("STRATUS_PREVIEW_URL_PORT").ok()?;
-    let scheme = std::env::var("STRATUS_PREVIEW_URL_SCHEME").unwrap_or_else(|_| "http".to_string());
-    let mut env = std::collections::BTreeMap::new();
-    env.insert("APP_URL".to_string(), format!("{scheme}://{host}:{port}"));
+    let mut env = crate::services::environments::platform_env_defaults(host);
+    env.insert("APP_URL".to_string(), preview_url(host));
     Some(env)
 }
 

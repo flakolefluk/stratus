@@ -1,4 +1,6 @@
+use laravel::http::middleware::Timeout;
 use laravel::prelude::*;
+use laravel::time::ToSpan;
 
 use crate::http::handlers::{
     applications, approvals, audit_logs, audit_subscriptions, backups, bitbucket, buckets, build_plans, caches, canary,
@@ -35,7 +37,9 @@ pub fn routes(route: &mut Router) {
     route.delete("/routes/alerts/states", routes::clear_all_alert_states);
     route.delete("/routes/alerts/states/{host}", routes::clear_alert_state);
     route.post("/certificates/alerts", domains::alerts);
-    route.post("/routes/{host}/issue", routes::issue_certificate);
+    route
+        .post("/routes/{host}/issue", routes::issue_certificate)
+        .middleware(Timeout::after(2.minutes()));
     route.delete("/routes/{host}/certificate", routes::remove_certificate);
     route.get("/scheduled-runs", scheduled_runs::index_json);
     route.get("/scheduled-runs/export", scheduled_runs::export);
@@ -364,9 +368,13 @@ pub fn routes(route: &mut Router) {
         "/environments/{environment}/members/{member}",
         environment_members::destroy_member,
     );
-    route.post("/environments/{environment}/domains", domains::store);
+    route
+        .post("/environments/{environment}/domains", domains::store)
+        .middleware(Timeout::after(2.minutes()));
     route.get("/domains/{domain}/certificate", domains::certificate);
-    route.post("/domains/{domain}/certificate", domains::issue_certificate);
+    route
+        .post("/domains/{domain}/certificate", domains::issue_certificate)
+        .middleware(Timeout::after(2.minutes()));
     route.post("/domains/{domain}/verify", domains::verify);
     route.delete("/domains/{domain}", domains::destroy);
     route.get("/environments/{environment}/logs", environments::logs);

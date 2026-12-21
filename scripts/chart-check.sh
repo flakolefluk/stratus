@@ -65,6 +65,26 @@ raise "build cache PVC must live in the tenant namespace: #{build_cache.dig("met
 config = docs.find { |d| d.is_a?(Hash) && d["kind"] == "ConfigMap" && d.dig("metadata", "name") == "stratus-config" }
 registry = config.dig("data", "STRATUS_REGISTRY")
 raise "bundled registry host should be namespace-qualified: #{registry.inspect}" unless registry == "stratus-registry.stratus-system.svc.cluster.local:5000"
+raise "API auth must be required by default: #{config.dig('data', 'STRATUS_AUTH_REQUIRED').inspect}" unless config.dig("data", "STRATUS_AUTH_REQUIRED") == "true"
+raise "gateway namespace missing: #{config.dig('data', 'STRATUS_GATEWAY_NAMESPACE').inspect}" unless config.dig("data", "STRATUS_GATEWAY_NAMESPACE") == "stratus-system"
+registry_service = docs.find { |d| d.is_a?(Hash) && d["kind"] == "Service" && d.dig("metadata", "name") == "stratus-registry" }
+raise "bundled registry Service should be NodePort: #{registry_service.inspect}" unless registry_service && registry_service.dig("spec", "type") == "NodePort" && registry_service.dig("spec", "ports", 0, "nodePort") == 30500
+cp_role = docs.find { |d| d.is_a?(Hash) && d["kind"] == "ClusterRole" && d.dig("metadata", "name") == "stratus-control-plane" }
+rules = cp_role.dig("rules") || []
+has_rule = ->(group, resource, verb) {
+  rules.any? { |r| (r["apiGroups"] || []).include?(group) && (r["resources"] || []).include?(resource) && (r["verbs"] || []).include?(verb) }
+}
+raise "control plane RBAC missing cronjobs get" unless has_rule.call("batch", "cronjobs", "get")
+raise "control plane RBAC missing PVC patch" unless has_rule.call("", "persistentvolumeclaims", "patch")
+raise "control plane RBAC missing pods/exec create" unless has_rule.call("", "pods/exec", "create")
+raise "control plane RBAC missing networkpolicies patch" unless has_rule.call("networking.k8s.io", "networkpolicies", "patch")
+op_role = docs.find { |d| d.is_a?(Hash) && d["kind"] == "ClusterRole" && d.dig("metadata", "name") == "stratus-operator" }
+op_rules = op_role.dig("rules") || []
+op_rule = ->(group, resource, verb) {
+  op_rules.any? { |r| (r["apiGroups"] || []).include?(group) && (r["resources"] || []).include?(resource) && (r["verbs"] || []).include?(verb) }
+}
+raise "operator RBAC missing HPA get" unless op_rule.call("autoscaling", "horizontalpodautoscalers", "get")
+raise "operator RBAC missing PDB create" unless op_rule.call("policy", "poddisruptionbudgets", "create")
 buildkit_addr = config.dig("data", "STRATUS_BUILDKIT_ADDR")
 raise "bundled buildkit address should be namespace-qualified: #{buildkit_addr.inspect}" unless buildkit_addr == "tcp://stratus-buildkit.stratus-system.svc.cluster.local:1234"
 buildkit = deployments["stratus-buildkit"] or raise "missing stratus-buildkit Deployment"
@@ -125,6 +145,10 @@ require "yaml"
 docs = YAML.load_stream(File.read(ARGV[0])).compact
 pvc = docs.find { |d| d.is_a?(Hash) && d["kind"] == "PersistentVolumeClaim" && d.dig("metadata", "name") == "stratus-build-cache" }
 raise "build cache PVC should follow STRATUS_NAMESPACE: #{pvc.inspect}" unless pvc && pvc.dig("metadata", "namespace") == "apps"
+tenant = docs.find { |d| d.is_a?(Hash) && d["kind"] == "ConfigMap" && d.dig("metadata", "name") == "stratus-config" }
+raise "gateway namespace should stay the release namespace: #{tenant.dig('data', 'STRATUS_GATEWAY_NAMESPACE').inspect}" unless tenant.dig("data", "STRATUS_GATEWAY_NAMESPACE") == "stratus-system"
+registry_service = docs.find { |d| d.is_a?(Hash) && d["kind"] == "Service" && d.dig("metadata", "name") == "stratus-registry" }
+raise "registry nodePort should be configurable: #{registry_service.inspect}" unless registry_service && registry_service.dig("spec", "ports", 0, "nodePort") == 30500
 puts "    tenant build-cache namespace verified"
 RUBY
 render hardened \

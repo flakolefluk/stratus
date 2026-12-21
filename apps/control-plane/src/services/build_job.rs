@@ -401,6 +401,9 @@ fi\n";
         spec: Some(JobSpec {
             backoff_limit: Some(0),
             active_deadline_seconds: Some(timeout.as_secs().min(i64::MAX as u64) as i64),
+            // Clean up abandoned/failed Jobs and their pods even if the control
+            // plane that created them restarted before its own cleanup ran.
+            ttl_seconds_after_finished: Some(3600),
             template: PodTemplateSpec {
                 metadata: Some(ObjectMeta {
                     labels: Some(BTreeMap::from([(
@@ -696,6 +699,61 @@ async fn apply_build_secrets(
         .await
         .map_err(|error| BuildError::BuildJob(error.to_string()))
         .map(|_| ())
+}
+
+/// Logs currently produced by a build Job, for the deployment log view while
+/// the build is still running (the full log is stored when the build finishes).
+pub async fn live_logs(client: &kube::Client, namespace: &str, image: &str) -> Option<String> {
+    let jobs: Api<Job> = Api::namespaced(client.clone(), namespace);
+    let name = job_name(image);
+    jobs.get_opt(&name).await.ok().flatten()?;
+
+    let pods: Api<Pod> = Api::namespaced(client.clone(), namespace);
+    let list = pods
+        .list(&kube::api::ListParams::default().labels(&format!("job-name={name}")))
+        .await
+        .ok()?;
+    let pod_name = list.items.first()?.metadata.name.clone()?;
+    let logs = pods
+        .logs(
+            &pod_name,
+            &LogParams {
+                container: Some("build".to_string()),
+                ..Default::default()
+            },
+        )
+        .await
+        .ok()?;
+
+    (!logs.trim().is_empty()).then_some(logs)
+}
+
+/// Best-effort cleanup of a build Job and its supporting ConfigMaps/Secrets
+/// when the in-memory build task is gone (cancel or control-plane restart).
+pub async fn cleanup_orphan(client: &kube::Client, namespace: &str, image: &str) {
+    let jobs: Api<Job> = Api::namespaced(client.clone(), namespace);
+    let config_maps: Api<ConfigMap> = Api::namespaced(client.clone(), namespace);
+    let secrets: Api<Secret> = Api::namespaced(client.clone(), namespace);
+    let name = job_name(image);
+    let dockerfile_name = format!("{name}-dockerfile");
+    let buildkitd_name = format!("{name}-buildkitd");
+    let git_name = format!("{name}-git");
+    let build_secrets_name = child_name(&name, "secrets");
+    let registry_auth_name = child_name(&name, "registry-auth");
+    let registry_ca_name = child_name(&name, "registry-ca");
+
+    cleanup(
+        &jobs,
+        &config_maps,
+        &secrets,
+        &name,
+        &[&dockerfile_name, &buildkitd_name],
+        &git_name,
+        &build_secrets_name,
+        Some(&registry_auth_name),
+        Some(&registry_ca_name),
+    )
+    .await;
 }
 
 async fn container_logs(pods: &Api<Pod>, job: &str, containers: &[&str]) -> String {

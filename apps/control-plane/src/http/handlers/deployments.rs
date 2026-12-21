@@ -3,10 +3,37 @@ use laravel::model::update;
 use laravel::prelude::*;
 
 use crate::http::handlers::pagination::PageQuery;
-use crate::models::{Deployment, Environment};
+use crate::models::{Application, Deployment, Environment};
 use crate::services::access::{self, Access};
 use crate::services::audit;
 use crate::services::deployment_retention;
+
+/// Stored build logs, or live Job logs while a build is still running.
+async fn effective_logs(deployment: &Deployment) -> Option<String> {
+    if let Some(logs) = deployment.logs.as_ref().filter(|logs| !logs.trim().is_empty()) {
+        return Some(logs.clone());
+    }
+    if deployment.status != "building" && deployment.status != "queued" {
+        return None;
+    }
+
+    let environment = Environment::find_or_fail(deployment.environment_id).await.ok()?;
+    let application = Application::find_or_fail(environment.application_id).await.ok()?;
+    let cluster = crate::services::clusters::for_environment(&environment).await.ok()?;
+    let registry = std::env::var("STRATUS_REGISTRY").unwrap_or_else(|_| "stratus-registry:5000".to_string());
+    let image = deployment
+        .image
+        .clone()
+        .unwrap_or_else(|| format!("{}/{}:manual-{}", registry, application.slug, deployment.id));
+
+    if let Some(logs) = crate::services::build_job::live_logs(&cluster.client, &cluster.namespace, &image).await {
+        return Some(logs);
+    }
+    if deployment.status == "building" {
+        return Some("Build is in progress; output will appear here as it is produced.\n".to_string());
+    }
+    None
+}
 
 async fn authorize(deployment: &Deployment, access: Access) -> Result<(), Response> {
     let environment = Environment::find_or_fail(deployment.environment_id)
@@ -340,7 +367,7 @@ pub async fn logs_page(deployment: Deployment, Query(query): Query<LogSearchQuer
     if let Err(response) = authorize(&deployment, Access::View).await {
         return response;
     }
-    let logs = deployment.logs.clone().filter(|logs| !logs.trim().is_empty());
+    let logs = effective_logs(&deployment).await;
     let needle = query.q.as_deref().map(str::trim).filter(|value| !value.is_empty());
     let result = needle
         .zip(logs.as_deref())
@@ -369,7 +396,8 @@ pub async fn search_logs(deployment: Deployment, Query(query): Query<LogSearchQu
     let Some(query) = query.q.as_deref().map(str::trim).filter(|value| !value.is_empty()) else {
         return (StatusCode::UNPROCESSABLE_ENTITY, "q is required").into_response();
     };
-    let Some(logs) = deployment.logs.as_deref().filter(|logs| !logs.trim().is_empty()) else {
+    let logs = effective_logs(&deployment).await;
+    let Some(logs) = logs.as_deref().filter(|logs| !logs.trim().is_empty()) else {
         return (StatusCode::NOT_FOUND, "no build logs for this deployment").into_response();
     };
 
@@ -381,7 +409,7 @@ pub async fn logs_download(deployment: Deployment) -> Response {
     if let Err(response) = authorize(&deployment, Access::View).await {
         return response;
     }
-    let Some(logs) = deployment.logs.clone().filter(|logs| !logs.trim().is_empty()) else {
+    let Some(logs) = effective_logs(&deployment).await.filter(|logs| !logs.trim().is_empty()) else {
         return (StatusCode::NOT_FOUND, "no build logs for this deployment").into_response();
     };
 
@@ -405,7 +433,7 @@ pub async fn logs(deployment: Deployment) -> Response {
     if let Err(response) = authorize(&deployment, Access::View).await {
         return response;
     }
-    match deployment.logs.filter(|logs| !logs.trim().is_empty()) {
+    match effective_logs(&deployment).await.filter(|logs| !logs.trim().is_empty()) {
         Some(logs) => (StatusCode::OK, logs).into_response(),
         None => (StatusCode::NOT_FOUND, "no build logs for this deployment").into_response(),
     }
@@ -530,6 +558,9 @@ pub async fn cancel(deployment: Deployment) -> Response {
         serde_json::json!({ "environment_id": deployment.environment_id }),
     )
     .await;
+
+    // Stop a running build Job now instead of waiting for its timeout/TTL.
+    crate::services::deployment::cleanup_build_artifacts(&deployment).await;
 
     Json(deployment).into_response()
 }

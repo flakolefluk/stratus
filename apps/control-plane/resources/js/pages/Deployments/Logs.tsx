@@ -163,7 +163,18 @@ export default function DeploymentLogs({
                     </div>
                 </Panel>
             ) : (
-                <EmptyState title="No logs were recorded for this deployment." />
+                <EmptyState
+                    title={
+                        deployment.status === 'building' || deployment.status === 'queued'
+                            ? 'Build in progress.'
+                            : 'No logs were recorded for this deployment.'
+                    }
+                    description={
+                        deployment.status === 'building' || deployment.status === 'queued'
+                            ? 'Build output will appear here as it is produced.'
+                            : undefined
+                    }
+                />
             )}
         </Page>
     );

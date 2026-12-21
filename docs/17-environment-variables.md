@@ -45,6 +45,10 @@
 | `STRATUS_SECRET_KEY_FILE` | `crates/secrets/src/lib.rs`, `deploy/helm/stratus/templates/control-plane.yaml`, `deploy/helm/stratus/templates/operator.yaml` |
 | `STRATUS_DEFAULT_REGION` | `deploy/helm/stratus/templates/configmap.yaml`, `scripts/dev.sh` |
 | `STRATUS_BASE_DOMAIN` | `apps/control-plane/src/http/handlers/applications.rs`, `apps/control-plane/src/http/handlers/environments.rs`, `apps/control-plane/src/services/agent_docs.rs`, `apps/control-plane/src/services/reverb.rs` (+3) |
+| `STRATUS_GATEWAY_NAMESPACE` | `apps/control-plane/src/services/certificates.rs`, `deploy/helm/stratus/templates/configmap.yaml` |
+| `STRATUS_APP_URL_SCHEME` | `apps/control-plane/src/services/environments.rs`, `apps/control-plane/src/services/reverb.rs`, `scripts/dev.sh` |
+| `STRATUS_APP_URL_PORT` | `apps/control-plane/src/services/environments.rs`, `apps/control-plane/src/services/reverb.rs`, `scripts/dev.sh` |
+| `STRATUS_REVERB_INTERNAL_HOST` | `apps/control-plane/src/services/reverb.rs`, `scripts/dev.sh` |
 | `STRATUS_PREVIEW_HOST_SUFFIX` | `apps/control-plane/src/http/handlers/previews.rs`, `scripts/dev.sh` |
 | `STRATUS_PREVIEW_URL_PORT` | `apps/control-plane/src/http/handlers/previews.rs`, `scripts/dev.sh` |
 | `STRATUS_PREVIEW_URL_SCHEME` | `apps/control-plane/src/http/handlers/previews.rs`, `scripts/dev.sh` |

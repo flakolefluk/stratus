@@ -141,16 +141,20 @@ adapters and a dedicated MySQL operator are not built.
 
 ---
 
-### Real-host Siren acceptance follow-ups (2026-12-21)
+### Real-host Siren acceptance follow-ups (2026-12-21, loop 856)
 
-- [ ] Auto-generate per-environment `APP_KEY` (docs/05 contract; manual patch unblocked Siren).
-- [ ] Reconcile in-flight `building` deployments on control-plane restart / failed build Jobs.
-- [ ] Do not create placeholder app pods (`stratus/siren:main` `ImagePullBackOff`) before first successful build.
+- [x] Require API/MCP bearer auth by default in the Helm chart (`STRATUS_AUTH_REQUIRED=true`); a fresh install exposed `/api` and `/mcp` unauthenticated.
+- [x] Fix control-plane RBAC (cronjobs, PVC update/patch, pods delete/exec, events/namespaces, networkpolicies) and operator RBAC (HPA, PDB); operator environment reconciliation was failing every 30s on HPA get.
+- [x] Auto-generate per-environment `APP_KEY`, inject `APP_URL`/production defaults, and inject preview `APP_URL` in manual API and webhook paths.
+- [x] Reconcile abandoned in-flight deployments on control-plane startup, skip pending-approval queued deployments, and clean build Jobs on cancel/TTL.
+- [x] Do not create placeholder app/queue pods before a real image exists.
+- [x] Show live build logs while building (live Job-log fallback + in-progress empty state).
+- [x] Fix gateway certificate namespace (`STRATUS_GATEWAY_NAMESPACE` = release namespace), auto-issue certs for environment/preview/Reverb hosts, and raise certificate issue route timeout to 2m.
+- [x] Fix bundled registry NodePort (30500) + node-IP containerd mirror in chart/installer.
+- [x] Fix Reverb env host/scheme/port and add local-dev internal gateway host override.
+- [x] Fix Laravel Rust default queue worker command and staged-resource injection into deploy-command Jobs.
 - [ ] Verify/fix BuildKit cache reuse across build Jobs; document 8 GB recommended for cold Rust builds.
-- [ ] Roll out the new Applications page Deployments link to the live host.
-- [ ] Show live build logs while a deployment is building (currently logs are persisted only after the build Job ends; add streaming/Job-log fallback and an in-progress empty state).
-- [ ] Fix gateway certificate namespace (`STRATUS_GATEWAY_NAMESPACE` = release namespace), auto-issue certs for new environment hosts, inject `APP_URL`/production env defaults, clean stale failed placeholder ReplicaSets.
-- [ ] Finish real-host Siren acceptance: attach managed Postgres (pgvector)/Valkey/queue/Reverb, configure env, verify `/siren`, preview, backup/restore, agent approval/usage/webhook; then record in `docs/07`/`docs/23`.
+- [ ] Roll out the new Applications page Deployments link and re-verify the full fresh-host acceptance on the upgraded Hetzner host; then record in `docs/07`/`docs/23`.
 
 ## 5. Blocked
 

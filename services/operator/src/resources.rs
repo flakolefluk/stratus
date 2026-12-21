@@ -608,17 +608,23 @@ pub fn canary_service_for(environment: &Environment) -> Service {
     }
 }
 
+/// Whether the environment has a real deployed image. Before the first
+/// successful build the operator must not create app/queue workloads with a
+/// placeholder image that can only sit in ImagePullBackOff.
+pub fn environment_has_image(environment: &Environment) -> bool {
+    environment
+        .spec
+        .image
+        .as_deref()
+        .is_some_and(|image| !image.trim().is_empty())
+}
+
 /// Whether the scheduler CronJob should exist: only after the environment has
 /// a deployed image. Creating it before the first deploy schedules Jobs with
 /// the placeholder image; those Jobs never finish and `Forbid` blocks every
 /// later run.
 pub fn scheduler_active(environment: &Environment) -> bool {
-    environment.spec.scheduler
-        && environment
-            .spec
-            .image
-            .as_deref()
-            .is_some_and(|image| !image.trim().is_empty())
+    environment.spec.scheduler && environment_has_image(environment)
 }
 
 pub fn scheduler_cronjob_for(environment: &Environment) -> CronJob {
@@ -901,7 +907,10 @@ pub fn queue_deployment_for(queue: &Queue, environment: &Environment) -> Deploym
         .clone()
         .unwrap_or_else(|| format!("stratus/{}:{}", environment.spec.application, environment.spec.branch));
     let command = if queue.spec.command.is_empty() {
-        vec!["./app".to_string(), "queue:work".to_string()]
+        vec![
+            format!("/usr/local/bin/{}", environment.spec.application),
+            "queue:work".to_string(),
+        ]
     } else {
         queue.spec.command.clone()
     };
