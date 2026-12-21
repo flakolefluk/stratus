@@ -495,6 +495,7 @@
 | 852 | Superseded bookworm GHCR base/buildcache tags retired (2026-12-20) | 14802 |
 | 853 | Local dev trixie alignment, smoke fixture restore, docs/10 refresh (2026-12-20) | 14828 |
 | 854 | Fresh Ubuntu 24.04 VM cold-install rehearsal and fresh-host fixes (2026-12-20) | 14853 |
+| 855 | Real-host cold install on Hetzner CX23 + public ACME (2026-12-21) | 14924 |
 
 The handoff and live state are in `docs/08-current-state.md`; the fleet
 runbook is `docs/14-agent-fleet-operations.md` and the failure-recovery runbook

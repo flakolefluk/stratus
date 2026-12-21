@@ -1,6 +1,6 @@
 # Current state and session handoff
 
-> Snapshot: **2026-12-20** (loop 854). Local kind validation environment.
+> Snapshot: **2026-12-21** (loop 855). Local kind + live Hetzner host validation environment.
 > This file is the source of truth for resuming work after a context
 > compaction or a machine restart.
 
@@ -349,6 +349,20 @@
   `chart-check.sh` and `test-k3s-installer.sh` updated and passing. Local VM
   deleted after verification; real host/public DNS/ACME/Siren acceptance still
   requires a cloud VPS.
+- **855** real-host cold install on Hetzner CX23 (`stratus-acceptance`,
+  `fsn1`, IPv4 `49.12.105.22`, Ubuntu 24.04.5, 2 vCPU/4 GB/40 GB, backups off,
+  firewall 22 from owner IP + 80/443 public): provisioned with `hcloud` from
+  `~/.config/stratus/hetzner-token`; installed k3s v1.37.4, Helm 3.22.2, repo
+  `fb3c621`, ran `deploy/install/k3s.sh` with pinned GHCR `main` digests in
+  **82s** (preflight 0 warnings, 8/8 pods Running). Public wildcard DNS via
+  `apps.49-12-105-22.sslip.io`; enabled ACME HTTP-01 (`stratus-acme`) and
+  **Let's Encrypt** console certificate Ready in 50s. Public no-`-k` checks:
+  `/up` 200 (ssl_verify=0), `/api/health` ok, `/login` 200, login POST 302 →
+  dashboard 200, `/mcp` 401. Password on host at
+  `/root/stratus-acceptance-password`; values at `/root/stratus-values.yaml`;
+  SSH key `~/.ssh/stratus_hetzner`. Remaining acceptance: connect private
+  Siren GitHub repo, deploy Siren + managed resources/preview/backup-restore/
+  agent approval/webhooks; optionally switch from sslip.io to owner domain.
 ### State at this handoff
 
 - **Compaction checkpoint:** the loop-754 pass stopped at **791,300 / 1,000,000**

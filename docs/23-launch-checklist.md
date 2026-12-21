@@ -103,10 +103,14 @@
 - [x] One-command k3s installer and Helm chart render/lint.
 - [x] CNPG Postgres install verified; bundled MySQL story verified.
 - [x] `make hosts`, local CA, ACME chart issuer, TLS sync to remote edges.
-- [ ] **blocked — host** Cold install on a real host/cloud account with DNS.
-  A fresh Ubuntu 24.04 VM rehearsal with published GHCR images (loop 854)
-  validated the one-command installer, console TLS, and Traefik edge routing
-  after fresh-host fixes, but does not replace real-host/public-DNS acceptance.
+- [ ] **in progress — host ready** Cold install on a real host/cloud account
+  with DNS. A fresh Ubuntu 24.04 VM rehearsal (loop 854) validated the
+  installer/chart fixes; loop 855 provisioned a real Hetzner CX23
+  (`49.12.105.22`), installed Stratus in 82s, and issued a public Let's Encrypt
+  console certificate via ACME HTTP-01 on temporary `sslip.io` DNS. Remaining
+  before ticking: connect Siren's GitHub repo and run the full acceptance
+  scenario (deploy, managed resources, preview, backup/restore, agent approval,
+  webhooks), optionally on the owner's domain.
 - [x] Upgrade from v0.1 to v0.2 with migrations and rollback notes
   (`scripts/rehearse-upgrade.sh` / `make upgrade-rehearsal`, loop 771; recorded
   in `docs/07` and tightened in `docs/28`).

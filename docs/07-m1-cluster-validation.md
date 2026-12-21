@@ -14920,3 +14920,48 @@ Traefik routes, TLS passthrough) and `scripts/test-k3s-installer.sh`
 wait without Helm `--wait`). This does not replace the real-host
 public-DNS/ACME/Siren-acceptance run; no real cloud host or public DNS was
 used.
+
+## Real-host cold install on Hetzner CX23 + public ACME (2026-12-21, loop 855)
+
+The owner created a Hetzner Cloud project and saved a project API token at
+`~/.config/stratus/hetzner-token` (mode 0600, never committed). Provisioning via
+`hcloud` v1.72.1 created:
+
+- SSH key `stratus-acceptance` (`~/.ssh/stratus_hetzner` local, pub uploaded);
+- firewall `stratus-acceptance`: inbound TCP 22 from the owner's IP
+  (`45.239.211.71/32`), TCP 80 and 443 from `0.0.0.0/0` + `::/0`; outbound
+  default;
+- one **CX23** (`fsn1`, x86, 2 shared vCPU / 4 GB RAM / 40 GB NVMe, IPv4
+  `49.12.105.22`, IPv6 `2a01:4f8:c013:65bb::/64`), backups off, no extra
+  volumes/snapshots/IPs. Hostname `stratus-acceptance`.
+
+On the fresh Ubuntu 24.04.5 host (kernel 6.8.0-155): installed k3s
+v1.37.4+k3s1 with `--write-kubeconfig-mode 644 --kubelet-arg
+pod-max-pids=512`, Helm 3.22.2, cloned `main` (`fb3c621`). Temporary public DNS
+uses wildcard `sslip.io` names for `49-12-105-22` (base domain
+`apps.49-12-105-22.sslip.io`; console, `*.apps`, and `*.preview.apps` all
+resolve to the host IPv4). Ran `./deploy/install/k3s.sh` with
+`STRATUS_IMAGE_TAG=main` and the five GHCR `main` digests pinned.
+
+- **Installer:** preflight `ready (0 warnings)`, Helm revision 1 deployed,
+  rollout waits passed, **82s** end to end. All **8 pods Running**
+  (`buildkit`, `control-plane`, `gateway`, `mcp`, `operator`, `postgres-1`,
+  `registry`, `valkey-0`), console self-signed `Certificate` Ready.
+- **Public ACME:** upgraded with `gateway.tls.acme.enabled=true`,
+  `gateway.tls.acme.http01.ingressClass=traefik`, placeholder ACME email
+  `stratus-acceptance@sslip.io`. `ClusterIssuer/stratus-acme` Ready; console
+  `Certificate` Ready in **50s** via HTTP-01 with **Let's Encrypt** issuer
+  (`C=US, O=Let's Encrypt, CN=YR1`), valid 2026-12-21 → 2027-03-21.
+- **Public verification from the Mac (no `-k`):**
+  `https://console.apps.49-12-105-22.sslip.io/up` 200 with
+  `ssl_verify_result=0`; `/api/health` `{"status":"ok","database":true,
+  "organizations":0,"version":"0.1.0"}`; `/login` 200; password login POST 302
+  → `/` 200; `/mcp` unauthenticated 401. Dashboard password is on the host at
+  `/root/stratus-acceptance-password`; Helm values at
+  `/root/stratus-values.yaml`.
+- **Remaining acceptance work:** connect the private Siren GitHub repository
+  (`flakolefluk/siren`, requires GitHub OAuth/token), deploy Siren with
+  managed DB/cache/queue/Reverb, preview, backup/restore, agent deploy with
+  approval, usage/webhook checks; optionally replace the temporary `sslip.io`
+  domain and placeholder ACME email with the owner's domain/email before
+  recording final acceptance and ticking `docs/23`.

@@ -1,6 +1,6 @@
 # Feature gap inventory — distance to feature complete
 
-> Snapshot at **loop 854 (2026-12-20)**, status-verified against the tree and
+> Snapshot at **loop 855 (2026-12-21)**, status-verified against the tree and
 > live kind validation. `docs/08-current-state.md` is the authoritative handoff
 > and `docs/23-launch-checklist.md` is the release gate checklist.
 >
@@ -37,7 +37,7 @@ on a 2 vCPU / 4 GB VPS in < 10 min".
 
 | # | Gap | Status | Evidence / next action |
 |---|---|---|---|
-| 1 | **Never installed on a real cloud host** | **Blocked — host** | Local install and one-command k3s installer verified on kind; loop 854 rehearsed the installer on a fresh Ubuntu 24.04 VM with published GHCR digests (41s install, 8/8 pods, console TLS, Traefik edge routing, login) and fixed the installer/chart bugs it exposed. Needs a real VPS/cloud account with public DNS and ACME; AMEX-friendly prepaid VPS or equivalent. Record the run in `docs/07`. |
+| 1 | **Real-host cold install** | **In progress — real host running** | Loop 855 installed on Hetzner CX23 (`49.12.105.22`) in 82s with published GHCR digests, 8/8 pods, and a public **Let's Encrypt** console certificate via ACME HTTP-01 on `console.apps.49-12-105-22.sslip.io`; login/dashboard/health/MCP 401 verified publicly. Remaining acceptance: connect private Siren GitHub repo, deploy Siren + managed resources/preview/backup-restore/agent approval/webhooks; optionally switch to owner domain. Record final run in `docs/07`. |
 | 2 | **Public TLS + DNS** | **Blocked — domain/DNS** | Internal CA (`stratus-ca`) and chart-managed cert-manager issuer (ACME with DNS-01 rendering) are verified on kind; Let's Encrypt/public DNS-01 needs a real domain and provider credentials. Live probe: custom-domain HTTP→HTTPS, `forceHttps`, apex/`www.` SANs, cert rotation. |
 | 3 | **First `v0.1.0` tag / GitHub Release** | **Blocked — owner approval** | Publishing, native amd64/arm64 builds, keyless signing, SBOM attestation, scanning, chart OCI prereleases, release dry-run and release verifier are shipped (loops 826-838, 849, 851). No tags or Releases exist; tag only after owner approves after cold-install acceptance. |
 | 4 | **Fresh-host remote MCP E2E** | **Blocked — host (rides #1)** | Chart-managed `stratus/mcp` Deployment/Service at console ingress `/mcp` with `STRATUS_MCP_URL`/`STRATUS_TRUSTED_HOSTS` verified on kind (loop 848): initialize, tool catalog, bearer/scope/budget/client-pin, approval flow with human-only decide and single-use retry, usage attribution. Fresh-host half runs during cold-install acceptance. |
