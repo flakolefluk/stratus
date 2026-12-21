@@ -817,15 +817,9 @@ async fn start_deployment(
 /// Trigger a git build/deploy from a signed GitHub push webhook. Uses the
 /// same approval/paused/lock/active checks as a manual deploy.
 pub(crate) async fn webhook_deploy(environment: Environment, commit: String) -> Result<serde_json::Value, Response> {
-    if let Err(response) = enforce_compute(&environment).await {
-        return Err(response);
-    }
-    if let Err(response) = ensure_deployable(&environment).await {
-        return Err(response);
-    }
-    if let Err(response) = ensure_idle(&environment).await {
-        return Err(response);
-    }
+    enforce_compute(&environment).await?;
+    ensure_deployable(&environment).await?;
+    ensure_idle(&environment).await?;
 
     let commit = Some(commit);
     deploy(environment, DeployRequest { image: None, commit }, None).await

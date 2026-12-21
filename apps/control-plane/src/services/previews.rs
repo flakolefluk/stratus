@@ -267,12 +267,7 @@ pub fn comment_body(preview: &Preview) -> String {
         Err(_) => format!("{scheme}://{}", preview.host),
     };
     let mut body = format!("Stratus preview: {url}");
-    let status = match preview.status.as_str() {
-        "ready" => "ready",
-        "failed" => "failed",
-        "building" => "building",
-        other => other,
-    };
+    let status = preview.status.as_str();
     let commit = preview
         .commit_sha
         .as_deref()
