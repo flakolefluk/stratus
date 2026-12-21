@@ -4,14 +4,14 @@
 > This file is the source of truth for resuming work after a context
 > compaction or a machine restart.
 
-## Real-host Siren acceptance handoff (2026-12-21, loop 857)
+## Real-host Siren acceptance handoff (2026-12-21, loop 859)
 
-**Repo:** `main` at `da3faf3` (automated GitHub preview webhook setup); CI
-green for `da3faf3` (run 50870557560), Images green (run 50870557594,
-control-plane digest `sha256:e3847a2040401b47d64ce9153959bd6039eab9518aab9066a0e5be490b07b2a6`,
-operator unchanged `sha256:ff15399e…`). Local target dirs were cleaned to
-recover disk (local disk ~5 GiB free; rebuild with the watchdog/shared target
-dir). Local kind stack healthy.
+**Repo:** `main` at `7600ced` (BuildKit cache reuse/quota fix + docs); CI/Images
+green for `f08b7f2` (CI 50926721034, Images 50926720888, control-plane digest
+`sha256:4e530e56b73009783382c6c94cccd90f42727ce7338bd38a61bc6e4fa18ffd89`,
+operator unchanged `sha256:ff15399e…`); docs/default-limit commit `7600ced`
+pushed. Local target dirs were cleaned (local disk ~5.6 GiB free; rebuild with
+the watchdog/shared target dir). Local kind stack healthy.
 
 **Live host (upgraded, verified):** Hetzner CX23 `stratus-acceptance`, IPv4
 `49.12.105.22`, fsn1, Ubuntu 24.04.5, 2 vCPU / 4 GB + 2 GiB swap, 40 GB disk.
@@ -23,15 +23,18 @@ password `/root/stratus-acceptance-password`; explicit Helm values at
 `/root/stratus-values.yaml` (no explicit `secrets.githubWebhookSecret`; Helm
 auto-generates and preserves the 64-char secret in `stratus-secrets`; local
 copy at `/tmp/stratus-github-webhook-secret`; `secrets.githubToken` is set to
-the organization GitHub PAT for PR comments); host repo `/root/stratus` at
-`da3faf3`; Helm release `stratus` in `stratus-system` with control-plane
-`sha256:e3847a20…`, operator `sha256:ff15399e…`, gateway `sha256:aeef9d4f…`,
-mcp `sha256:315a4862…`, wake-proxy `sha256:d11cecac…`; GitHub webhook id
-`728043352` on `flakolefluk/siren` for `pull_request` + `push`, auto-managed by
-Stratus (`stratus previews-setup siren`).
-Build cache `default/stratus-build-cache` was cleared after it grew to 12 GiB
-and caused node DiskPressure (host root now ~9 GiB free; cache recreated on
-next build).
+the organization GitHub PAT for PR comments; `build.cache.maxMb: 5000`);
+host repo `/root/stratus` at `f08b7f2`; Helm release `stratus` in
+`stratus-system` with control-plane `sha256:4e530e56…`, operator
+`sha256:ff15399e…`, gateway `sha256:aeef9d4f…`, mcp `sha256:315a4862…`,
+wake-proxy `sha256:d11cecac…`; GitHub webhook id `728043352` on
+`flakolefluk/siren` for `pull_request` + `push`, auto-managed by Stratus
+(`stratus previews-setup siren`).
+Build cache `default/stratus-build-cache` is bounded by the new per-build
+prune (`buildctl prune --keep-storage 5000`) and six-hourly safety prune;
+currently ~5.5 GiB, host root ~6.8 GiB free. Siren PR #1 preview is ready with
+`siren:manual-23` (deployment 23), root `/` 200, PR comment updated to
+`Status: ready · cdd43ca`.
 
 **URLs:** console `https://console.apps.49-12-105-22.sslip.io` (Let's Encrypt,
 ACME HTTP-01 `stratus-acme`, placeholder email `stratus-acceptance@sslip.io`);
@@ -61,13 +64,26 @@ build logs, cancel cleanup, and Siren acceptance. Details in `docs/07`;
 1. Owner approval to freeze/tag `v0.1.0` and publish the GitHub Release
    (no tags/releases yet); optionally switch from `sslip.io`/placeholder ACME
    email to the owner's domain first.
-2. Verify/fix BuildKit cache reuse and cache quota/disk safety (12 GiB cache
-   filled a 10 GiB local-path claim and triggered DiskPressure; builds still
-   compile all Rust crates ~12m).
-3. Optional: configure `secrets.githubToken` to enable PR preview comments
-   (secret/comment sync code is shipped, not live-verified without a token).
-4. When the host is no longer needed, delete the Hetzner server + Primary IPv4
+2. BuildKit cache reuse and quota/disk safety are fixed and live-verified
+   (cold ~15m -> warm ~2m; per-build prune + configurable `build.cache.maxMb`,
+   currently 5000 MB on the host).
+3. When the host is no longer needed, delete the Hetzner server + Primary IPv4
    and revoke Hetzner/GitHub/Stratus tokens.
+
+## BuildKit cache reuse fix (2026-12-21, loop 859)
+
+- Root cause: Laravel Rust `.cargo/config.toml` sets
+  `build-dir = "{cargo-cache-home}/build/laravel-rust"`, so compiled deps live
+  in `/usr/local/cargo/build`, which was not a BuildKit cache mount. Added the
+  mount (`25555f9`), buildkitd GC caps (`e50c988`), per-build
+  `buildctl prune --keep-storage` (`f08b7f2`), chart `build.cache.maxMb`
+  (default 5000 MB), six-hourly safety prune, and runtime-spec/tests/docs.
+- Live verified on Hetzner: cold deployment 20 ~14m43s build; warm deployment
+  21 ~2m7s build (~2m35s total) with `siren:manual-21` ready and PR comment
+  updated; deployment 23 after per-build prune ~2m8s build, `siren:manual-23`
+  ready, preview `/` 200, comment `Status: ready · cdd43ca`, cache ~5.5 GiB
+  with host `build.cache.maxMb: 5000` verified in `stratus-config`. Details in
+  `docs/07`.
 
 ## Automated GitHub webhook setup (2026-12-21, loop 858)
 
