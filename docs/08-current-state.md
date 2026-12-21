@@ -4,6 +4,74 @@
 > This file is the source of truth for resuming work after a context
 > compaction or a machine restart.
 
+## Real-host Siren acceptance handoff (2026-12-21, loop 855)
+
+**Repo:** `main` at `ca9850f`, tree clean, latest CI green (run 50725640803).
+Local kind stack healthy (6/6 default pods, control plane `/up` 200, 3.8 GiB
+free on `/`). Local binaries/token still at `/tmp/stratus-*`.
+
+**Live host:** Hetzner CX23 `stratus-acceptance`, IPv4 `49.12.105.22`, fsn1,
+Ubuntu 24.04.5, 2 vCPU / 4 GB + 2 GiB swap added during build, 40 GB disk.
+SSH key `~/.ssh/stratus_hetzner`; Hetzner token
+`~/.config/stratus/hetzner-token`; GitHub fine-grained PAT
+`~/.config/stratus/github-token`; Stratus admin API token
+`/tmp/stratus-host-token` (token id 1 `acceptance-admin`, scopes read,write;
+if `/tmp` is lost recreate via dashboard/DB). Host dashboard password at
+`/root/stratus-acceptance-password`; Helm values at
+`/root/stratus-values.yaml`; host repo `/root/stratus` is stale (`fb3c621`
+with manual patches; pull/copy latest chart before upgrades).
+
+**URLs:** console `https://console.apps.49-12-105-22.sslip.io` (Let's Encrypt
+cert, ACME HTTP-01 `stratus-acme`; placeholder ACME email
+`stratus-acceptance@sslip.io`); app
+`https://production.apps.49-12-105-22.sslip.io`. Org `stratus-acceptance`
+(id 1), app `siren` (id 1, repo `flakolefluk/siren`, branch `main`, runtime
+`laravel-rust`), environment `production` (id 1). Private repo connected via
+PAT. Siren built image `stratus-registry.stratus-system.svc.cluster.local:5000/siren:manual-2`
+(digest `sha256:4e8b7508…`); deployment 1 cancelled, 2 deploy_failed
+(prebuilt image stored; its deploy pod was accidentally deleted), 3 succeeded
+(prebuilt image), **4 succeeded** after retry applied staged
+`APP_ENV=production`, `APP_DEBUG=false`, `APP_URL=https://production.apps.49-12-105-22.sslip.io`.
+Pod `production-69fb5b57b9-mtbhh` 1/1 Running; `/up` 200,
+`/api/version` 200 (`{"laravel":"0.2.0"}`); **`/siren` 500** because no
+managed Postgres/Valkey/Reverb is attached yet (Siren tries
+`127.0.0.1:5432`, connection refused). Doctor 0 blockers / 2 info after
+manually setting `APP_KEY` in `production-secrets`.
+
+**Live-host workarounds not yet in repo/durable:** registry Service patched to
+NodePort 30500 and `/etc/rancher/k3s/registries.yaml` mirror endpoint changed
+to `http://49.12.105.22:30500` (containerd on node cannot resolve cluster DNS;
+repo currently renders ClusterIP + FQDN mirror — **fix chart to NodePort and
+installer mirror to node IP:nodePort**); `stratus-build-cache` PVC created
+manually in `default` (chart fix committed but not yet deployed to host);
+gateway cert secret copied `default` → `stratus-system` + gateway rolled and
+route cert issued manually via `POST /api/routes/production.apps.49-12-105-22.sslip.io/issue`
+(code fixes pending); `APP_KEY` patched manually into secret; stale failed
+build Job pod `siren-build-manual-1-5jpl8` remains.
+
+**Next actions (in order):**
+1. Attach managed resources to `production` (Postgres/CNPG with pgvector,
+   Valkey/cache, queue, Reverb) and set `QUEUE_CONNECTION=redis`,
+   `CACHE_STORE=redis`, `SESSION_DRIVER=database`,
+   `BROADCAST_CONNECTION=reverb`, `SEARCH_ENGINE=database` (env changes stage
+   until next deploy/retry); verify `/siren` 200 and Siren pages/ETag/304.
+2. Finish acceptance: preview, backup/restore, agent MCP token/approval/usage/
+   webhook, then record in `docs/07`, tick `docs/23`; optionally switch from
+   `sslip.io` + placeholder ACME email to owner domain.
+3. Fix pending findings/tasks:
+   - chart/installer bundled Zot NodePort + node-IP mirror endpoint;
+   - `STRATUS_GATEWAY_NAMESPACE` release-namespace certificate/secret/roll fix;
+   - auto-issue default environment host certs on deploy/route;
+   - inject `APP_URL` + production env defaults (and auto-generate `APP_KEY`);
+   - deployment startup reconciliation (stuck `building` after restart/failed Job);
+   - avoid placeholder app pods before first successful build;
+   - clean stale failed placeholder ReplicaSets/Job pods;
+   - BuildKit cache reuse across Jobs + 8 GB recommended for Rust builds;
+   - live build logs while building + in-progress empty state;
+   - roll out Applications page Deployments link to live host.
+4. After owner approval, tag/release `v0.1.0`; clean up Hetzner server/IP and
+   revoke Hetzner/GitHub tokens when done.
+
 ## Compaction checkpoint
 
 > Snapshot after **843 loops**. Loops 610-633 completed multi-cluster end to
