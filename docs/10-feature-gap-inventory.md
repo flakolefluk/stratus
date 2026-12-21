@@ -153,7 +153,11 @@ adapters and a dedicated MySQL operator are not built.
 - [x] Fix bundled registry NodePort (30500) + node-IP containerd mirror in chart/installer.
 - [x] Fix Reverb env host/scheme/port and add local-dev internal gateway host override.
 - [x] Fix Laravel Rust default queue worker command and staged-resource injection into deploy-command Jobs.
-- [ ] Verify/fix BuildKit cache reuse across build Jobs (aborted deployment 12 only reached base-image load; 8 GB recommended documented in docs/12).
+- [x] Build pull-request branches natively on GitHub webhooks (opened/reopened/synchronize/ready_for_review), publish the built image to the Preview CR, run deploy/readiness checks, keep live build logs/status in deployment history, cancel/delete in-flight builds when superseded or when the PR closes, and keep the old preview image serving during a rebuild. Fork PRs are ignored by default (`STRATUS_PREVIEW_ALLOW_FORKS`).
+- [x] Deploy matching non-preview environment branches on GitHub `push` (`STRATUS_GITHUB_DEPLOY_ON_PUSH`, default on) using the same approval/paused/lock checks as manual deploys.
+- [x] Add Helm `secrets.githubWebhookSecret` / `secrets.githubToken`, PR preview comment updates (URL/status/commit/failure), preview dashboard HTTPS/log/commit/image/failure fields, and `pr-{n}.<base domain or preview suffix>` default hosts.
+- [ ] Verify/fix BuildKit cache reuse across build Jobs (aborted deployment 12 only reached base-image load; 8 GB recommended documented in docs/12); the cache PVC grew to 12 GiB on a 10 GiB local-path claim during preview builds and triggered node DiskPressure before the daily prune — enforce/check the cache quota or size the PVC/disk and verify cache hits.
+
 - [x] Roll out the new Applications page Deployments link and re-verify the full fresh-host acceptance on the upgraded Hetzner host; recorded in `docs/07` and `docs/23`.
 - [x] Run the control-plane scheduler in the chart (`schedule:work` sidecar).
 

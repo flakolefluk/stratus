@@ -15213,3 +15213,54 @@ tag/release remains owner-gated.
 Opened Siren PR #1 (`feat/root-status-page`): the default team's status page is served at `/` (with root `/feed`, `/events`, `/incidents/{id}`, `/subscribe`, `/subscribe/sms`); explicit `/{team}` pages remain for multi-team setups. Targeted Siren tests passed locally (`status_page`, `subscriptions`, `welcome`, `content` = 17 tests); the PR's GitHub Actions jobs did not start because the private repo account hit a GitHub billing/spending-limit block, and the local full suite hit disk while linking parallel test binaries (rely on CI once billing/space is available).
 
 While building the PR preview, the newly-added Stratus boot hook fired on every `schedule:run` child process and cancelled in-flight deployments every minute (`booted` runs for CLI commands too). Fixed in `9b25b30`: startup recovery and boot cert backfill only run for the bare HTTP server invocation; rebuilt control-plane (`sha256:3f2dceb8…`) and upgraded the Hetzner host. Built Siren branch image `siren:manual-14` via temporary environment `root-pr-build` (deleted after rollout), created preview `pr-1` (`https://pr-1.apps.49-12-105-22.sslip.io/`): root `/`, `/feed`, `/incidents/1`, `/events?once=1` all 200 with valid auto-issued TLS; `/siren` remains as the explicit team alias. Merging Siren PR #1 does not auto-deploy production; trigger a Stratus deploy afterward.
+
+
+### Native PR preview builds and deploy-on-push (2026-12-21, loop 857)
+
+Shipped the generic Stratus-native preview pipeline (not Siren-specific):
+
+- `5bafd49`: shared `git_build` plan/backend setup, `preview_build` service that
+  enqueues a normal `Deployment` (`triggered_by=preview`) for the preview
+  environment, builds the PR branch/commit with the application's own runtime,
+  build commands, root, repository, and registry, publishes the image to the
+  `Preview` CR (old image stays live until rollout), runs deploy/readiness checks,
+  records failures, and cancels/cleans prior builds. `pull_request` events
+  `opened`/`reopened`/`synchronize`/`ready_for_review` build the head SHA;
+  `closed` deletes the preview and derived environment. Fork PRs are ignored by
+  default (`STRATUS_PREVIEW_ALLOW_FORKS` to opt in). GitHub `push` events deploy
+  matching non-preview environment branches through the same
+  approval/paused/lock/active checks as manual deploys
+  (`STRATUS_GITHUB_DEPLOY_ON_PUSH`, default on). Preview default host is
+  `pr-{n}.{STRATUS_PREVIEW_HOST_SUFFIX or STRATUS_BASE_DOMAIN}`; migration adds
+  `deployment_id`/`commit_sha`/`image`/`failure_reason` to `previews`. Helm adds
+  `secrets.githubWebhookSecret` and optional `secrets.githubToken`.
+- `f622fca`/`3790544`: preview builds use the normal `manual-{deployment_id}`
+  tag so `/api/deployments/{id}/logs` streams live BuildKit output; PR comments
+  include status/commit/failure and are synced when the build finishes.
+- CI run `50852275986` green, Images run `50852276027` green. Upgraded the
+  Hetzner host to control-plane `sha256:1a569d52…` (operator unchanged
+  `sha256:ff15399e…`), host repo `/root/stratus` at `3790544`. Configured
+  GitHub webhook id `728043352` on `flakolefluk/siren` (events `pull_request` +
+  `push`, JSON, 64-char HMAC secret in chart `secrets.githubWebhookSecret`);
+  ping delivery returned `200`. No GitHub comment token is configured on the
+  host yet, so comment posting/sync was not live-verified.
+- Live verification: pushing to Siren PR #1 dispatched a signed webhook
+  (`synchronize`, `200`) and created deployment 15 (`a845cad`) through the
+  native build path; deployment 15 succeeded with `siren:preview-1-15`,
+  preview `ready`, and served `https://pr-1.apps.49-12-105-22.sslip.io/` 200
+  (`Siren Demo status`, `/feed` 200). After upgrading and pushing `d635339`,
+  deployment 16 built `siren:manual-16`; `/api/deployments/16/logs` returned
+  live BuildKit compiler output while the Job ran, the old preview image served
+  during the build, then Preview CR/derived Deployment switched to
+  `siren:manual-16` and preview became `ready` (root `/`, `/feed` 200).
+  Console `/up`, production `/`, `/siren` remained 200. A temporary PR #2
+  created preview `pr-2` and build Job `siren-build-manual-17`; closing it
+  deleted the preview, `siren-pr-2` derived environment, and terminated/removed
+  its build Job (no preview Jobs left).
+- Host issue found during deployment 16: `default/stratus-build-cache` grew to
+  12 GiB on a 10 GiB local-path PVC (quota not enforced by local-path), pushing
+  the 38 GiB host into kubelet `DiskPressure`; pods were evicted and the
+  preview rollout stalled until the cache was cleared and k3s restarted. After
+  recovery deployment 16 finished `succeeded`/`ready`. BuildKit still recompiles
+  the full Rust dependency graph on each preview build (~12m); cache reuse and
+  cache quota enforcement remain open in `docs/10`.

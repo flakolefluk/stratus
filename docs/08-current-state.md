@@ -4,12 +4,14 @@
 > This file is the source of truth for resuming work after a context
 > compaction or a machine restart.
 
-## Real-host Siren acceptance handoff (2026-12-21, loop 856)
+## Real-host Siren acceptance handoff (2026-12-21, loop 857)
 
-**Repo:** `main` at `1f55b53` (chart scheduler sidecar follow-up); CI/Images
-green for `32721af` (runs 50809947759/50809947607). Tree clean. Local target
-dirs were cleaned to recover disk (3.0 GiB free after control-plane tests;
-rebuild with the watchdog/shared target dir). Local kind stack healthy.
+**Repo:** `main` at `3790544` (native preview builds + deploy-on-push); CI
+green for `3790544` (run 50852275986), Images green (run 50852276027,
+control-plane digest `sha256:1a569d52e5f636959ff21a736d82f5e0ec1ba550a93f6c16f6c4a8630b83b2ca`,
+operator unchanged `sha256:ff15399e…`). Local target dirs were cleaned to
+recover disk (local disk ~4.5 GiB free before docs; rebuild with the
+watchdog/shared target dir). Local kind stack healthy.
 
 **Live host (upgraded, verified):** Hetzner CX23 `stratus-acceptance`, IPv4
 `49.12.105.22`, fsn1, Ubuntu 24.04.5, 2 vCPU / 4 GB + 2 GiB swap, 40 GB disk.
@@ -18,10 +20,15 @@ SSH `~/.ssh/stratus_hetzner`; Hetzner token
 `~/.config/stratus/github-token`; Stratus admin API token id 1
 `acceptance-admin` at `/tmp/stratus-host-token` (only token left). Dashboard
 password `/root/stratus-acceptance-password`; explicit Helm values at
-`/root/stratus-values.yaml`; host repo `/root/stratus` at `1f55b53`; Helm
-release `stratus` revision 4 in `stratus-system` with images:
-control-plane `sha256:87e0065c…`, operator `sha256:ff15399e…`, gateway
-`sha256:aeef9d4f…`, mcp `sha256:315a4862…`, wake-proxy `sha256:d11cecac…`.
+`/root/stratus-values.yaml` (including 64-char `secrets.githubWebhookSecret`
+stored at `/tmp/stratus-github-webhook-secret`); host repo `/root/stratus` at
+`3790544`; Helm release `stratus` in `stratus-system` with control-plane
+`sha256:1a569d52…`, operator `sha256:ff15399e…`, gateway `sha256:aeef9d4f…`,
+mcp `sha256:315a4862…`, wake-proxy `sha256:d11cecac…`; GitHub webhook id
+`728043352` configured on `flakolefluk/siren` for `pull_request` + `push`.
+Build cache `default/stratus-build-cache` was cleared after it grew to 12 GiB
+and caused node DiskPressure (host root now ~9 GiB free; cache recreated on
+next build).
 
 **URLs:** console `https://console.apps.49-12-105-22.sslip.io` (Let's Encrypt,
 ACME HTTP-01 `stratus-acme`, placeholder email `stratus-acceptance@sslip.io`);
@@ -51,10 +58,35 @@ build logs, cancel cleanup, and Siren acceptance. Details in `docs/07`;
 1. Owner approval to freeze/tag `v0.1.0` and publish the GitHub Release
    (no tags/releases yet); optionally switch from `sslip.io`/placeholder ACME
    email to the owner's domain first.
-2. Verify BuildKit cache reuse on the next full Siren build (or record the
-   cause) — only remaining non-blocking follow-up from `docs/10`.
-3. When the host is no longer needed, delete the Hetzner server + Primary IPv4
+2. Verify/fix BuildKit cache reuse and cache quota/disk safety (12 GiB cache
+   filled a 10 GiB local-path claim and triggered DiskPressure; builds still
+   compile all Rust crates ~12m).
+3. Optional: configure `secrets.githubToken` to enable PR preview comments
+   (secret/comment sync code is shipped, not live-verified without a token).
+4. When the host is no longer needed, delete the Hetzner server + Primary IPv4
    and revoke Hetzner/GitHub/Stratus tokens.
+
+## Native PR previews + deploy-on-push (2026-12-21, loop 857)
+
+- Stratus now builds PR branches itself from signed GitHub webhooks instead of
+  requiring a prebuilt image: `opened`/`reopened`/`synchronize`/`ready_for_review`
+  enqueue a `preview` deployment for the derived preview environment, build
+  with the application's runtime/root/commands/repository, roll out the image
+  through the Preview CR, record status/failure/build logs, cancel superseded
+  builds, and delete the preview on `closed`. Fork PRs are skipped by default
+  (`STRATUS_PREVIEW_ALLOW_FORKS`); GitHub `push` deploys matching non-preview
+  environment branches by default (`STRATUS_GITHUB_DEPLOY_ON_PUSH`). Chart
+  exposes `secrets.githubWebhookSecret`/`secrets.githubToken`; default preview
+  host is `pr-{n}.<STRATUS_PREVIEW_HOST_SUFFIX or STRATUS_BASE_DOMAIN>`.
+- Live verified on Hetzner: Siren PR #1 `feat/root-status-page` preview
+  `https://pr-1.apps.49-12-105-22.sslip.io/` is `ready` with
+  `siren:manual-16` (built automatically from `d635339`, deployment 16); live
+  build logs streamed via `/api/deployments/16/logs`; root `/feed` 200; PR #2
+  close test removed its preview, derived env, and build Job. Details in
+  `docs/07`. No `STRATUS_GITHUB_TOKEN`/`secrets.githubToken` set on host yet.
+- Build cache issue: `default/stratus-build-cache` reached 12 GiB and caused
+  node DiskPressure during rollout 16; cleared cache + restarted k3s; left
+  `docs/10` follow-up open.
 
 ## Siren root-status-page PR preview (2026-12-21)
 
