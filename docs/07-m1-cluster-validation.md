@@ -15310,3 +15310,41 @@ secret. Opened temporary Siren PR #3: Stratus posted
 `Status: building · 0401341`, stored `github_comment_id=7923571645` on the
 preview, and edited the same comment to `Stratus preview removed.` when the PR
 was closed/deleted; preview and build Job were removed.
+
+
+### BuildKit cache reuse and quota fix (2026-12-21, loop 859)
+
+Root cause of the slow full-recompile builds: Laravel Rust apps ship
+`.cargo/config.toml` with `build-dir = "{cargo-cache-home}/build/laravel-rust"`,
+so compiled dependencies live under `/usr/local/cargo/build` (CARGO_HOME in
+the base image), not `/workspace/target`. The generated Dockerfile cached
+`/usr/local/cargo/registry`, `/usr/local/cargo/git`, and `/workspace/target`
+but not `/usr/local/cargo/build`, so every source change recompiled the full
+dependency graph and the build-dir ended up in the image layer.
+
+- `25555f9`: mount `/usr/local/cargo/build` as a BuildKit cache mount; update
+  the runtime spec and domain tests. Add `build.cache.maxMb` to the chart
+  (`STRATUS_BUILD_CACHE_MAX_MB`, default lowered to `5000` MB), schedule the
+  cache prune every six hours, and lower the control-plane fallback default.
+- `e50c988`: add `[worker.oci]` GC settings to the generated
+  `buildkitd.toml` capped by `STRATUS_BUILD_CACHE_MAX_MB`.
+- `f08b7f2`: after each cached build run
+  `buildctl-daemonless.sh prune --keep-storage <max>` so old layer snapshots
+  are pruned per build while recent cache mounts stay warm.
+- Live verification on Hetzner (upgraded to control-plane
+  `sha256:4e530e56…`, host repo `f08b7f2`; cache PVC cleared first):
+  - Cold build deployment 20: created `20:18:44Z`, build completed/started
+    rollout `20:33:27Z` (~14m43s), finished `20:33:42Z`; preview ready with
+    `siren:manual-20`; PR #1 comment posted.
+  - Warm build deployment 21: created `21:04:09Z`, started rollout
+    `21:06:16Z` (~2m7s build), finished `21:06:44Z` (~2m35s total, ~6x
+    faster); preview ready with `siren:manual-21`; existing PR comment updated
+    to `Status: ready · 1056583`; cache PVC ~5.9 GiB.
+  - Manual prune probe (`buildctl-daemonless.sh prune --keep-storage 5000` on
+    the cache PVC) reduced `6.9G` to `4.3G` while keeping the cargo cache
+    mount snapshots. After `f08b7f2`, build deployment 23 (created `23:49:09Z`,
+    started rollout `23:51:17Z`, finished `23:51:46Z`, `siren:manual-23`) left
+    the cache at `5.5G` (under the 6000 MB limit; host override
+    `build.cache.maxMb: 5000` then set and verified in `stratus-config`),
+    preview `/` returned 200 (`Siren Demo status`), and PR #1 comment updated
+    to `Status: ready · cdd43ca`.
