@@ -15032,3 +15032,44 @@ resolve to the host IPv4). Ran `./deploy/install/k3s.sh` with
   live Job-log fallback) and an explicit "build in progress, logs appear when
   the Job finishes" empty state; until then use
   `kubectl -n default logs job/siren-build-manual-<id> -c build -f` on the host.
+
+### Siren deploy status after registry fixes (2026-12-21)
+
+Deployment 2 build completed (image
+`stratus-registry.stratus-system.svc.cluster.local:5000/siren:manual-2`,
+digest `sha256:4e8b7508…`) after the HTTP mirror endpoint was changed from the
+cluster-DNS hostname to the node NodePort (`http://49.12.105.22:30500`;
+containerd on the node cannot resolve cluster DNS). Deployment 2's deploy Job
+was accidentally deleted during diagnosis, so it failed at the deploy command;
+`POST /api/deployments/2/retry` created deployment 3 with the prebuilt image
+and succeeded in 16s; production pod became 1/1 Running, HTTP `/up` 200.
+Further findings:
+
+- **Gateway certificate namespace:** `certificates.rs` writes the cert-manager
+  Certificate and gateway SNI secret in `STRATUS_NAMESPACE` (`default`), but
+  the gateway Deployment/secret live in the release namespace
+  (`stratus-system`), so issued certs were never mounted or rolled. Workaround
+  on the live host: copied `stratus-gateway-certificates` from `default` to
+  `stratus-system` and rolled the gateway; HTTPS `/up` then verified with
+  Let's Encrypt. Fix: separate `STRATUS_GATEWAY_NAMESPACE` (chart sets release
+  namespace) for certificate/secret/roll operations.
+- **Default environment host cert not auto-issued:** after deploy the route
+  existed but `tls.state=missing`; issued via
+  `POST /api/routes/production.apps.49-12-105-22.sslip.io/issue` (worked:
+  cert-manager `stratus-acme`, 89 days). Auto-issue on first deploy/route.
+- **`APP_URL` not injected:** Laravel Rust `TrustHosts` rejected the app host
+  with 400 until `APP_URL` was set. `PATCH /api/environments/production`
+  staged `APP_ENV=production`, `APP_DEBUG=false`,
+  `APP_URL=https://production.apps.49-12-105-22.sslip.io`; retry deployment 4
+  applied staged config and succeeded. Platform should inject `APP_URL` (and
+  sensible production defaults) per environment per `docs/05`.
+- **Siren `/siren` 500 now means missing managed resources:** Siren tries
+  Postgres at `127.0.0.1:5432` (`connection refused`); `/up` 200 and
+  `/api/version` 200. Next: attach bundled Postgres (pgvector), Valkey/cache,
+  queue, Reverb and set `QUEUE_CONNECTION=redis`, `CACHE_STORE=redis`,
+  `SESSION_DRIVER=database`, `BROADCAST_CONNECTION=reverb`,
+  `SEARCH_ENGINE=database` before final acceptance.
+- **Old failed ReplicaSets linger:** placeholder pods
+  (`production-5d658f5c58-rfpf6`, `production-f58956979-7b84n`) remain
+  `ErrImagePull` after successful rollouts; operator/control-plane cleanup or
+  reconciliation needed.
