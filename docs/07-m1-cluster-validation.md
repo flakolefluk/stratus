@@ -15032,4 +15032,3 @@ resolve to the host IPv4). Ran `./deploy/install/k3s.sh` with
   live Job-log fallback) and an explicit "build in progress, logs appear when
   the Job finishes" empty state; until then use
   `kubectl -n default logs job/siren-build-manual-<id> -c build -f` on the host.
-
