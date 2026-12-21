@@ -45,17 +45,25 @@ pub fn configure() -> ApplicationBuilder {
             });
         })
         .booted(async |_| {
-            // A control plane restart abandons in-flight deploy tasks; cancel
-            // those rows and clean their build Jobs before the scheduler's
-            // next five-minute tick. Tests/dev without API auth skip this.
-            if std::env::var("STRATUS_AUTH_REQUIRED").is_ok_and(|value| value == "true" || value == "1") {
-                laravel::task::spawn(async {
-                    if let Err(error) = crate::console::maintenance::recover_abandoned_on_startup().await {
-                        tracing::warn!(%error, "startup deployment recovery failed");
-                    }
-                });
+            // `booted` also runs for CLI commands (`schedule:run` is spawned
+            // every minute by the scheduler sidecar), so startup recovery and
+            // the boot certificate backfill only belong to the bare HTTP
+            // server invocation.
+            let server_process = std::env::args().nth(1).is_none();
+            if server_process {
+                // A control plane restart abandons in-flight deploy tasks;
+                // cancel those rows and clean their build Jobs before the
+                // scheduler's next five-minute tick. Tests/dev without API
+                // auth skip this.
+                if std::env::var("STRATUS_AUTH_REQUIRED").is_ok_and(|value| value == "true" || value == "1") {
+                    laravel::task::spawn(async {
+                        if let Err(error) = crate::console::maintenance::recover_abandoned_on_startup().await {
+                            tracing::warn!(%error, "startup deployment recovery failed");
+                        }
+                    });
+                }
+                crate::services::certificates::kick_backfill();
             }
-            crate::services::certificates::kick_backfill();
             Ok(())
         })
 }
