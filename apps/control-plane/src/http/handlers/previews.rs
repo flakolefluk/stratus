@@ -1032,8 +1032,7 @@ async fn preview_event(
 
             // Every push updates the same comment; a new one is posted only
             // when there is no comment yet (first preview or a deleted one).
-            let url = preview_url(&host);
-            let body = format!("Stratus preview: {url}");
+            let body = crate::services::previews::comment_body(&preview);
             match preview.github_comment_id {
                 Some(id) => {
                     if !update_comment(repository, id, body.clone()).await
@@ -1192,6 +1191,13 @@ async fn update_comment(repository: &str, id: i64, body: String) -> bool {
             false
         }
     }
+}
+
+pub(crate) async fn update_comment_public(repository: &str, id: i64, body: String) -> bool {
+    if github_token().is_none() {
+        return false;
+    }
+    update_comment(repository, id, body).await
 }
 
 async fn remember_comment(preview: &Preview, id: i64) {

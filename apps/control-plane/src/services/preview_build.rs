@@ -111,7 +111,7 @@ pub async fn schedule(
     .await
     .map_err(|error| error.to_string())?;
 
-    let tag = format!("preview-{}-{}", preview.pull_request, deployment_id);
+    let tag = format!("manual-{deployment_id}");
     let plan = match git_build::plan(application, &tag, &build_env) {
         Ok(plan) => plan,
         Err(error) => {
@@ -308,7 +308,9 @@ async fn finish_preview(
         failure_reason,
     })
     .await
-    .map_err(|error| error.to_string())
+    .map_err(|error| error.to_string())?;
+    crate::services::previews::sync_comment(&preview).await;
+    Ok(())
 }
 
 async fn fail_build(deployment_id: i64, preview_id: i64, reason: &str) {

@@ -259,6 +259,61 @@ impl PreviewTarget {
     }
 }
 
+/// Body of the pull-request comment for a preview, including build state.
+pub fn comment_body(preview: &Preview) -> String {
+    let scheme = std::env::var("STRATUS_PREVIEW_URL_SCHEME").unwrap_or_else(|_| "https".to_string());
+    let url = match std::env::var("STRATUS_PREVIEW_URL_PORT") {
+        Ok(port) => format!("{scheme}://{}:{port}", preview.host),
+        Err(_) => format!("{scheme}://{}", preview.host),
+    };
+    let mut body = format!("Stratus preview: {url}");
+    let status = match preview.status.as_str() {
+        "ready" => "ready",
+        "failed" => "failed",
+        "building" => "building",
+        other => other,
+    };
+    let commit = preview
+        .commit_sha
+        .as_deref()
+        .filter(|sha| !sha.is_empty())
+        .map(|sha| format!(" · {}", &sha[..sha.len().min(7)]))
+        .unwrap_or_default();
+    body.push_str(&format!("\n\nStatus: {status}{commit}"));
+    if let Some(reason) = preview
+        .failure_reason
+        .as_deref()
+        .filter(|reason| !reason.trim().is_empty())
+    {
+        body.push_str(&format!(
+            "\n\n```\n{}\n```",
+            reason.chars().take(600).collect::<String>()
+        ));
+    }
+    body
+}
+
+/// Update the pull-request comment Stratus already posted, if any. Failures
+/// are swallowed so a build never fails because GitHub is unreachable.
+pub async fn sync_comment(preview: &Preview) {
+    let Some(id) = preview.github_comment_id else {
+        return;
+    };
+    let Ok(application) = Application::find_or_fail(preview.application_id).await else {
+        return;
+    };
+    let Some(repository) = application
+        .repository
+        .as_deref()
+        .filter(|repository| repository.contains('/'))
+    else {
+        return;
+    };
+    if !crate::http::handlers::previews::update_comment_public(repository, id, comment_body(preview)).await {
+        tracing::debug!(preview_id = preview.id, comment = id, "preview comment update skipped");
+    }
+}
+
 /// Delete a preview, its derived environment, and its database branch.
 pub async fn delete_preview(application: &Application, preview: Preview) -> Result<(), String> {
     let name = stratus_domain::preview::environment_name(&application.slug, preview.pull_request as u64);
