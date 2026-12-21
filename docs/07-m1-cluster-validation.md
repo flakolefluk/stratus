@@ -15208,3 +15208,8 @@ full Siren build (the aborted deployment 12 only reached base-image load);
 document 8 GB recommended for cold Rust builds (done in `docs/12`). The v0.1.0
 tag/release remains owner-gated.
 
+### Siren PR #1 root status page and Stratus startup-recovery hotfix (2026-12-21)
+
+Opened Siren PR #1 (`feat/root-status-page`): the default team's status page is served at `/` (with root `/feed`, `/events`, `/incidents/{id}`, `/subscribe`, `/subscribe/sms`); explicit `/{team}` pages remain for multi-team setups. Targeted Siren tests passed locally (`status_page`, `subscriptions`, `welcome`, `content` = 17 tests); the PR's GitHub Actions jobs did not start because the private repo account hit a GitHub billing/spending-limit block, and the local full suite hit disk while linking parallel test binaries (rely on CI once billing/space is available).
+
+While building the PR preview, the newly-added Stratus boot hook fired on every `schedule:run` child process and cancelled in-flight deployments every minute (`booted` runs for CLI commands too). Fixed in `9b25b30`: startup recovery and boot cert backfill only run for the bare HTTP server invocation; rebuilt control-plane (`sha256:3f2dceb8…`) and upgraded the Hetzner host. Built Siren branch image `siren:manual-14` via temporary environment `root-pr-build` (deleted after rollout), created preview `pr-1` (`https://pr-1.apps.49-12-105-22.sslip.io/`): root `/`, `/feed`, `/incidents/1`, `/events?once=1` all 200 with valid auto-issued TLS; `/siren` remains as the explicit team alias. Merging Siren PR #1 does not auto-deploy production; trigger a Stratus deploy afterward.

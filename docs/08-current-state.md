@@ -56,6 +56,25 @@ build logs, cancel cleanup, and Siren acceptance. Details in `docs/07`;
 3. When the host is no longer needed, delete the Hetzner server + Primary IPv4
    and revoke Hetzner/GitHub/Stratus tokens.
 
+## Siren root-status-page PR preview (2026-12-21)
+
+- Siren PR **#1** opened: `https://github.com/flakolefluk/siren/pull/1`
+  (`feat/root-status-page`, commit `43f1714`) moves the default team status
+  page to `/`, keeping explicit `/{team}` aliases. Targeted tests passed
+  locally; GitHub Actions did not start due to the private repo account's
+  GitHub billing/spending-limit block.
+- Live preview: `https://pr-1.apps.49-12-105-22.sslip.io/` (root status page,
+  `/feed`, `/events?once=1`, `/incidents/1` all 200, valid TLS; shared
+  production DB; image `siren:manual-14` built from the PR branch; temporary
+  environment `root-pr-build` deleted). Preview remains until deleted/TTL.
+- Stratus hotfix `9b25b30`: startup deployment recovery was running in every
+  `schedule:run` child process and cancelling active deployments; now limited
+  to the bare HTTP server process. Control-plane rebuilt
+  (`sha256:3f2dceb8…`) and host upgraded. This bug blocked deployment 13
+  before the fix; deployment 14 built and succeeded.
+- Merging PR #1 only updates GitHub `main`; Stratus does not auto-deploy on
+  merge. Trigger production deploy afterward (preview deletion manual/TTL).
+
 ## Compaction checkpoint
 
 > Snapshot after **843 loops**. Loops 610-633 completed multi-cluster end to
