@@ -366,9 +366,17 @@
   exposed/fixed three more fresh-host bugs: build-cache PVC must be in tenant
   namespace, bundled registry/BuildKit addresses must be namespace-qualified,
   and containerd needs an HTTP mirror for bundled Zot (installer writes
-  `registries.yaml`). Deployment 1 was cancelled after the push failed;
-  deployment 2 rebuilding. Remaining acceptance: verify Siren rollout + app
-  TLS, managed resources/preview/backup-restore/agent approval/webhooks;
+  `registries.yaml`). Deployment 2 built image `siren:manual-2`
+  (`sha256:4e8b7508…`); retry deployment 3 succeeded with the prebuilt image;
+  HTTPS `/up` 200 (Let's Encrypt cert for `production.apps...` after copying
+  `stratus-gateway-certificates` from `default` to `stratus-system`, rolling
+  the gateway, and issuing via `POST /api/routes/{host}/issue`); retry
+  deployment 4 applied staged `APP_ENV/APP_DEBUG/APP_URL` and `/api/version`
+  200. `/siren` is currently 500 because Siren has no Postgres/Valkey/Reverb
+  attached (`127.0.0.1:5432 refused`). Remaining acceptance: attach managed
+  resources, configure `QUEUE_CONNECTION=redis`/`CACHE_STORE=redis`/
+  `SESSION_DRIVER=database`/`BROADCAST_CONNECTION=reverb`/`SEARCH_ENGINE=database`,
+  verify `/siren`, preview/backup-restore/agent approval/webhooks, then
   optionally switch from sslip.io to owner domain.
 ### Real-host Siren deploy follow-ups (2026-12-21, loop 855)
 
@@ -397,10 +405,24 @@ fixed FQDN. Task list to finish/fix:
    logs are blank while building:** logs are only stored after the build Job
    finishes; `/api/deployments/{id}/logs` returns 404 during the build. Add
    live log streaming/Job-log fallback + explicit in-progress empty state.
-6. **Finish acceptance:** verify deployment 2 push/Zot/rollout, app host TLS +
-   `/up`, managed Postgres/Valkey/Reverb/queue, preview, backup/restore, agent
-   MCP approval/usage/webhook; then record in docs/07, tick docs/23, and
-   optionally switch from `sslip.io`/placeholder ACME email to owner domain.
+6. **Gateway/cert namespace bug:** `certificates.rs` writes cert-manager
+   Certificate + gateway SNI secret in tenant `default`; gateway lives in
+   `stratus-system`. Add `STRATUS_GATEWAY_NAMESPACE` (chart sets release
+   namespace) for certificate/secret/roll operations; live workaround copied
+   `stratus-gateway-certificates` and rolled gateway.
+7. **Auto-issue default environment host cert** on first deploy/route (route
+   was `tls.state=missing` until manual `POST /api/routes/{host}/issue`).
+8. **Inject `APP_URL`/production defaults** per environment (Laravel Rust
+   TrustHosts returned 400 until `APP_URL` was staged manually; `APP_ENV`,
+   `APP_DEBUG` also needed).
+9. **Clean stale failed placeholder ReplicaSets/pods** (`production-5d…`,
+   `production-f5…` remain `ErrImagePull` after successful rollouts).
+10. **Finish acceptance:** attach managed Postgres (pgvector)/Valkey/queue/
+    Reverb, set `QUEUE_CONNECTION=redis`, `CACHE_STORE=redis`,
+    `SESSION_DRIVER=database`, `BROADCAST_CONNECTION=reverb`,
+    `SEARCH_ENGINE=database`, verify `/siren`, preview, backup/restore, agent
+    MCP approval/usage/webhook; then record in docs/07, tick docs/23, and
+    optionally switch from `sslip.io`/placeholder ACME email to owner domain.
 7. **Committed chart/installer fixes in this push:** build-cache PVC tenant
    namespace, namespace-qualified registry/BuildKit FQDNs, installer
    `registries.yaml` HTTP mirror, chart-check/test-k3s coverage, docs 07/08/12.
