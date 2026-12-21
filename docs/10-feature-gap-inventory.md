@@ -148,6 +148,7 @@ adapters and a dedicated MySQL operator are not built.
 - [ ] Do not create placeholder app pods (`stratus/siren:main` `ImagePullBackOff`) before first successful build.
 - [ ] Verify/fix BuildKit cache reuse across build Jobs; document 8 GB recommended for cold Rust builds.
 - [ ] Roll out the new Applications page Deployments link to the live host.
+- [ ] Show live build logs while a deployment is building (currently logs are persisted only after the build Job ends; add streaming/Job-log fallback and an in-progress empty state).
 - [ ] Finish real-host Siren acceptance: push/Zot/rollout, app host TLS + `/up`, managed resources, preview, backup/restore, agent approval/usage/webhook; then record in `docs/07`/`docs/23`.
 
 ## 5. Blocked

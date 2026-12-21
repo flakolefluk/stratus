@@ -15024,3 +15024,12 @@ resolve to the host IPv4). Ran `./deploy/install/k3s.sh` with
   app host Let's Encrypt cert and `/up`, managed Postgres/Valkey/Reverb/queue,
   preview, backup/restore, agent MCP approval/usage/webhook, then optionally
   switch from temporary `sslip.io` + placeholder ACME email to owner domain.
+
+- **Build logs are empty while a deployment is building.** `deployment.logs`
+  is only persisted after the build Job finishes (`build_job.rs` reads the pod
+  logs at the end); `/api/deployments/{id}/logs` returns 404 during the build
+  and the Deployments/Logs page renders blank. Add live log streaming (or a
+  live Job-log fallback) and an explicit "build in progress, logs appear when
+  the Job finishes" empty state; until then use
+  `kubectl -n default logs job/siren-build-manual-<id> -c build -f` on the host.
+

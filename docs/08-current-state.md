@@ -393,7 +393,10 @@ fixed FQDN. Task list to finish/fix:
    Rust builds (4 GB CX23 needed 2 GiB swap).
 5. **UI:** Deployments button added on Applications environment rows
    (`Applications/Show.tsx`), needs next control-plane image rollout to appear
-   on the live host (environment page already links Deployments).
+   on the live host (environment page already links Deployments). **Build
+   logs are blank while building:** logs are only stored after the build Job
+   finishes; `/api/deployments/{id}/logs` returns 404 during the build. Add
+   live log streaming/Job-log fallback + explicit in-progress empty state.
 6. **Finish acceptance:** verify deployment 2 push/Zot/rollout, app host TLS +
    `/up`, managed Postgres/Valkey/Reverb/queue, preview, backup/restore, agent
    MCP approval/usage/webhook; then record in docs/07, tick docs/23, and
