@@ -21,7 +21,8 @@ secrets:
   # Required for installs: an empty dashboard password disables the login gate.
   dashboardPassword: ""
   # GitHub webhook HMAC secret for /api/webhooks/github (PR previews and
-  # deploy-on-push). Leave empty to disable GitHub webhooks.
+  # deploy-on-push). Leave empty to auto-generate and preserve one across
+  # Helm upgrades; set explicitly only if you manage webhooks manually.
   githubWebhookSecret: ""
   # Optional GitHub token used to comment preview URLs on pull requests and
   # edit those comments (needs Issues/Pull requests write on the repo).

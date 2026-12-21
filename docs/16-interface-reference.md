@@ -132,6 +132,7 @@ All routes are under `/api`; `/docs` serves the browsable reference and
 | POST | `/environments/{environment}/deployments` |
 | GET | `/applications/{application}/previews` |
 | POST | `/applications/{application}/previews` |
+| POST | `/applications/{application}/previews/webhook` |
 | PATCH | `/previews/{preview}` |
 | DELETE | `/previews/{preview}` |
 | POST | `/previews/{preview}/database/refresh` |
@@ -1341,6 +1342,7 @@ Rust/TS clients.
 | `queue-autoscale` | Recompute worker counts from backlog depth |
 | `queue-update` | Update a queue worker's replicas, queue, command, FIFO, or keep-awake |
 | `env-update` | Update an environment's branch, image, host, replicas, or env vars |
+| `previews-setup` | Configure the GitHub webhook for an application's PR previews and deploy-on-push |
 | `previews` | List pull-request previews for an application |
 | `preview-create` | Create or update a preview |
 | `preview-delete` | Delete a preview |

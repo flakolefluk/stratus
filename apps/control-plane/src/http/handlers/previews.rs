@@ -851,7 +851,13 @@ async fn handle_push(payload: serde_json::Value) -> Result<serde_json::Value, Re
     let mut deployments = Vec::new();
 
     for application in applications.into_iter().filter(|application| {
-        application.repository.as_deref() == Some(repository)
+        application
+            .repository
+            .as_deref()
+            .and_then(crate::services::github::full_name)
+            .as_deref()
+            == Some(repository)
+            || application.repository.as_deref() == Some(repository)
             || application.slug == repository_name
             || application.slug == repository
     }) {
@@ -960,11 +966,20 @@ async fn handle_pull_request(payload: serde_json::Value) -> Result<serde_json::V
     }
 
     let applications = Application::query().get().await?;
-    let application = applications.into_iter().find(|application| {
-        application.repository.as_deref() == Some(repository)
+    let repository_matches = |application: &Application| {
+        application
+            .repository
+            .as_deref()
+            .and_then(crate::services::github::full_name)
+            .as_deref()
+            == Some(repository)
+            || application.repository.as_deref() == Some(repository)
             || application.slug == repository_name
             || application.slug == repository
-    });
+    };
+    let application = applications
+        .into_iter()
+        .find(|application| repository_matches(application));
 
     let Some(application) = application else {
         return Ok(serde_json::json!({

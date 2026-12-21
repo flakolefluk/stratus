@@ -1345,13 +1345,16 @@ pub async fn update(mut application: Application, Valid(form): Valid<UpdateAppli
         changes.insert("organization".to_string(), json!(slug));
     }
 
-    if let Some(repository) = form.repository
-        && let Err(error) = update!(application {
-            repository: Some(repository)
+    if let Some(repository) = form.repository {
+        if let Err(error) = update!(application {
+            repository: Some(repository.clone())
         })
         .await
-    {
-        return (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response();
+        {
+            return (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response();
+        }
+        application.repository = Some(repository);
+        crate::services::github::auto_configure_webhook(&application).await;
     }
 
     if let Some(branch) = form.branch
@@ -2819,6 +2822,8 @@ pub async fn store(
     )
     .await;
 
+    crate::services::github::auto_configure_webhook(&application).await;
+
     Ok(Json(application))
 }
 
@@ -2839,7 +2844,7 @@ pub async fn store_web(Valid(form): Valid<StoreApplication>) -> laravel::Result<
         }
         None => default_runtime(),
     };
-    let _application = create!(Application {
+    let application = create!(Application {
         organization_id: form.organization_id,
         name: form.name,
         slug: form.slug,
@@ -2860,6 +2865,8 @@ pub async fn store_web(Valid(form): Valid<StoreApplication>) -> laravel::Result<
         idempotency_key: None,
     })
     .await?;
+
+    crate::services::github::auto_configure_webhook(&application).await;
 
     Ok(Redirect::to("/"))
 }

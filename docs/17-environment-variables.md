@@ -55,6 +55,10 @@
 | `STRATUS_PREVIEW_IMAGE` | `apps/control-plane/src/http/handlers/previews.rs`, `scripts/dev.sh` |
 | `STRATUS_PREVIEW_BASE_ENV` | `apps/control-plane/src/http/handlers/previews.rs`, `scripts/dev.sh` |
 | `STRATUS_PREVIEW_TTL_DAYS` | `apps/control-plane/src/console/maintenance.rs`, `scripts/dev.sh` |
+| `STRATUS_PREVIEW_ALLOW_FORKS` | `apps/control-plane/src/http/handlers/previews.rs` |
+| `STRATUS_GITHUB_DEPLOY_ON_PUSH` | `apps/control-plane/src/http/handlers/previews.rs` |
+| `GITHUB_WEBHOOK_SECRET` | `apps/control-plane/src/http/handlers/previews.rs`, `apps/control-plane/src/services/github.rs`, `deploy/helm/stratus/templates/secret.yaml` |
+| `STRATUS_WEBHOOK_URL` | `apps/control-plane/src/services/github.rs` |
 
 ## Data plane
 

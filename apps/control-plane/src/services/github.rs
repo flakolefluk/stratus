@@ -7,7 +7,7 @@
 
 use serde_json::{Value, json};
 
-use crate::models::Organization;
+use crate::models::{Application, Organization};
 use crate::services::secrets_at_rest::open_value;
 
 pub fn api_base() -> String {
@@ -16,6 +16,63 @@ pub fn api_base() -> String {
         .map(|value| value.trim().trim_end_matches('/').to_string())
         .filter(|value| !value.is_empty())
         .unwrap_or_else(|| "https://api.github.com".to_string())
+}
+
+/// Normalize a GitHub repository reference (`owner/name`, HTTPS or SSH clone
+/// URL) to `owner/name`. Returns `None` for other providers or malformed
+/// values so GitLab/Bitbucket repositories are never registered on GitHub.
+pub fn full_name(repository: &str) -> Option<String> {
+    let trimmed = repository.trim().trim_end_matches('/');
+    let trimmed = trimmed.strip_suffix(".git").unwrap_or(trimmed);
+    if trimmed.is_empty() {
+        return None;
+    }
+    let path = if let Some(rest) = trimmed.strip_prefix("https://github.com/") {
+        rest
+    } else if let Some(rest) = trimmed.strip_prefix("http://github.com/") {
+        rest
+    } else if let Some(rest) = trimmed.strip_prefix("git@github.com:") {
+        rest
+    } else if let Some(rest) = trimmed.strip_prefix("github.com/") {
+        rest
+    } else if trimmed.contains("://") || trimmed.contains('@') {
+        return None;
+    } else {
+        trimmed
+    };
+    let mut parts = path.trim_matches('/').split('/');
+    let owner = parts.next()?.trim();
+    let name = parts.next()?.trim();
+    if parts.next().is_some()
+        || owner.is_empty()
+        || name.is_empty()
+        || owner.chars().any(char::is_whitespace)
+        || name.chars().any(char::is_whitespace)
+    {
+        return None;
+    }
+    Some(format!("{owner}/{name}"))
+}
+
+/// Public webhook URL for this install. `STRATUS_WEBHOOK_URL` overrides the
+/// default derived from `APP_URL` (for reverse proxies or custom hostnames).
+pub fn webhook_url_from(base: &str) -> String {
+    format!("{}/api/webhooks/github", base.trim_end_matches('/'))
+}
+
+pub fn preview_webhook_url() -> Result<String, String> {
+    if let Ok(url) = std::env::var("STRATUS_WEBHOOK_URL") {
+        let url = url.trim().to_string();
+        if !url.is_empty() {
+            return Ok(url);
+        }
+    }
+    let base = std::env::var("APP_URL")
+        .ok()
+        .map(|value| value.trim().to_string())
+        .filter(|value| !value.is_empty())
+        .ok_or_else(|| "APP_URL is not configured; set STRATUS_WEBHOOK_URL or APP_URL".to_string())?;
+    Ok(webhook_url_from(&base))
 }
 
 pub struct GithubClient {
@@ -50,6 +107,93 @@ impl GithubClient {
             base: api_base(),
             token: token.into(),
         }
+    }
+
+    async fn send_json(&self, method: reqwest::Method, path: &str, body: &Value) -> Result<Value, String> {
+        let response = self
+            .http
+            .request(method, format!("{}{path}", self.base))
+            .header("authorization", format!("Bearer {}", self.token))
+            .header("accept", "application/vnd.github+json")
+            .header("user-agent", "stratus")
+            .json(body)
+            .send()
+            .await
+            .map_err(|error| error.to_string())?;
+
+        let status = response.status();
+        let text = response.text().await.unwrap_or_default();
+        if !status.is_success() {
+            let message = serde_json::from_str::<Value>(&text)
+                .ok()
+                .and_then(|value| value.get("message").and_then(Value::as_str).map(ToString::to_string))
+                .unwrap_or_else(|| text.chars().take(200).collect());
+            return Err(format!("GitHub API {status}: {message}"));
+        }
+        if text.trim().is_empty() {
+            Ok(json!({}))
+        } else {
+            serde_json::from_str(&text).map_err(|error| error.to_string())
+        }
+    }
+
+    /// Create or update the Stratus preview/deploy webhook on a repository.
+    /// Existing hooks with the same URL are patched so events and the secret
+    /// stay in sync; returns `{ id, action, repository, url, events }`.
+    pub async fn ensure_webhook(&self, repository: &str, url: &str, secret: &str) -> Result<Value, String> {
+        let repository = full_name(repository).ok_or_else(|| "repository must be owner/name".to_string())?;
+        let hooks = self.get(&format!("/repos/{repository}/hooks?per_page=100")).await?;
+        let existing = hooks.as_array().and_then(|hooks| {
+            hooks
+                .iter()
+                .find(|hook| hook.pointer("/config/url").and_then(Value::as_str) == Some(url))
+        });
+        let events = json!(["pull_request", "push"]);
+        let config = json!({
+            "url": url,
+            "content_type": "json",
+            "secret": secret,
+            "insecure_ssl": "0",
+        });
+        let (action, hook) = if let Some(hook) = existing {
+            let id = hook
+                .get("id")
+                .and_then(Value::as_i64)
+                .ok_or_else(|| "GitHub webhook response missing id".to_string())?;
+            let updated = self
+                .send_json(
+                    reqwest::Method::PATCH,
+                    &format!("/repos/{repository}/hooks/{id}"),
+                    &json!({ "active": true, "events": events, "config": config }),
+                )
+                .await?;
+            ("updated", updated)
+        } else {
+            let created = self
+                .send_json(
+                    reqwest::Method::POST,
+                    &format!("/repos/{repository}/hooks"),
+                    &json!({
+                        "name": "web",
+                        "active": true,
+                        "events": events,
+                        "config": config,
+                    }),
+                )
+                .await?;
+            ("created", created)
+        };
+        let id = hook
+            .get("id")
+            .and_then(Value::as_i64)
+            .ok_or_else(|| "GitHub webhook response missing id".to_string())?;
+        Ok(json!({
+            "id": id,
+            "action": action,
+            "repository": repository,
+            "url": url,
+            "events": ["pull_request", "push"],
+        }))
     }
 
     async fn get(&self, path: &str) -> Result<Value, String> {
@@ -249,6 +393,69 @@ impl GithubClient {
     }
 }
 
+/// Register or update the Stratus webhook for an application's GitHub repo.
+/// Returns the hook id, action (`created`/`updated`), URL, and events.
+pub async fn configure_application_webhook(application: &Application) -> Result<Value, String> {
+    let repository = application
+        .repository
+        .as_deref()
+        .and_then(full_name)
+        .ok_or_else(|| "application repository must be owner/name".to_string())?;
+    let secret = std::env::var("GITHUB_WEBHOOK_SECRET")
+        .ok()
+        .map(|value| value.trim().to_string())
+        .filter(|value| !value.is_empty())
+        .ok_or_else(|| {
+            "GITHUB_WEBHOOK_SECRET is not configured; set secrets.githubWebhookSecret in Helm values".to_string()
+        })?;
+    let url = preview_webhook_url()?;
+    let token = token_for(application.organization_id)
+        .await?
+        .ok_or_else(|| "GitHub is not connected for this organization".to_string())?;
+    GithubClient::new(token)
+        .ensure_webhook(&repository, &url, &secret)
+        .await
+}
+
+/// Best-effort auto-configuration used after connecting GitHub or setting an
+/// application repository. Skips non-GitHub repos and installs without a
+/// webhook secret; failures are logged and never block the main action.
+pub async fn auto_configure_webhook(application: &Application) -> bool {
+    if application.repository.as_deref().and_then(full_name).is_none() {
+        return false;
+    }
+    let configured_secret = std::env::var("GITHUB_WEBHOOK_SECRET")
+        .ok()
+        .map(|value| !value.trim().is_empty())
+        .unwrap_or(false);
+    if !configured_secret || !matches!(token_for(application.organization_id).await, Ok(Some(_))) {
+        return false;
+    }
+
+    match configure_application_webhook(application).await {
+        Ok(result) => {
+            tracing::info!(
+                application = %application.slug,
+                hook = result["id"].as_i64().unwrap_or(0),
+                action = %result["action"],
+                "preview webhook configured"
+            );
+            crate::services::audit::record(
+                "application.preview_webhook_configured",
+                "application",
+                &application.slug,
+                result,
+            )
+            .await;
+            true
+        }
+        Err(error) => {
+            tracing::warn!(application = %application.slug, %error, "preview webhook configuration failed");
+            false
+        }
+    }
+}
+
 /// The organization's GitHub token, opened from its sealed column.
 pub async fn token_for(organization_id: i64) -> Result<Option<String>, String> {
     let organization = Organization::find_or_fail(organization_id)
@@ -264,7 +471,29 @@ pub async fn token_for(organization_id: i64) -> Result<Option<String>, String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{api_base, contents_paths};
+    use super::{api_base, contents_paths, full_name, webhook_url_from};
+
+    #[test]
+    fn repository_references_normalize_to_owner_name() {
+        assert_eq!(full_name("acme/shop").as_deref(), Some("acme/shop"));
+        assert_eq!(
+            full_name(" https://github.com/acme/shop.git ").as_deref(),
+            Some("acme/shop")
+        );
+        assert_eq!(full_name("git@github.com:acme/shop.git").as_deref(), Some("acme/shop"));
+        assert_eq!(full_name("github.com/acme/shop/").as_deref(), Some("acme/shop"));
+        assert_eq!(full_name("https://gitlab.com/acme/shop.git"), None);
+        assert_eq!(full_name("acme/shop/extra"), None);
+        assert_eq!(full_name(""), None);
+    }
+
+    #[test]
+    fn webhook_url_appends_the_github_endpoint() {
+        assert_eq!(
+            webhook_url_from("https://console.example.test/"),
+            "https://console.example.test/api/webhooks/github"
+        );
+    }
 
     #[test]
     fn api_base_defaults_to_github_and_accepts_an_override() {

@@ -4,6 +4,68 @@ Previews are created from pull-request (GitHub) and merge-request (GitLab)
 webhooks. This page lists what to configure and what the platform does with
 each event.
 
+## Automated setup (recommended)
+
+Stratus can create and maintain the GitHub webhook for you. You do not need to
+open GitHub repository settings in the normal flow:
+
+1. **Install or upgrade Stratus with Helm.** Leave
+   `secrets.githubWebhookSecret` empty and the chart generates a random secret
+   and preserves it across upgrades (set an explicit value only if you manage
+   webhooks manually or want to know the secret). Set `domain` and
+   `ingress.host`, point `*.apps.example.com` (and the console host) at the
+   ingress, and enable ACME or a cert-manager issuer for public TLS.
+2. **Connect GitHub once per organization** under **Organizations → GitHub**
+   (or `stratus github-connect <org> --token <pat>`). Use a PAT with repository
+   read access and webhook administration (classic `repo`, or `admin:repo_hook`
+   plus repo read). OAuth App installs work too if configured.
+3. **Create/update an application** with a GitHub `repository` (`owner/name` or
+   a GitHub clone URL) in the dashboard or CLI. Stratus automatically creates or
+   updates a webhook on that repository with:
+   - URL: `https://<console host>/api/webhooks/github` (derived from `APP_URL`,
+     or set `STRATUS_WEBHOOK_URL` explicitly)
+   - Content type: `application/json`
+   - Events: **Pull requests** and **Pushes**
+   - Secret: `GITHUB_WEBHOOK_SECRET` (the chart-managed secret)
+
+   Connecting GitHub also auto-configures webhooks for existing applications in
+   that organization. Re-running is idempotent: an existing Stratus webhook
+   with the same URL is updated in place, never duplicated.
+4. **Verify or repair explicitly** with:
+
+   ```sh
+   stratus previews-setup <application>
+   # or:
+   curl -X POST -H "Authorization: Bearer $STRATUS_TOKEN" \
+     -H "Accept: application/json" \
+     https://console.apps.example.com/api/applications/<application>/previews/webhook
+   ```
+
+   The response includes `id`, `action` (`created` or `updated`), `repository`,
+   `url`, and `events`. A `422` means `GITHUB_WEBHOOK_SECRET`, the GitHub
+   connection, or the application repository is missing/invalid; a `502`
+   usually means the PAT cannot manage webhooks on that repository.
+5. **Optional PR comments:** set `secrets.githubToken` to a PAT that can write
+   issue/PR comments (classic `repo`/`public_repo`, or fine-grained Issues and
+   Pull requests read/write) and run `helm upgrade`. Without it, previews build
+   and work; Stratus just skips comments.
+
+### Manual webhook fallback
+
+If the token cannot manage webhooks, add one in **GitHub → Repository →
+Settings → Webhooks → Add webhook** with payload URL
+`https://<console host>/api/webhooks/github`, content type
+`application/json`, events **Pull requests** and **Pushes**, and the secret
+from:
+
+```sh
+kubectl -n stratus-system get secret stratus-secrets \
+  -o jsonpath='{.data.GITHUB_WEBHOOK_SECRET}' | base64 -d
+```
+
+GitLab still uses a manual **Merge request events** webhook with the token from
+`GITLAB_WEBHOOK_SECRET` (or `STRATUS_WEBHOOK_SECRET`).
+
 ## Endpoints
 
 | Provider | URL | Authentication |
@@ -14,18 +76,20 @@ each event.
 Both endpoints are public by design (they are outside API auth); the signature
 or token is the credential. The body limit is 1 MiB.
 
-GitHub: add a webhook with content type `application/json`, event
-**Pull requests**, and the secret from `GITHUB_WEBHOOK_SECRET`.
+GitHub: Stratus registers the webhook automatically (see **Automated setup**
+above); use the manual fallback there only if your token cannot manage
+webhooks.
 
 GitLab: add a webhook for **Merge request events** with the token from
 `GITLAB_WEBHOOK_SECRET`.
 
 ## Matching a request to an application
 
-The webhook looks for an application whose `repository` equals
-`repository.full_name` (GitHub) or `project.path_with_namespace` (GitLab), or
-whose slug equals the repository name. Set `repository` on the application when
-the slug differs from the repo name.
+The webhook looks for an application whose `repository` normalizes to
+`repository.full_name` (GitHub `owner/name`, including HTTPS/SSH clone URLs) or
+equals `project.path_with_namespace` (GitLab), or whose slug equals the
+repository name. Set `repository` on the application when the slug differs from
+the repo name.
 
 ## Environment
 
@@ -36,12 +100,12 @@ the slug differs from the repo name.
 | `STRATUS_PREVIEW_IMAGE` | Fixed image override; when unset Stratus builds the PR branch natively | none |
 | `STRATUS_PREVIEW_ALLOW_FORKS` | Allow native preview builds from fork PRs (inherits base secrets; off by default) | off |
 | `STRATUS_GITHUB_DEPLOY_ON_PUSH` | Deploy matching non-preview environments when GitHub pushes to their branch | on |
-| `GITHUB_WEBHOOK_SECRET` | HMAC secret for `POST /api/webhooks/github` (chart `secrets.githubWebhookSecret`) | unset |
+| `GITHUB_WEBHOOK_SECRET` | HMAC secret for `POST /api/webhooks/github` (chart `secrets.githubWebhookSecret`; auto-generated and preserved by Helm when empty) | generated by Helm |
+| `STRATUS_WEBHOOK_URL` | Full public webhook URL override for auto-registration (defaults to `APP_URL` + `/api/webhooks/github`) | derived from `APP_URL` |
 | `STRATUS_GITHUB_TOKEN` | Optional token used to post/edit PR preview comments (chart `secrets.githubToken`) | unset |
 | `STRATUS_PREVIEW_DATABASE_BRANCH` | Replicate Postgres into a preview database when `true`/`1` | off |
 | `STRATUS_PREVIEW_URL_SCHEME` / `STRATUS_PREVIEW_URL_PORT` | `APP_URL` injected into a preview | scheme `https`, no port |
 | `STRATUS_PREVIEW_TTL_DAYS` | Delete unused previews after this many days | `7` |
-| `STRATUS_GITHUB_TOKEN` | Comment the preview URL on the pull request | unset (no comments) |
 | `STRATUS_GITHUB_API` | GitHub API base, for tests or GitHub Enterprise | `https://api.github.com` |
 
 ## Events
@@ -79,15 +143,16 @@ itself unless `STRATUS_PREVIEW_IMAGE` pins an existing image:
   `STRATUS_PREVIEW_ALLOW_FORKS=true` to build from the fork's clone URL when
   that is acceptable for the install.
 
-GitHub repositories need a webhook pointing at
+Each GitHub repository needs a webhook pointing at
 `https://<console host>/api/webhooks/github` (content type `application/json`,
-event **Pull requests** and **Push**, secret from `GITHUB_WEBHOOK_SECRET`). The
-Helm chart exposes `secrets.githubWebhookSecret` and optional
-`secrets.githubToken` (for PR comments; requires Issues/Pull Requests write).
-Each self-hosted Stratus install sets this once for all repositories connected
-to it; applications are matched by `repository` (`owner/name`) or slug. In the
-dashboard, previews display their build status, commit, image, failure reason,
-and a link to build logs.
+events **Pull requests** and **Pushes**, secret from `GITHUB_WEBHOOK_SECRET`).
+With the automated setup above, Stratus creates/updates it through the GitHub
+API; the manual fallback is also documented above. The Helm chart exposes
+`secrets.githubWebhookSecret` (auto-generated if empty) and optional
+`secrets.githubToken` (for PR comments; requires Issues/Pull requests write).
+Applications are matched by normalized `repository` (`owner/name`, including
+GitHub clone URLs) or slug. In the dashboard, previews display their build
+status, commit, image, failure reason, and a link to build logs.
 
 ## Verifying without GitHub
 

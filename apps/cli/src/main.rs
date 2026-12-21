@@ -2288,6 +2288,8 @@ enum Command {
         #[arg(long = "secret", value_name = "KEY=VALUE")]
         secrets: Vec<String>,
     },
+    /// Configure the GitHub webhook for an application's PR previews and deploy-on-push.
+    PreviewsSetup { application: String },
     /// List pull-request previews for an application.
     Previews {
         application: String,
@@ -9543,6 +9545,26 @@ async fn run(cli: Cli, client: Client, config: &RepoConfig) -> anyhow::Result<()
 
             if let Some(environment) = response.environment {
                 follow_deployment(&client, &environment, response.deployment_id, cli.json).await?;
+            }
+        }
+        Command::PreviewsSetup { application } => {
+            let result: serde_json::Value = client
+                .post(
+                    &format!("/applications/{application}/previews/webhook"),
+                    &serde_json::json!({}),
+                )
+                .await?;
+
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&result)?);
+            } else {
+                println!(
+                    "{}: GitHub webhook {} {} ({})",
+                    application,
+                    result["id"].as_i64().unwrap_or(0),
+                    result["action"].as_str().unwrap_or("-"),
+                    result["url"].as_str().unwrap_or("-"),
+                );
             }
         }
         Command::Previews {

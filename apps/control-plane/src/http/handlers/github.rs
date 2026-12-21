@@ -66,7 +66,27 @@ pub async fn connect(organization: Organization, Valid(form): Valid<ConnectGithu
     )
     .await;
 
-    Json(json!({ "connected": true, "login": login })).into_response()
+    // Register the preview/deploy webhook on any application repositories that
+    // already use this organization. Failures stay non-fatal; `stratus
+    // previews-setup` reports them explicitly.
+    let applications = Application::query()
+        .filter(Application::organization_id.eq(organization.id))
+        .get()
+        .await
+        .unwrap_or_default();
+    let mut webhooks_configured = 0;
+    for application in applications {
+        if crate::services::github::auto_configure_webhook(&application).await {
+            webhooks_configured += 1;
+        }
+    }
+
+    Json(json!({
+        "connected": true,
+        "login": login,
+        "webhooks_configured": webhooks_configured,
+    }))
+    .into_response()
 }
 
 pub async fn connect_web(organization: Organization, Valid(form): Valid<ConnectGithub>) -> Response {
@@ -269,7 +289,49 @@ pub async fn set_repository_web(application: Application, Valid(form): Valid<Cho
     )
     .await;
 
+    application.repository = Some(repository);
+    crate::services::github::auto_configure_webhook(&application).await;
+
     Redirect::to(format!("/applications/{slug}")).into_response()
+}
+
+/// Configure (create or update) the GitHub webhook for an application's
+/// repository using the organization's connected GitHub token and the
+/// control plane's `GITHUB_WEBHOOK_SECRET`. Idempotent: re-running updates the
+/// existing Stratus webhook in place.
+pub async fn setup_preview_webhook(application: Application) -> Response {
+    if let Err(response) = access::require_application(&application, Access::Write).await {
+        return response;
+    }
+
+    match crate::services::github::configure_application_webhook(&application).await {
+        Ok(result) => {
+            crate::services::audit::record(
+                "application.preview_webhook_configured",
+                "application",
+                &application.slug,
+                result.clone(),
+            )
+            .await;
+            let mut body = result;
+            if let Some(object) = body.as_object_mut() {
+                object.insert("application".to_string(), json!(application.slug));
+            }
+            Json(body).into_response()
+        }
+        Err(error) => {
+            let status = if error.contains("not configured")
+                || error.contains("not connected")
+                || error.contains("owner/name")
+                || error.contains("APP_URL")
+            {
+                StatusCode::UNPROCESSABLE_ENTITY
+            } else {
+                StatusCode::BAD_GATEWAY
+            };
+            (status, error).into_response()
+        }
+    }
 }
 
 const OAUTH_STATE: &str = "stratus.github.oauth.state";

@@ -19,6 +19,7 @@ stratus ship --name Siren --slug siren --region local \
   --environment production --host siren.local --image siren:linux
 stratus apps
 stratus envs <application>
+stratus previews-setup <application>   # create/update the GitHub webhook automatically
 stratus previews <application>
 stratus preview-create <application> --pull-request 9 --branch pr-9 \
   --host pr-9.siren.local --image siren:linux \

@@ -418,6 +418,10 @@ pub fn routes(route: &mut Router) {
 
     route.get("/applications/{application}/previews", previews::index_json);
     route.post("/applications/{application}/previews", previews::store);
+    route.post(
+        "/applications/{application}/previews/webhook",
+        github::setup_preview_webhook,
+    );
     route.patch("/previews/{preview}", previews::update);
     route.post("/previews/{preview}/database/refresh", previews::refresh_database);
     route.post("/previews/prune", previews::prune);

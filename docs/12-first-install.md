@@ -12,8 +12,9 @@ Replace `example.com` and the host names with your own.
 - A Linux host with at least 2 vCPU / 4 GB RAM / 20 GB disk (8 GB RAM
   recommended for cold Rust builds; 4 GB hosts should add swap).
 - A DNS provider where you can point `console.apps.example.com`,
-  `*.apps.example.com` (application hosts), and `*.preview.apps.example.com`
-  (preview hosts) at the host.
+  `*.apps.example.com` (application hosts and default `pr-<n>.apps.example.com`
+  preview hosts; add a separate wildcard if you set
+  `STRATUS_PREVIEW_HOST_SUFFIX`) at the host.
 - Inbound TCP 80/443 reachable from the internet.
 - `kubectl`, `helm` 3.14+, and the Stratus repository checked out.
 
@@ -333,6 +334,28 @@ curl -s http://127.0.0.1:18000/up
 Open `https://console.apps.example.com`, sign in with the dashboard password
 from the `stratus-secrets` Secret (`STRATUS_DASHBOARD_PASSWORD`), create the
 organization, connect the repository, and deploy Siren.
+
+### Automatic PR previews and deploy-on-push
+
+The chart generates and preserves `GITHUB_WEBHOOK_SECRET` automatically, so
+there is no manual secret to create. After install:
+
+1. Connect GitHub once under **Organizations → GitHub** (or
+   `stratus github-connect <org> --token <pat>`). Use a PAT with repo read
+   access and webhook administration (classic `repo`, or `admin:repo_hook` plus
+   repo read).
+2. Create/update an application with a GitHub repository (`owner/name` or a
+   GitHub clone URL), or pick one with the GitHub repository selector. Stratus
+   automatically creates/updates the repository webhook for **Pull requests**
+   and **Pushes** at `https://<console host>/api/webhooks/github`. Connecting
+   GitHub also backfills webhooks for existing applications in the org.
+3. Check or repair it any time with `stratus previews-setup <application>` (API:
+   `POST /api/applications/{application}/previews/webhook`).
+4. Optional PR comments: add `secrets.githubToken` (PAT with Issues/Pull
+   requests write) to the Helm values and run `helm upgrade`.
+
+Full behavior, manual webhook fallback, and environment knobs are in
+`docs/11-github-previews.md`.
 
 ## 9. Back up and restore the control plane
 
