@@ -15297,3 +15297,16 @@ Made preview webhook setup automatic instead of manual:
   with Helm, confirmed the chart preserved the existing secret (sha256
   unchanged), re-ran `previews-setup`, and redelivered a webhook delivery
   (`status=OK`, HTTP `200`).
+
+
+### PR preview comments enabled and verified (2026-12-21, loop 858)
+
+Configured `secrets.githubToken` on the Hetzner host with the existing
+organization GitHub PAT (`~/.config/stratus/github-token`, user
+`flakolefluk`), upgraded the chart, and verified `STRATUS_GITHUB_TOKEN` is
+present in `stratus-secrets` (93 chars) alongside the chart-preserved webhook
+secret. Opened temporary Siren PR #3: Stratus posted
+`Stratus preview: https://pr-3.apps.49-12-105-22.sslip.io` with
+`Status: building · 0401341`, stored `github_comment_id=7923571645` on the
+preview, and edited the same comment to `Stratus preview removed.` when the PR
+was closed/deleted; preview and build Job were removed.

@@ -22,7 +22,8 @@ SSH `~/.ssh/stratus_hetzner`; Hetzner token
 password `/root/stratus-acceptance-password`; explicit Helm values at
 `/root/stratus-values.yaml` (no explicit `secrets.githubWebhookSecret`; Helm
 auto-generates and preserves the 64-char secret in `stratus-secrets`; local
-copy at `/tmp/stratus-github-webhook-secret`); host repo `/root/stratus` at
+copy at `/tmp/stratus-github-webhook-secret`; `secrets.githubToken` is set to
+the organization GitHub PAT for PR comments); host repo `/root/stratus` at
 `da3faf3`; Helm release `stratus` in `stratus-system` with control-plane
 `sha256:e3847a20…`, operator `sha256:ff15399e…`, gateway `sha256:aeef9d4f…`,
 mcp `sha256:315a4862…`, wake-proxy `sha256:d11cecac…`; GitHub webhook id
@@ -81,8 +82,12 @@ build logs, cancel cleanup, and Siren acceptance. Details in `docs/07`;
   and running `helm upgrade` preserved the secret hash; redelivered webhook
   returned 200. Instructions: `docs/11` (automated setup + manual fallback),
   `docs/12` (fresh install), `docs/16` (API/CLI), CLI README.
-- Optional PR comment token (`secrets.githubToken`) still not configured on
-  the host.
+- PR comments enabled: `secrets.githubToken` is set on the host to the
+  existing organization GitHub PAT (user `flakolefluk`), injected as
+  `STRATUS_GITHUB_TOKEN`; temporary Siren PR #3 verified comment posting
+  (`Status: building · 0401341`) and update to `Stratus preview removed.` on
+  close. Siren PR #1 still has no comment (it predates the token; next push
+  will post one).
 
 ## Native PR previews + deploy-on-push (2026-12-21, loop 857)
 

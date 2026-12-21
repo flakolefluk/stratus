@@ -46,9 +46,13 @@ open GitHub repository settings in the normal flow:
    connection, or the application repository is missing/invalid; a `502`
    usually means the PAT cannot manage webhooks on that repository.
 5. **Optional PR comments:** set `secrets.githubToken` to a PAT that can write
-   issue/PR comments (classic `repo`/`public_repo`, or fine-grained Issues and
-   Pull requests read/write) and run `helm upgrade`. Without it, previews build
-   and work; Stratus just skips comments.
+   PR comments (classic `repo`/`public_repo`, or fine-grained **Issues** and
+   **Pull requests** read/write; the same PAT used for the organization GitHub
+   connection usually works) and run `helm upgrade`. GitHub stores pull-request
+   conversation comments in its Issues API (`/repos/{owner}/{repo}/issues/{n}/comments`),
+   which is why the token needs Issues permission; Stratus only posts for pull
+   request numbers from the webhook, never for arbitrary issues. Without the
+   token, previews build and work; Stratus just skips comments.
 
 ### Manual webhook fallback
 
