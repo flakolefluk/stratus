@@ -205,8 +205,19 @@ gateway:
     # When set, renders repository@digest instead of repository:tag.
     digest: ""
   service:
-    type: LoadBalancer
+    # ClusterIP is routed by the Traefik edge routing below on single-host
+    # k3s. Use LoadBalancer/NodePort with edgeRouting.enabled=false when a
+    # cloud load balancer or an external proxy should reach the gateway
+    # directly on :80/:443.
+    type: ClusterIP
     port: 80
+  edgeRouting:
+    # When ingress.enabled is true, render Traefik IngressRoute (HTTP) and
+    # IngressRouteTCP (TLS passthrough when gateway.tls.enabled) catch-all
+    # routes to the gateway. The console host keeps its exact Ingress route.
+    enabled: true
+    httpEntryPoint: web
+    httpsEntryPoint: websecure
   tls:
     # Mount an existing TLS secret and terminate HTTPS in the gateway.
     enabled: false
@@ -393,5 +404,11 @@ ingress:
   className: traefik
   host: console.apps.example.com
   tlsSecret: ""
+  # ClusterIssuer for the console TLS certificate. When empty it uses
+  # gateway.tls.certManagerIssuer, then the chart-managed ACME issuer when
+  # gateway.tls.acme.enabled is true, then a chart-managed self-signed Issuer
+  # for lab installs (browsers must trust that certificate or configure a
+  # public issuer).
+  clusterIssuer: ""
 
 resources: {}

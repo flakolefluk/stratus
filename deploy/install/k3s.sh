@@ -45,10 +45,10 @@ echo "Waiting for k3s to be ready..."
 kubectl wait --for=condition=Ready node --all --timeout=120s
 
 echo "Installing CloudNativePG (Postgres operator)..."
-kubectl apply -f https://github.com/cloudnative-pg/cloudnative-pg/releases/download/v1.25.1/cnpg-1.25.1.yaml
+kubectl apply --server-side --force-conflicts -f https://github.com/cloudnative-pg/cloudnative-pg/releases/download/v1.25.1/cnpg-1.25.1.yaml
 
 echo "Installing cert-manager..."
-kubectl apply -f https://github.com/cert-manager/cert-manager/releases/download/v1.16.1/cert-manager.yaml
+kubectl apply -f https://github.com/cert-manager/cert-manager/releases/download/v1.17.1/cert-manager.yaml
 
 echo "Waiting for operators..."
 kubectl -n cnpg-system rollout status deployment/cnpg-controller-manager --timeout=180s
@@ -59,7 +59,8 @@ if [ -x "$ROOT/scripts/preflight.sh" ]; then
     bash "$ROOT/scripts/preflight.sh" || true
 fi
 
-helm_args="--set domain=$DOMAIN --set ingress.host=console.$DOMAIN --set secrets.dashboardPassword=$STRATUS_DASHBOARD_PASSWORD --set image.tag=${STRATUS_IMAGE_TAG:-0.1.0} --set operator.image.tag=${STRATUS_IMAGE_TAG:-0.1.0} --set gateway.image.tag=${STRATUS_IMAGE_TAG:-0.1.0} --set operator.wakeProxyImage.tag=${STRATUS_IMAGE_TAG:-0.1.0} --set mcp.image.tag=${STRATUS_IMAGE_TAG:-0.1.0}"
+gateway_tls_secret="${STRATUS_GATEWAY_TLS_SECRET:-${RELEASE}-console-tls}"
+helm_args="--set domain=$DOMAIN --set ingress.host=console.$DOMAIN --set secrets.dashboardPassword=$STRATUS_DASHBOARD_PASSWORD --set gateway.tls.enabled=true --set gateway.tls.secretName=$gateway_tls_secret --set image.tag=${STRATUS_IMAGE_TAG:-0.1.0} --set operator.image.tag=${STRATUS_IMAGE_TAG:-0.1.0} --set gateway.image.tag=${STRATUS_IMAGE_TAG:-0.1.0} --set operator.wakeProxyImage.tag=${STRATUS_IMAGE_TAG:-0.1.0} --set mcp.image.tag=${STRATUS_IMAGE_TAG:-0.1.0}"
 if [ -n "${STRATUS_IMAGE_DIGEST:-}" ]; then
     helm_args="$helm_args --set image.repository=${STRATUS_IMAGE_REPOSITORY:-ghcr.io/flakolefluk/stratus/control-plane} --set image.digest=$STRATUS_IMAGE_DIGEST"
 elif [ -n "${STRATUS_IMAGE_REPOSITORY:-}" ]; then
@@ -135,6 +136,11 @@ helm upgrade --install "$RELEASE" "$CHART" \
     --namespace "$NAMESPACE" \
     --create-namespace \
     $helm_args
+
+echo "Waiting for Stratus workloads..."
+for deployment in $(kubectl -n "$NAMESPACE" get deployments -o name); do
+    kubectl -n "$NAMESPACE" rollout status "$deployment" --timeout=300s
+done
 
 echo
 echo "Stratus installed."

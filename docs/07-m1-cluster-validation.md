@@ -14849,3 +14849,74 @@ references (10 actions) in 6 files.
   v1.0 multi-target done with HA/upstream/host-bound remainders, Trixie
   supply-chain status, 24 exceptions, cleanup tool, non-goals). Updated
   `docs/07/08/19/20/23/38`.
+
+## Fresh Ubuntu 24.04 VM cold-install rehearsal and fixes (2026-12-20, loop 854)
+
+Rehearsed the real-host runbook on a fresh Linux VM before cloud-host
+procurement: Lima 2.3.1 (`vz`, 4 vCPU / 6 GiB / 40 GiB) booted a clean Ubuntu
+24.04.5 LTS guest, installed k3s v1.37.4+k3s1 with
+`--kubelet-arg pod-max-pids=512`, Helm 3.22.2, cloned `main` (`a7e52a2`), and
+ran `deploy/install/k3s.sh` against the published GHCR images pinned by the
+resolved `main` digests (`control-plane` `sha256:b697defb…`, `operator`
+`sha256:2c99860a…`, `gateway` `sha256:aeef9d4f…`, `wake-proxy`
+`sha256:d11cecac…`, `mcp` `sha256:315a4862…`; `STRATUS_IMAGE_TAG=main`,
+domain `apps.stratus.test`, the domain and console names resolved via
+`--resolve`/hosts since the guest has no public DNS).
+
+The rehearsal exposed and fixed six fresh-host bugs that kind/local smoke tests
+had not covered:
+
+- **CNPG client-side apply failed:** `kubectl apply -f cnpg-1.25.1.yaml`
+  failed on the large `poolers` CRD annotation. `deploy/install/k3s.sh` now
+  uses `kubectl apply --server-side --force-conflicts -f` (matching
+  `install-local-release.sh` and the runbook); `docs/12` updated. Also aligned
+  the installer's cert-manager manifest to v1.17.1 to match the runbook.
+- **Rootless BuildKit crashed under Ubuntu AppArmor:** `rootlesskit: failed
+  to share mount point: /: permission denied`. The chart now sets
+  `securityContext.appArmorProfile.type=Unconfined` on the BuildKit container
+  alongside unconfined seccomp and SETUID/SETGID caps; the pod starts and
+  logs `running server on [::]:1234`.
+- **Console Ingress certificate never issued by default:** `ingress.yaml`
+  hardcoded `cert-manager.io/cluster-issuer: letsencrypt-prod`, which does not
+  exist on a fresh install. The chart now selects `ingress.clusterIssuer`,
+  then `gateway.tls.certManagerIssuer`, then the release ACME issuer when
+  `gateway.tls.acme.enabled`, and otherwise renders a chart-managed
+  self-signed `Issuer` (`stratus-console`) plus matching ingress annotation.
+- **Gateway LoadBalancer Service conflicted with k3s Traefik:** both svclb
+  DaemonSets requested host port 80, leaving `svclb-stratus-gateway` Pending
+  and the gateway LoadBalancer external IP unassigned. The chart default
+  `gateway.service.type` is now `ClusterIP`, with new
+  `gateway.edgeRouting.enabled` (default true when ingress is enabled)
+  rendering Traefik `IngressRoute` HTTP catch-all (`HostRegexp(.+)`,
+  priority 1) to the gateway and `IngressRouteTCP` TLS passthrough
+  (`HostSNI(*)`, `tls.passthrough: true`) on `websecure`. The exact console
+  Ingress route wins for the console host (verified: console HTTPS 200/API
+  health ok; unknown host HTTP and HTTPS both reached the gateway with
+  `no route for host: ...` 404). Non-Traefik/direct-LB installs can disable
+  edge routing and use `LoadBalancer`/`NodePort`.
+- **Gateway TLS not enabled by the installer:** the k3s installer now enables
+  `gateway.tls.enabled=true` with `gateway.tls.secretName=<release>-console-tls`
+  (override `STRATUS_GATEWAY_TLS_SECRET`), so the gateway mounts the console
+  TLS secret as its default certificate and the control plane can publish
+  per-domain certificates into the gateway SNI secret. Chart README, values
+  comments, and the `docs/12` Helm example updated for the single-host edge.
+- **Installer `--wait` would hang on the first-consumer build-cache PVC:** a
+  first `helm install --wait` waits for `stratus-build-cache` to bind, but it
+  is only consumed by the first deployment. The installer now runs a plain
+  Helm install followed by explicit `kubectl rollout status` waits for every
+  deployment; the fresh install completed in **41s** end to end.
+
+Fresh-install verification after the fixes: preflight `ready (0 warnings)`,
+Helm revision 1 deployed, all **8 pods Running** (`buildkit`,
+`control-plane`, `gateway`, `mcp`, `operator`, `postgres-1`, `registry`,
+`valkey-0`), console `Certificate` Ready, console HTTPS `/up` 200,
+`/api/health` `{"status":"ok","database":true,"organizations":0,"version":"0.1.0"}`,
+console login POST 302, HTTP and HTTPS edge traffic reaches the gateway,
+`/mcp` unauthenticated 401, and `llms.txt` 200. Offline checks updated and
+passing: `scripts/chart-check.sh` (default self-signed Issuer + annotation,
+ACME/existing-issuer annotations, BuildKit AppArmor, gateway ClusterIP +
+Traefik routes, TLS passthrough) and `scripts/test-k3s-installer.sh`
+(server-side CNPG apply, cert-manager v1.17.1, gateway TLS values, rollout
+wait without Helm `--wait`). This does not replace the real-host
+public-DNS/ACME/Siren-acceptance run; no real cloud host or public DNS was
+used.

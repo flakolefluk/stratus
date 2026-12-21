@@ -9,7 +9,11 @@ Valkey, Zot registry, and rootless BuildKit.
 - [CloudNativePG](https://cloudnative-pg.io/) operator (for bundled Postgres)
 - [cert-manager](https://cert-manager.io/) (for console TLS)
 - A default StorageClass
-- An ingress controller (Traefik is bundled with k3s)
+- An ingress controller (Traefik is bundled with k3s). With the default
+  `gateway.edgeRouting.enabled=true`, the chart renders Traefik
+  `IngressRoute`/`IngressRouteTCP` catch-alls to the gateway; for other
+  ingress controllers or a cloud load balancer, set
+  `gateway.edgeRouting.enabled=false` and `gateway.service.type=LoadBalancer`.
 
 ## Install
 
@@ -19,8 +23,17 @@ helm upgrade --install stratus deploy/helm/stratus \
   --create-namespace \
   --set domain=apps.example.com \
   --set ingress.host=console.apps.example.com \
-  --set secrets.dashboardPassword='choose-a-long-password' 
+  --set secrets.dashboardPassword='choose-a-long-password' \
+  --set gateway.tls.enabled=true \
+  --set gateway.tls.secretName=stratus-console-tls
 ```
+
+The last two settings terminate application-host HTTPS in the gateway using
+the console ingress TLS secret as its default certificate; the control plane
+then issues per-domain certificates (local CA or configured ACME issuer) into
+the gateway's SNI secret and rolls it. The console Ingress itself uses the
+chart-managed self-signed Issuer by default, or the configured cluster issuer
+when ACME/`gateway.tls.certManagerIssuer`/`ingress.clusterIssuer` is set.
 
 ## Image digests
 
@@ -50,9 +63,18 @@ exact images can be reinstalled or rolled back to.
 
 ## Certificates
 
-Per-domain certificates come from the built-in local CA by default. To issue
-through ACME (Let's Encrypt or any RFC 8555 server) with cert-manager, enable
-the bundled ClusterIssuer:
+The console `Ingress` uses a cert-manager issuer selected in this order:
+`ingress.clusterIssuer`, then `gateway.tls.certManagerIssuer`, then the
+chart's ACME ClusterIssuer when `gateway.tls.acme.enabled=true`, and otherwise
+a chart-managed self-signed `Issuer` (`<release>-console`) for lab installs.
+Enable `gateway.tls.enabled=true` (with `gateway.tls.secretName` pointing at
+the console TLS secret, e.g. `stratus-console-tls`) to terminate application
+host HTTPS in the gateway. Traefik keeps the exact console host TLS route and
+passes every other SNI hostname through to the gateway.
+
+Per-domain certificates for application hosts come from the built-in local CA
+by default. To issue through ACME (Let's Encrypt or any RFC 8555 server) with
+cert-manager, enable the bundled ClusterIssuer:
 
 ```sh
 helm upgrade --install stratus deploy/helm/stratus \
@@ -60,16 +82,18 @@ helm upgrade --install stratus deploy/helm/stratus \
   --set domain=apps.example.com \
   --set ingress.host=console.apps.example.com \
   --set secrets.dashboardPassword='choose-a-long-password' \
+  --set gateway.tls.enabled=true \
+  --set gateway.tls.secretName=stratus-console-tls \
   --set gateway.tls.acme.enabled=true \
   --set gateway.tls.acme.email=ops@example.com \
   --set gateway.tls.acme.http01.ingressClass=traefik
 ```
 
-This renders a `<release>-acme` ClusterIssuer and sets
-`STRATUS_CERT_MANAGER_ISSUER` to it, so the control plane creates one
-cert-manager `Certificate` per host and copies the result into the gateway's
-SNI secret. Use `gateway.tls.certManagerIssuer` to issue through an existing
-issuer instead.
+This renders a `<release>-acme` ClusterIssuer, uses it for the console
+Ingress, and sets `STRATUS_CERT_MANAGER_ISSUER` to it, so the control plane
+creates one cert-manager `Certificate` per application host and copies the
+result into the gateway's SNI secret. Use `gateway.tls.certManagerIssuer` (or
+`ingress.clusterIssuer`) to use an existing issuer instead.
 
 For wildcard certificates or split-horizon DNS, use DNS-01 instead:
 
@@ -275,6 +299,13 @@ Object storage is always external (S3/R2) in v0.1.
 | `ingress.enabled` | `true` | Console ingress |
 | `ingress.className` | `traefik` | Ingress class |
 | `ingress.host` | `console.apps.example.com` | Console hostname |
+| `ingress.clusterIssuer` | `""` | ClusterIssuer for console TLS; falls back to `gateway.tls.certManagerIssuer`, the chart ACME issuer, then a self-signed Issuer |
+| `gateway.service.type` | `ClusterIP` | Gateway Service type; use `LoadBalancer`/`NodePort` with `gateway.edgeRouting.enabled=false` for a direct cloud LB/external proxy |
+| `gateway.edgeRouting.enabled` | `true` | Render Traefik HTTP catch-all and TLS passthrough catch-all to the gateway when `ingress.enabled` is true |
+| `gateway.edgeRouting.httpEntryPoint` | `web` | Traefik HTTP entrypoint for the gateway catch-all |
+| `gateway.edgeRouting.httpsEntryPoint` | `websecure` | Traefik HTTPS entrypoint for TLS passthrough |
+| `gateway.tls.enabled` | `false` | Terminate application-host HTTPS in the gateway (`GATEWAY_TLS_ADDR`/cert mounts); the k3s installer enables it |
+| `gateway.tls.secretName` | `""` | Default gateway certificate Secret (keys `tls.crt`/`tls.key`); empty uses `<release>-gateway-tls`; the installer sets `<release>-console-tls` |
 | `security.apiRateLimitPerMinute` | `600` | Per-token API requests per minute; `0` disables |
 | `isolation.buildRuntimeClass` | `""` | RuntimeClass for build Jobs (e.g. `gvisor`, validated with an in-cluster BuildKit build); install the runtime separately |
 | `isolation.tenantRuntimeClass` | `""` | RuntimeClass for app pods and command/scheduler Jobs (gVisor/Kata) |

@@ -104,6 +104,9 @@
 - [x] CNPG Postgres install verified; bundled MySQL story verified.
 - [x] `make hosts`, local CA, ACME chart issuer, TLS sync to remote edges.
 - [ ] **blocked — host** Cold install on a real host/cloud account with DNS.
+  A fresh Ubuntu 24.04 VM rehearsal with published GHCR images (loop 854)
+  validated the one-command installer, console TLS, and Traefik edge routing
+  after fresh-host fixes, but does not replace real-host/public-DNS acceptance.
 - [x] Upgrade from v0.1 to v0.2 with migrations and rollback notes
   (`scripts/rehearse-upgrade.sh` / `make upgrade-rehearsal`, loop 771; recorded
   in `docs/07` and tightened in `docs/28`).

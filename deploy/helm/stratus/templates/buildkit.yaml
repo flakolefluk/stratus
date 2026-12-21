@@ -58,10 +58,14 @@ spec:
               cpu: "2"
               memory: 2Gi
           securityContext:
-            # Rootless BuildKit needs the unconfined profile and SETUID/SETGID
-            # in the bounding set for newuidmap/newgidmap inside the pod. M1
-            # moves BuildKit to a dedicated build node pool / namespace.
+            # Rootless BuildKit needs unconfined seccomp and AppArmor profiles
+            # (rootlesskit mounts fail under the default AppArmor profile on
+            # Ubuntu/k3s) plus SETUID/SETGID in the bounding set for
+            # newuidmap/newgidmap inside the pod. M1 moves BuildKit to a
+            # dedicated build node pool / namespace.
             allowPrivilegeEscalation: true
+            appArmorProfile:
+              type: Unconfined
             seccompProfile:
               type: Unconfined
             capabilities:

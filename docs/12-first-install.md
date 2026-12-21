@@ -43,7 +43,7 @@ The chart's `postgres.mode=bundled` renders a CNPG `Cluster`. Install the
 operator first:
 
 ```sh
-kubectl apply --server-side -f \
+kubectl apply --server-side --force-conflicts -f \
   https://github.com/cloudnative-pg/cloudnative-pg/releases/download/v1.25.1/cnpg-1.25.1.yaml
 kubectl -n cnpg-system rollout status deploy/cnpg-controller-manager
 ```
@@ -59,8 +59,14 @@ kubectl apply -f \
 kubectl -n cert-manager rollout status deploy/cert-manager-webhook
 ```
 
-The gateway can also serve application hosts from the built-in local CA for a
-lab install; use a real issuer for public traffic.
+The chart creates a self-signed `Issuer` and `Certificate` for the console
+Ingress by default, so a lab install gets a working TLS secret (browsers warn
+until it is trusted). For publicly trusted console/application certificates,
+enable the chart ACME issuer (`gateway.tls.acme.enabled=true` with an email and
+`solver=http01`/`dns01` for your DNS provider); the console Ingress and the
+control plane then use the release ACME ClusterIssuer. The gateway can also
+serve application hosts from the built-in local CA for a lab install; use a
+real issuer for public traffic.
 
 ## 5. Preflight
 
@@ -163,8 +169,19 @@ helm upgrade --install stratus deploy/helm/stratus \
   --set mcp.image.repository=ghcr.io/flakolefluk/stratus/mcp \
   --set mcp.image.digest=sha256:<mcp-hex> \
   --set secrets.dashboardPassword='choose-a-long-password' \
-  --set gateway.tls.certManagerIssuer=letsencrypt-prod
+  --set gateway.tls.enabled=true \
+  --set gateway.tls.secretName=stratus-console-tls
 ```
+
+The default Traefik edge routing (`gateway.edgeRouting.enabled=true` and
+`gateway.service.type=ClusterIP`) sends application/preview/custom hosts to
+the gateway on :80 and passes TLS through on :443 while the exact console host
+stays on the console Ingress. For a public trusted issuer add
+`--set gateway.tls.acme.enabled=true --set gateway.tls.acme.email=ops@example.com
+--set gateway.tls.acme.http01.ingressClass=traefik` (or point
+`ingress.clusterIssuer` and `gateway.tls.certManagerIssuer` at an existing
+ClusterIssuer). For a non-Traefik ingress or direct cloud load balancer, set
+`gateway.edgeRouting.enabled=false` and `gateway.service.type=LoadBalancer`.
 
 The chart deploys the remote MCP server (`stratus-mcp`, Streamable HTTP) at
 `https://<ingress.host>/mcp` through the console ingress and sets
@@ -411,14 +428,28 @@ can be dropped onto any static host.
 
 ## Known gaps
 
-- Runtime images publish to GHCR from `main`; the Helm chart is pushed with
-  `make chart-publish` (not yet automated in a CI publish workflow), and
-  keyless signing is still a follow-up.
-- Public ACME/DNS automation is not wired; point records manually or use
-  cert-manager with a DNS solver you configure.
-- Bundled MySQL, SQS, and multi-node HA are not available in v0.1.
+- Fresh-host installation has been rehearsed in a fresh Ubuntu 24.04 VM with
+  published GHCR images (loop 854), but not yet on a real VPS/cloud host with
+  public DNS and public ACME.
+- Public ACME/DNS-01 against a real provider is unverified; point records
+  manually or configure cert-manager with a DNS solver and provider secret.
+- Multi-node/HA validation, shared Reverb presence across nodes, and the
+  Terraform provider release/registry listing remain open.
 - `make preflight` is the fastest way to catch a missing prerequisite before
   the first `helm install`.
+
+## Fresh-host VM rehearsal
+
+Before a real cloud host is available, the one-command installer can be
+rehearsed on a fresh Ubuntu 24.04 Linux VM using the published GHCR images.
+The loop-854 rehearsal used a 4 vCPU / 6 GiB / 40 GiB Lima VM with k3s,
+installed `helm`, cloned the repository, and ran `./deploy/install/k3s.sh`
+with `STRATUS_DOMAIN`, `STRATUS_DASHBOARD_PASSWORD`, `STRATUS_IMAGE_TAG=main`,
+and the five `STRATUS_*_IMAGE_DIGEST` overrides resolved from GHCR. It
+validated preflight (0 warnings), CNPG, cert-manager, bundled Zot/BuildKit,
+control-plane migrations, console TLS, Traefik edge routing to the gateway,
+MCP 401, and console login. This de-risks the installer/chart but does not
+replace real-host public DNS/ACME acceptance; see `docs/07` loop 854.
 
 ## Local install smoke test
 

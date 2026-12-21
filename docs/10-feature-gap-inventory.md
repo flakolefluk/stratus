@@ -1,6 +1,6 @@
 # Feature gap inventory — distance to feature complete
 
-> Snapshot at **loop 853 (2026-12-20)**, status-verified against the tree and
+> Snapshot at **loop 854 (2026-12-20)**, status-verified against the tree and
 > live kind validation. `docs/08-current-state.md` is the authoritative handoff
 > and `docs/23-launch-checklist.md` is the release gate checklist.
 >
@@ -18,10 +18,14 @@
 | **v0.3** | PHP/Laravel preview + agent fleet | no known code gaps; PHP runtime preview and fleet surface shipped and exercised on kind | fresh-host PHP validation rides v0.1 |
 | **v1.0** | multi-target parity | multi-node Postgres HA validation, shared Reverb presence, real-cloud metadata denial test, real DNS-01 provider proof | hardware, upstream crate, real host, DNS creds |
 
-**Structural gap:** Stratus still has never run on a host that isn't this Mac.
-Every local acceptance loop (install, CNPG, Zot, BuildKit, Siren, PHP
-fixtures, DR drill, agent fleet) is green on kind; the first real-host install
-is the remaining v0.1 gate. Everything else in this file is either a bounded
+**Structural gap:** Stratus still has never run on a real cloud host that
+isn't this Mac. Every local acceptance loop (install, CNPG, Zot, BuildKit,
+Siren, PHP fixtures, DR drill, agent fleet) is green on kind, and loop 854
+rehearsed the one-command installer on a fresh Ubuntu 24.04 VM with published
+GHCR digests and fixed six fresh-host bugs (CNPG server-side apply, BuildKit
+AppArmor, console certificate issuer, gateway Service/Traefik edge routing,
+gateway TLS, installer rollout waits). The first real-host install with public
+DNS/ACME is the remaining v0.1 gate. Everything else in this file is either a bounded
 follow-up or explicitly blocked.
 
 ---
@@ -33,7 +37,7 @@ on a 2 vCPU / 4 GB VPS in < 10 min".
 
 | # | Gap | Status | Evidence / next action |
 |---|---|---|---|
-| 1 | **Never installed off kind** | **Blocked — host** | Local install (`make install-local`), one-command k3s installer, bundled CNPG/Postgres, Zot, rootless BuildKit, and external-registry mode are verified on kind. Needs a real VPS/cloud account with DNS; AMEX-friendly prepaid VPS or equivalent. Record the run in `docs/07`. |
+| 1 | **Never installed on a real cloud host** | **Blocked — host** | Local install and one-command k3s installer verified on kind; loop 854 rehearsed the installer on a fresh Ubuntu 24.04 VM with published GHCR digests (41s install, 8/8 pods, console TLS, Traefik edge routing, login) and fixed the installer/chart bugs it exposed. Needs a real VPS/cloud account with public DNS and ACME; AMEX-friendly prepaid VPS or equivalent. Record the run in `docs/07`. |
 | 2 | **Public TLS + DNS** | **Blocked — domain/DNS** | Internal CA (`stratus-ca`) and chart-managed cert-manager issuer (ACME with DNS-01 rendering) are verified on kind; Let's Encrypt/public DNS-01 needs a real domain and provider credentials. Live probe: custom-domain HTTP→HTTPS, `forceHttps`, apex/`www.` SANs, cert rotation. |
 | 3 | **First `v0.1.0` tag / GitHub Release** | **Blocked — owner approval** | Publishing, native amd64/arm64 builds, keyless signing, SBOM attestation, scanning, chart OCI prereleases, release dry-run and release verifier are shipped (loops 826-838, 849, 851). No tags or Releases exist; tag only after owner approves after cold-install acceptance. |
 | 4 | **Fresh-host remote MCP E2E** | **Blocked — host (rides #1)** | Chart-managed `stratus/mcp` Deployment/Service at console ingress `/mcp` with `STRATUS_MCP_URL`/`STRATUS_TRUSTED_HOSTS` verified on kind (loop 848): initialize, tool catalog, bearer/scope/budget/client-pin, approval flow with human-only decide and single-use retry, usage attribution. Fresh-host half runs during cold-install acceptance. |

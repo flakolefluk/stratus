@@ -1,4 +1,21 @@
 {{- if .Values.ingress.enabled }}
+{{- $clusterIssuer := .Values.ingress.clusterIssuer | default .Values.gateway.tls.certManagerIssuer }}
+{{- if and (not $clusterIssuer) .Values.gateway.tls.acme.enabled }}
+{{- $clusterIssuer = include "stratus.acmeIssuer" . }}
+{{- end }}
+{{- $issuerName := printf "%s-console" (include "stratus.fullname" .) }}
+{{- if not $clusterIssuer }}
+apiVersion: cert-manager.io/v1
+kind: Issuer
+metadata:
+  name: {{ $issuerName }}
+  namespace: {{ include "stratus.namespace" . }}
+  labels:
+    {{- include "stratus.labels" . | nindent 4 }}
+spec:
+  selfSigned: {}
+---
+{{- end }}
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
@@ -7,7 +24,11 @@ metadata:
   labels:
     {{- include "stratus.labels" . | nindent 4 }}
   annotations:
-    cert-manager.io/cluster-issuer: letsencrypt-prod
+    {{- if $clusterIssuer }}
+    cert-manager.io/cluster-issuer: {{ $clusterIssuer | quote }}
+    {{- else }}
+    cert-manager.io/issuer: {{ $issuerName | quote }}
+    {{- end }}
 spec:
   ingressClassName: {{ .Values.ingress.className }}
   tls:

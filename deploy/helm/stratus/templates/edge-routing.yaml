@@ -1,0 +1,44 @@
+{{- if and .Values.ingress.enabled .Values.gateway.edgeRouting.enabled }}
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata:
+  name: {{ include "stratus.fullname" . }}-edge
+  namespace: {{ include "stratus.namespace" . }}
+  labels:
+    {{- include "stratus.labels" . | nindent 4 }}
+spec:
+  entryPoints:
+    - {{ .Values.gateway.edgeRouting.httpEntryPoint }}
+  routes:
+    # Low priority catch-all: the console Ingress (exact host) wins for its
+    # hostname, while application/preview/custom hosts reach the gateway.
+    - match: HostRegexp(`.+`)
+      kind: Rule
+      priority: 1
+      services:
+        - name: {{ include "stratus.fullname" . }}-gateway
+          port: {{ .Values.gateway.service.port }}
+{{- if .Values.gateway.tls.enabled }}
+---
+apiVersion: traefik.io/v1alpha1
+kind: IngressRouteTCP
+metadata:
+  name: {{ include "stratus.fullname" . }}-edge-tls
+  namespace: {{ include "stratus.namespace" . }}
+  labels:
+    {{- include "stratus.labels" . | nindent 4 }}
+spec:
+  entryPoints:
+    - {{ .Values.gateway.edgeRouting.httpsEntryPoint }}
+  routes:
+    # Traefik prefers the console Ingress TLS router for its exact host and
+    # passes TLS through to the gateway for every other SNI hostname.
+    - match: HostSNI(`*`)
+      priority: 1
+      services:
+        - name: {{ include "stratus.fullname" . }}-gateway
+          port: {{ .Values.gateway.tls.port }}
+  tls:
+    passthrough: true
+{{- end }}
+{{- end }}

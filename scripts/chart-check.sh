@@ -47,6 +47,22 @@ ingress = docs.find { |d| d.is_a?(Hash) && d["kind"] == "Ingress" && d.dig("meta
 paths = ingress.dig("spec", "rules", 0, "http", "paths") || []
 mcp_path = paths.find { |p| p["path"] == "/mcp" }
 raise "ingress missing /mcp route" unless mcp_path && mcp_path.dig("backend", "service", "name") == "stratus-mcp"
+annotations = ingress.dig("metadata", "annotations") || {}
+raise "default console ingress should use the chart self-signed Issuer: #{annotations.inspect}" unless annotations["cert-manager.io/issuer"] == "stratus-console"
+console_issuer = docs.find { |d| d.is_a?(Hash) && d["kind"] == "Issuer" && d.dig("metadata", "name") == "stratus-console" }
+raise "missing default console Issuer" unless console_issuer && console_issuer.dig("spec", "selfSigned") == {}
+gateway_service = docs.find { |d| d.is_a?(Hash) && d["kind"] == "Service" && d.dig("metadata", "name") == "stratus-gateway" }
+raise "gateway service should default to ClusterIP: #{gateway_service.inspect}" unless gateway_service && gateway_service.dig("spec", "type") == "ClusterIP"
+http_edge = docs.find { |d| d.is_a?(Hash) && d["kind"] == "IngressRoute" && d.dig("metadata", "name") == "stratus-edge" }
+raise "missing Traefik HTTP edge catch-all IngressRoute" unless http_edge
+edge_route = (http_edge.dig("spec", "routes") || []).first || {}
+raise "HTTP edge catch-all should route to the gateway: #{edge_route.inspect}" unless edge_route["match"] == "HostRegexp(`.+`)" && edge_route.dig("services", 0, "name") == "stratus-gateway"
+raise "HTTP edge catch-all should have low priority" unless edge_route["priority"] == 1
+raise "TLS passthrough should not render when gateway TLS is disabled" if docs.any? { |d| d.is_a?(Hash) && d["kind"] == "IngressRouteTCP" }
+buildkit = deployments["stratus-buildkit"] or raise "missing stratus-buildkit Deployment"
+bk_sc = buildkit.dig("spec", "template", "spec", "containers", 0, "securityContext") || {}
+raise "buildkit must run unconfined AppArmor on Ubuntu/k3s: #{bk_sc.inspect}" unless bk_sc.dig("appArmorProfile", "type") == "Unconfined"
+raise "buildkit must run unconfined seccomp: #{bk_sc.inspect}" unless bk_sc.dig("seccompProfile", "type") == "Unconfined"
 cp_env = deployments["stratus-control-plane"].dig("spec", "template", "spec", "containers", 0, "env") || []
 mcp_url = cp_env.find { |e| e["name"] == "STRATUS_MCP_URL" }
 raise "control plane missing STRATUS_MCP_URL" unless mcp_url
@@ -55,6 +71,44 @@ trusted = cp_env.find { |e| e["name"] == "STRATUS_TRUSTED_HOSTS" }
 raise "control plane missing STRATUS_TRUSTED_HOSTS" unless trusted
 raise "STRATUS_TRUSTED_HOSTS wrong: #{trusted["value"].inspect}" unless trusted["value"].include?("stratus-control-plane.stratus-system.svc.cluster.local")
 puts "    mcp deployment, service, ingress route, and STRATUS_MCP_URL verified"
+RUBY
+render acme-console-tls \
+    --set gateway.tls.acme.enabled=true \
+    --set gateway.tls.acme.email=ops@example.com
+ruby - "$OUT/acme-console-tls.yaml" <<'RUBY'
+require "yaml"
+docs = YAML.load_stream(File.read(ARGV[0])).compact
+ingress = docs.find { |d| d.is_a?(Hash) && d["kind"] == "Ingress" && d.dig("metadata", "name") == "stratus-console" }
+annotations = ingress.dig("metadata", "annotations") || {}
+raise "acme console ingress should use the release ACME issuer: #{annotations.inspect}" unless annotations["cert-manager.io/cluster-issuer"] == "stratus-acme"
+raise "acme render should not use a self-signed Issuer" if docs.any? { |d| d.is_a?(Hash) && d["kind"] == "Issuer" && d.dig("metadata", "name") == "stratus-console" }
+puts "    acme console issuer annotation verified"
+RUBY
+render existing-console-issuer \
+    --set gateway.tls.certManagerIssuer=corp-ca
+ruby - "$OUT/existing-console-issuer.yaml" <<'RUBY'
+require "yaml"
+docs = YAML.load_stream(File.read(ARGV[0])).compact
+ingress = docs.find { |d| d.is_a?(Hash) && d["kind"] == "Ingress" && d.dig("metadata", "name") == "stratus-console" }
+annotations = ingress.dig("metadata", "annotations") || {}
+raise "existing issuer console ingress wrong: #{annotations.inspect}" unless annotations["cert-manager.io/cluster-issuer"] == "corp-ca"
+puts "    existing console issuer annotation verified"
+RUBY
+render gateway-tls-edge \
+    --set gateway.tls.enabled=true \
+    --set gateway.tls.secretName=stratus-console-tls
+ruby - "$OUT/gateway-tls-edge.yaml" <<'RUBY'
+require "yaml"
+docs = YAML.load_stream(File.read(ARGV[0])).compact
+tcp = docs.find { |d| d.is_a?(Hash) && d["kind"] == "IngressRouteTCP" && d.dig("metadata", "name") == "stratus-edge-tls" }
+raise "missing Traefik TLS passthrough IngressRouteTCP" unless tcp
+raise "TLS passthrough must be enabled" unless tcp.dig("spec", "tls", "passthrough") == true
+route = (tcp.dig("spec", "routes") || []).first || {}
+raise "TLS passthrough should match all SNI and target gateway:443: #{route.inspect}" unless route["match"] == "HostSNI(`*`)" && route.dig("services", 0, "name") == "stratus-gateway" && route.dig("services", 0, "port") == 443
+gateway = docs.find { |d| d.is_a?(Hash) && d["kind"] == "Deployment" && d.dig("metadata", "name") == "stratus-gateway" }
+secret = gateway.dig("spec", "template", "spec", "volumes").find { |v| v["name"] == "gateway-tls" }
+raise "gateway should mount the configured default TLS secret: #{secret.inspect}" unless secret && secret.dig("secret", "secretName") == "stratus-console-tls"
+puts "    gateway TLS + Traefik passthrough verified"
 RUBY
 render hardened \
     --set controlPlane.replicas=2 \

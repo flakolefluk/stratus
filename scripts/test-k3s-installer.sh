@@ -15,6 +15,7 @@ exit 0
 SH
 cat >"$TMP/bin/kubectl" <<'SH'
 #!/usr/bin/env sh
+printf '%s\n' "$*" >> "$KUBECTL_LOG"
 exit 0
 SH
 cat >"$TMP/bin/helm" <<'SH'
@@ -26,8 +27,8 @@ chmod +x "$TMP/bin/k3s" "$TMP/bin/kubectl" "$TMP/bin/helm"
 printf '%s\n' '-----BEGIN CERTIFICATE-----' >"$TMP/ca.pem"
 
 run_install() {
-    rm -f "$TMP/helm-args"
-    env PATH="$TMP/bin:$PATH" HELM_ARGS="$TMP/helm-args" \
+    rm -f "$TMP/helm-args" "$TMP/kubectl-log"
+    env PATH="$TMP/bin:$PATH" HELM_ARGS="$TMP/helm-args" KUBECTL_LOG="$TMP/kubectl-log" \
         STRATUS_DASHBOARD_PASSWORD=test-password "$@" \
         sh "$TMP/root/deploy/install/k3s.sh"
 }
@@ -66,6 +67,11 @@ args_contain "registry.credentials.password=s3\\,cret"
 args_contain "registry.caCert=$TMP/ca.pem"
 args_contain "buildkit.enabled=false"
 args_contain "buildkit.addr=tcp://buildkit.example.com:1234"
+args_missing "--wait"
+args_contain "gateway.tls.enabled=true"
+args_contain "gateway.tls.secretName=stratus-console-tls"
+grep -Fxq -- "apply --server-side --force-conflicts -f https://github.com/cloudnative-pg/cloudnative-pg/releases/download/v1.25.1/cnpg-1.25.1.yaml" "$TMP/kubectl-log"
+grep -Fxq -- "apply -f https://github.com/cert-manager/cert-manager/releases/download/v1.17.1/cert-manager.yaml" "$TMP/kubectl-log"
 
 if run_install STRATUS_REGISTRY_MODE=external >/dev/null 2>&1; then
     echo "external registry mode without URL should fail" >&2

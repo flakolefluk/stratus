@@ -1,6 +1,6 @@
 # Current state and session handoff
 
-> Snapshot: **2026-12-20** (loop 853). Local kind validation environment.
+> Snapshot: **2026-12-20** (loop 854). Local kind validation environment.
 > This file is the source of truth for resuming work after a context
 > compaction or a machine restart.
 
@@ -335,6 +335,20 @@
   loaded into kind); all 6 default pods Running. Refreshed `docs/10` to a
   loop-853 status-verified inventory and updated docs 07/08/19/20/23/38.
 
+- **854** fresh Ubuntu 24.04 VM cold-install rehearsal (Lima/k3s/published GHCR
+  digests) and fresh-host fixes: installer CNPG `--server-side
+  --force-conflicts`, cert-manager v1.17.1 alignment, installer rollout waits
+  instead of Helm `--wait` (first-consumer build-cache PVC would hang),
+  BuildKit `appArmorProfile: Unconfined`, console ingress issuer selection
+  (self-signed Issuer default, ACME/existing issuer), gateway Service
+  `ClusterIP` + Traefik `IngressRoute` HTTP catch-all / `IngressRouteTCP` TLS
+  passthrough, installer gateway TLS enabled with `<release>-console-tls`.
+  Fresh install completed in 41s: 0 preflight warnings, 8/8 pods Running,
+  console Certificate Ready, console HTTPS `/up` 200, `/api/health` ok, login
+  302, unknown HTTP/HTTPS hosts routed to gateway, `/mcp` 401, `llms.txt` 200.
+  `chart-check.sh` and `test-k3s-installer.sh` updated and passing. Local VM
+  deleted after verification; real host/public DNS/ACME/Siren acceptance still
+  requires a cloud VPS.
 ### State at this handoff
 
 - **Compaction checkpoint:** the loop-754 pass stopped at **791,300 / 1,000,000**
@@ -5753,9 +5767,14 @@ vertical slice.
 > the 22 tar exceptions), Debian fixes for trixie `libxml2`/`linux-libc-dev`,
 > and Terraform provider release/listing once tags are approved. Legacy runtime
 > and bookworm base GHCR tags are retired; local Zot/launcher use trixie, all
-> 6 default pods are Running, and `docs/10` is refreshed to loop 853. A fresh
-> loop should exit with `NO_UNBLOCKED_CANDIDATES` only if no candidate above is
-> wanted.
+> 6 default pods are Running, and `docs/10` is refreshed to loop 853. Loop 854
+> then rehearsed the one-command installer on a fresh Ubuntu 24.04 VM with
+> published GHCR digests and fixed the fresh-host bugs it exposed (CNPG
+> server-side apply, BuildKit AppArmor, console certificate issuer, gateway
+> Service/Traefik edge routing, gateway TLS, installer rollout waits). Remaining
+> v0.1 acceptance still needs a real cloud host + domain/DNS/public ACME; a
+> fresh loop should exit with `NO_UNBLOCKED_CANDIDATES` only if no candidate
+> above is wanted.
 >
 > **Shipped at loop 845:** authenticated external-registry push/pull deploy
 > proof — fixed `registry::ensure_pull_secret` to use `string_data` (no
