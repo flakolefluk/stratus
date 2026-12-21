@@ -170,23 +170,13 @@ impl BuildBackend for InClusterBuildBackend {
         {
             registry_hosts.push(base_host);
         }
-        let buildkitd_toml = registry_hosts
-            .iter()
-            .map(|host| {
-                let mut lines = Vec::new();
-                if self.insecure_registry {
-                    lines.push("  http = true".to_string());
-                }
-                if registry_ca.is_some() {
-                    lines.push("  ca = [\"/etc/stratus-registry-ca/ca.crt\"]".to_string());
-                }
-                if lines.is_empty() {
-                    String::new()
-                } else {
-                    format!("[registry.\"{host}\"]\n{}\n", lines.join("\n"))
-                }
-            })
-            .collect::<String>();
+        let cache_max_mb = self.cache_pvc.is_some().then(crate::services::build_cache::max_mb);
+        let buildkitd_toml = buildkitd_config(
+            &registry_hosts,
+            self.insecure_registry,
+            registry_ca.is_some(),
+            cache_max_mb,
+        );
 
         apply_config_map(
             &config_maps,
@@ -322,6 +312,37 @@ impl InClusterBuildBackend {
             tokio::time::sleep(Duration::from_secs(2)).await;
         }
     }
+}
+
+#[allow(clippy::too_many_arguments)]
+/// Render `buildkitd.toml` for a build Job. When the shared cache PVC is
+/// mounted, cap BuildKit's garbage collection to the configured cache limit so
+/// old layer snapshots are pruned while recently used cache mounts survive.
+fn buildkitd_config(
+    registry_hosts: &[String],
+    insecure_registry: bool,
+    registry_ca: bool,
+    cache_max_mb: Option<u64>,
+) -> String {
+    let mut config = String::new();
+    if let Some(max_mb) = cache_max_mb {
+        config.push_str(&format!(
+            "[worker.oci]\n  gc = true\n  reservedSpace = \"1GB\"\n  maxUsedSpace = \"{max_mb}MB\"\n  minFreeSpace = \"1GB\"\n\n"
+        ));
+    }
+    for host in registry_hosts {
+        let mut lines = Vec::new();
+        if insecure_registry {
+            lines.push("  http = true".to_string());
+        }
+        if registry_ca {
+            lines.push("  ca = [\"/etc/stratus-registry-ca/ca.crt\"]".to_string());
+        }
+        if !lines.is_empty() {
+            config.push_str(&format!("[registry.\"{host}\"]\n{}\n", lines.join("\n")));
+        }
+    }
+    config
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -1066,6 +1087,19 @@ mod tests {
             let requests = resources.requests.as_ref().expect("requests");
             assert!(requests.contains_key("ephemeral-storage"));
         }
+    }
+
+    #[test]
+    fn buildkitd_config_caps_cache_gc_and_keeps_registry_settings() {
+        let config = super::buildkitd_config(&["registry.local:5000".to_string()], true, false, Some(6000));
+        assert!(config.contains("[worker.oci]"));
+        assert!(config.contains("gc = true"));
+        assert!(config.contains("maxUsedSpace = \"6000MB\""));
+        assert!(config.contains("[registry.\"registry.local:5000\"]"));
+        assert!(config.contains("http = true"));
+
+        let no_cache = super::buildkitd_config(&[], true, false, None);
+        assert!(!no_cache.contains("[worker.oci]"));
     }
 
     #[test]
