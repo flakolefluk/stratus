@@ -360,9 +360,48 @@
   `/up` 200 (ssl_verify=0), `/api/health` ok, `/login` 200, login POST 302 →
   dashboard 200, `/mcp` 401. Password on host at
   `/root/stratus-acceptance-password`; values at `/root/stratus-values.yaml`;
-  SSH key `~/.ssh/stratus_hetzner`. Remaining acceptance: connect private
-  Siren GitHub repo, deploy Siren + managed resources/preview/backup-restore/
-  agent approval/webhooks; optionally switch from sslip.io to owner domain.
+  SSH key `~/.ssh/stratus_hetzner`. Private Siren repo connected via
+  fine-grained PAT; org `stratus-acceptance`, app `siren`, environment
+  `production` created; first Siren build compiled in 17m02s on 2 vCPU but
+  exposed/fixed three more fresh-host bugs: build-cache PVC must be in tenant
+  namespace, bundled registry/BuildKit addresses must be namespace-qualified,
+  and containerd needs an HTTP mirror for bundled Zot (installer writes
+  `registries.yaml`). Deployment 1 was cancelled after the push failed;
+  deployment 2 rebuilding. Remaining acceptance: verify Siren rollout + app
+  TLS, managed resources/preview/backup-restore/agent approval/webhooks;
+  optionally switch from sslip.io to owner domain.
+### Real-host Siren deploy follow-ups (2026-12-21, loop 855)
+
+Active host: Hetzner CX23 `49.12.105.22`, console
+`https://console.apps.49-12-105-22.sslip.io`, org `stratus-acceptance`,
+app `siren`, environment `production` (`production.apps.49-12-105-22.sslip.io`).
+Private repo connected via fine-grained PAT; `APP_KEY` patched into the
+environment secret (doctor 0 blockers / 2 info); deployment 1 cancelled after
+build push failed on short registry hostname; deployment 2 rebuilding with the
+fixed FQDN. Task list to finish/fix:
+
+1. **Auto-generate `APP_KEY`** per environment (Laravel Rust/PHP); docs/05 says
+   platform injects it, current behavior only doctor-blocks.
+2. **Startup reconciliation for in-flight deployments:** deployment 1 stayed
+   `building` after control-plane restart + failed build Job; needs reconcile
+   or automatic fail instead of manual cancel.
+3. **No placeholder workload before first deploy:** environment creation
+   produced `stratus/siren:main` `ImagePullBackOff` pod; wait for a real image
+   or mark pending.
+4. **BuildKit cache reuse:** second Siren build recompiled all crates (~17m);
+   verify build-cache PVC path / add sccache; document 8 GB recommended for
+   Rust builds (4 GB CX23 needed 2 GiB swap).
+5. **UI:** Deployments button added on Applications environment rows
+   (`Applications/Show.tsx`), needs next control-plane image rollout to appear
+   on the live host (environment page already links Deployments).
+6. **Finish acceptance:** verify deployment 2 push/Zot/rollout, app host TLS +
+   `/up`, managed Postgres/Valkey/Reverb/queue, preview, backup/restore, agent
+   MCP approval/usage/webhook; then record in docs/07, tick docs/23, and
+   optionally switch from `sslip.io`/placeholder ACME email to owner domain.
+7. **Committed chart/installer fixes in this push:** build-cache PVC tenant
+   namespace, namespace-qualified registry/BuildKit FQDNs, installer
+   `registries.yaml` HTTP mirror, chart-check/test-k3s coverage, docs 07/08/12.
+
 ### State at this handoff
 
 - **Compaction checkpoint:** the loop-754 pass stopped at **791,300 / 1,000,000**

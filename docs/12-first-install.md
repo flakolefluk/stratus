@@ -28,7 +28,21 @@ kubectl get nodes
 
 k3s bundles Traefik (the ingress class) and a default `local-path` StorageClass.
 `pod-max-pids=512` caps how many processes/threads a tenant pod can create so a
-fork bomb cannot exhaust the node. To add it to an existing k3s install, put:
+fork bomb cannot exhaust the node. For the bundled Zot registry (plain HTTP on
+`stratus-registry.stratus-system.svc.cluster.local:5000`), configure a k3s
+containerd mirror before installing (the `deploy/install/k3s.sh` script does
+this automatically when run as root):
+
+```yaml
+# /etc/rancher/k3s/registries.yaml
+mirrors:
+  "stratus-registry.stratus-system.svc.cluster.local:5000":
+    endpoint:
+      - "http://stratus-registry.stratus-system.svc.cluster.local:5000"
+```
+
+Then restart k3s so containerd picks it up. To add it to an existing k3s
+install, put:
 
 ```yaml
 kubelet-arg:

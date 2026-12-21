@@ -14965,3 +14965,62 @@ resolve to the host IPv4). Ran `./deploy/install/k3s.sh` with
   approval, usage/webhook checks; optionally replace the temporary `sslip.io`
   domain and placeholder ACME email with the owner's domain/email before
   recording final acceptance and ticking `docs/23`.
+
+### Siren deploy fixes found on the real host
+
+- **Build-cache PVC namespace:** the chart created `stratus-build-cache` in the
+  release namespace (`stratus-system`) while build Jobs run in the tenant
+  namespace (`default`) and mount it there, so the first Siren build Job stayed
+  `Pending` (`persistentvolumeclaim "stratus-build-cache" not found`). The
+  chart now renders the PVC in `controlPlane.env.STRATUS_NAMESPACE` (default
+  `default`); `chart-check` covers both default and custom tenant namespaces.
+  On the live host the PVC was created in `default` manually to unblock.
+- **Bundled registry hostname:** `STRATUS_REGISTRY` defaulted to the short
+  `stratus-registry:5000`, which resolves from the control-plane namespace but
+  not from build Jobs in `default`; the first Siren build failed at push with
+  `lookup stratus-registry ... no such host`. The chart configmap now uses
+  `stratus-registry.<release-namespace>.svc.cluster.local:5000` and the
+  BuildKit address FQDN; `chart-check` asserts both.
+- **Containerd HTTP mirror for bundled Zot:** the bundled registry serves plain
+  HTTP; the node's containerd needs a mirror entry. `deploy/install/k3s.sh`
+  now writes `/etc/rancher/k3s/registries.yaml` for
+  `<release>-registry.<namespace>.svc.cluster.local:5000` (when running as
+  root in bundled mode) and restarts k3s; `docs/12` documents the manual
+  equivalent, and `test-k3s-installer.sh` checks the file.
+- **Cold build footprint:** the Siren Rust release build took **17m02s** to
+  compile plus ~81s to export on the 2 vCPU / 4 GB CX23 (the build pod hit
+  memory pressure; 2 GiB swap was added on the host during acceptance). The
+  docs target (2 vCPU / 4 GB) works but 8 GB is recommended for cold Rust
+  builds. A control-plane restart during the first failed build left
+  deployment 1 stuck in `building` until cancelled (`POST
+  /api/deployments/1/cancel`), which is a deployment-reconciliation follow-up.
+
+### Real-host follow-ups found during Siren deploy (2026-12-21)
+
+- **Auto-generate `APP_KEY` per environment.** `docs/05` says the platform
+  injects `APP_KEY` when absent, but Stratus currently only reports
+  `missing_app_key` in doctor. Siren's `production` secret was patched manually
+  with a generated `base64:...` key (doctor now 0 blockers / 2 info). Add
+  per-environment APP_KEY generation (Laravel Rust and PHP) and a test.
+- **Reconcile in-flight deployments on control-plane restart.** Deployment 1
+  stayed `building` after its build Job failed and the control plane restarted;
+  it required `POST /api/deployments/1/cancel` before deployment 2 could start.
+  Startup reconciliation should mark orphaned `building` deployments failed (or
+  resume polling their Jobs).
+- **Placeholder image pod before first deploy.** Creating the `production`
+  environment applied a placeholder image (`stratus/siren:main`) that stayed
+  `ImagePullBackOff` until the first successful build/rollout. Do not create or
+  roll the workload until a real image exists (or represent it as pending).
+- **BuildKit cache reuse across build Jobs.** Deployment 2 recompiled all Rust
+  crates (~17m) instead of reusing the first build's cache; verify the
+  `stratus-build-cache` mount/buildkitd cache path and consider sccache. The
+  2 vCPU / 4 GB host needed 2 GiB swap during the cold build; document 8 GB as
+  recommended for Rust builds.
+- **Deployments navigation.** Environment Show already has a Deployments
+  button; `Applications/Show` now also links each environment row to
+  `/environments/{slug}/deployments` (frontend change committed; live host
+  needs the next control-plane image rollout to show it).
+- **Remaining Siren acceptance:** verify deployment 2 push → Zot → rollout,
+  app host Let's Encrypt cert and `/up`, managed Postgres/Valkey/Reverb/queue,
+  preview, backup/restore, agent MCP approval/usage/webhook, then optionally
+  switch from temporary `sslip.io` + placeholder ACME email to owner domain.

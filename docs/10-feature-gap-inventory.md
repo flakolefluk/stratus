@@ -141,6 +141,15 @@ adapters and a dedicated MySQL operator are not built.
 
 ---
 
+### Real-host Siren acceptance follow-ups (2026-12-21)
+
+- [ ] Auto-generate per-environment `APP_KEY` (docs/05 contract; manual patch unblocked Siren).
+- [ ] Reconcile in-flight `building` deployments on control-plane restart / failed build Jobs.
+- [ ] Do not create placeholder app pods (`stratus/siren:main` `ImagePullBackOff`) before first successful build.
+- [ ] Verify/fix BuildKit cache reuse across build Jobs; document 8 GB recommended for cold Rust builds.
+- [ ] Roll out the new Applications page Deployments link to the live host.
+- [ ] Finish real-host Siren acceptance: push/Zot/rollout, app host TLS + `/up`, managed resources, preview, backup/restore, agent approval/usage/webhook; then record in `docs/07`/`docs/23`.
+
 ## 5. Blocked
 
 | Item | Blocker |

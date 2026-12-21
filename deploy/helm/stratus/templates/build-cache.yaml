@@ -1,9 +1,12 @@
 {{- if .Values.build.cache.enabled }}
+{{- $tenantNamespace := (index (.Values.controlPlane.env | default dict) "STRATUS_NAMESPACE") | default "default" }}
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
   name: {{ include "stratus.fullname" . }}-build-cache
-  namespace: {{ include "stratus.namespace" . }}
+  # Build Jobs run in the tenant namespace (STRATUS_NAMESPACE, default
+  # "default"), not the release namespace, and mount this claim directly.
+  namespace: {{ $tenantNamespace }}
   labels:
     {{- include "stratus.labels" . | nindent 4 }}
 spec:

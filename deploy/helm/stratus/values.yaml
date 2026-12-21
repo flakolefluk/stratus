@@ -359,7 +359,9 @@ build:
   image: moby/buildkit:rootless
   # A stuck build is killed after this many seconds.
   timeoutSeconds: 1800
-  # Reuse the BuildKit cache across build Jobs through one PVC.
+  # Reuse the BuildKit cache across build Jobs through one PVC. The PVC is
+  # created in the tenant namespace (controlPlane.env.STRATUS_NAMESPACE,
+  # default "default") because build Jobs run there.
   cache:
     enabled: true
     size: 10Gi

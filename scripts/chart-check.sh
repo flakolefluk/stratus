@@ -59,6 +59,14 @@ edge_route = (http_edge.dig("spec", "routes") || []).first || {}
 raise "HTTP edge catch-all should route to the gateway: #{edge_route.inspect}" unless edge_route["match"] == "HostRegexp(`.+`)" && edge_route.dig("services", 0, "name") == "stratus-gateway"
 raise "HTTP edge catch-all should have low priority" unless edge_route["priority"] == 1
 raise "TLS passthrough should not render when gateway TLS is disabled" if docs.any? { |d| d.is_a?(Hash) && d["kind"] == "IngressRouteTCP" }
+build_cache = docs.find { |d| d.is_a?(Hash) && d["kind"] == "PersistentVolumeClaim" && d.dig("metadata", "name") == "stratus-build-cache" }
+raise "missing build cache PVC" unless build_cache
+raise "build cache PVC must live in the tenant namespace: #{build_cache.dig("metadata", "namespace").inspect}" unless build_cache.dig("metadata", "namespace") == "default"
+config = docs.find { |d| d.is_a?(Hash) && d["kind"] == "ConfigMap" && d.dig("metadata", "name") == "stratus-config" }
+registry = config.dig("data", "STRATUS_REGISTRY")
+raise "bundled registry host should be namespace-qualified: #{registry.inspect}" unless registry == "stratus-registry.stratus-system.svc.cluster.local:5000"
+buildkit_addr = config.dig("data", "STRATUS_BUILDKIT_ADDR")
+raise "bundled buildkit address should be namespace-qualified: #{buildkit_addr.inspect}" unless buildkit_addr == "tcp://stratus-buildkit.stratus-system.svc.cluster.local:1234"
 buildkit = deployments["stratus-buildkit"] or raise "missing stratus-buildkit Deployment"
 bk_sc = buildkit.dig("spec", "template", "spec", "containers", 0, "securityContext") || {}
 raise "buildkit must run unconfined AppArmor on Ubuntu/k3s: #{bk_sc.inspect}" unless bk_sc.dig("appArmorProfile", "type") == "Unconfined"
@@ -109,6 +117,15 @@ gateway = docs.find { |d| d.is_a?(Hash) && d["kind"] == "Deployment" && d.dig("m
 secret = gateway.dig("spec", "template", "spec", "volumes").find { |v| v["name"] == "gateway-tls" }
 raise "gateway should mount the configured default TLS secret: #{secret.inspect}" unless secret && secret.dig("secret", "secretName") == "stratus-console-tls"
 puts "    gateway TLS + Traefik passthrough verified"
+RUBY
+render tenant-namespace \
+    --set controlPlane.env.STRATUS_NAMESPACE=apps
+ruby - "$OUT/tenant-namespace.yaml" <<'RUBY'
+require "yaml"
+docs = YAML.load_stream(File.read(ARGV[0])).compact
+pvc = docs.find { |d| d.is_a?(Hash) && d["kind"] == "PersistentVolumeClaim" && d.dig("metadata", "name") == "stratus-build-cache" }
+raise "build cache PVC should follow STRATUS_NAMESPACE: #{pvc.inspect}" unless pvc && pvc.dig("metadata", "namespace") == "apps"
+puts "    tenant build-cache namespace verified"
 RUBY
 render hardened \
     --set controlPlane.replicas=2 \
@@ -173,7 +190,8 @@ docs = YAML.load_stream(File.read(ARGV[0])).compact
 config = docs.select { |d| d.is_a?(Hash) && d["kind"] == "ConfigMap" }.find { |d| d["data"] && d["data"].key?("STRATUS_REGISTRY") }
 data = config.fetch("data")
 raise "bundled registry should use HTTP Zot: #{data["STRATUS_REGISTRY_INSECURE"].inspect}" unless data["STRATUS_REGISTRY_INSECURE"] == "true"
-raise "bundled registry default host wrong: #{data["STRATUS_REGISTRY"].inspect}" unless data["STRATUS_REGISTRY"] == "stratus-registry:5000"
+raise "bundled registry default host wrong: #{data["STRATUS_REGISTRY"].inspect}" unless data["STRATUS_REGISTRY"] == "stratus-registry.stratus-system.svc.cluster.local:5000"
+raise "bundled buildkit address wrong: #{data["STRATUS_BUILDKIT_ADDR"].inspect}" unless data["STRATUS_BUILDKIT_ADDR"] == "tcp://stratus-buildkit.stratus-system.svc.cluster.local:1234"
 secret = docs.select { |d| d.is_a?(Hash) && d["kind"] == "Secret" }.find { |d| d["stringData"] && d["stringData"].key?("APP_KEY") }
 raise "registry credentials should be absent by default" if secret["stringData"].key?("STRATUS_REGISTRY_USERNAME")
 puts "    bundled registry defaults verified"

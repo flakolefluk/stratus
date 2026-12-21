@@ -44,6 +44,30 @@ fi
 echo "Waiting for k3s to be ready..."
 kubectl wait --for=condition=Ready node --all --timeout=120s
 
+# Bundled Zot serves plain HTTP on a cluster-internal Service. Containerd on
+# the node needs a mirror entry to pull tenant images from it; external
+# registry mode leaves node configuration untouched.
+if [ "${STRATUS_REGISTRY_MODE:-bundled}" = "bundled" ] && { [ "$(id -u)" = "0" ] || [ -n "${STRATUS_K3S_CONFIG_DIR:-}" ]; }; then
+    k3s_config_dir="${STRATUS_K3S_CONFIG_DIR:-/etc/rancher/k3s}"
+    registry_host="${RELEASE}-registry.${NAMESPACE}.svc.cluster.local:5000"
+    registries="$k3s_config_dir/registries.yaml"
+    if [ -d "$k3s_config_dir" ] && [ ! -f "$registries" ]; then
+        cat > "$registries" <<YAML
+mirrors:
+  "${registry_host}":
+    endpoint:
+      - "http://${registry_host}"
+YAML
+        echo "Configured containerd HTTP mirror for bundled registry ${registry_host}..."
+        if [ -z "${STRATUS_K3S_CONFIG_DIR:-}" ] && command -v systemctl >/dev/null 2>&1; then
+            systemctl restart k3s || true
+            kubectl wait --for=condition=Ready node --all --timeout=180s || true
+        fi
+    elif [ -f "$registries" ] && ! grep -q "$registry_host" "$registries"; then
+        echo "warning: $registries exists without an HTTP mirror for $registry_host; tenant image pulls from bundled Zot may fail" >&2
+    fi
+fi
+
 echo "Installing CloudNativePG (Postgres operator)..."
 kubectl apply --server-side --force-conflicts -f https://github.com/cloudnative-pg/cloudnative-pg/releases/download/v1.25.1/cnpg-1.25.1.yaml
 

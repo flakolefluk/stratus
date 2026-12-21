@@ -696,13 +696,21 @@ export default function ApplicationShow({
                                                 </p>
                                             </div>
                                         </div>
-                                        <Link
-                                            href={`/environments/${environment.slug}`}
-                                            className="ui-btn ui-btn-secondary ui-btn-sm"
-                                        >
-                                            Open
-                                            <Icon name="arrow-right" />
-                                        </Link>
+                                        <div className="flex flex-wrap items-center gap-2">
+                                            <Link
+                                                href={`/environments/${environment.slug}/deployments`}
+                                                className="ui-btn ui-btn-secondary ui-btn-sm"
+                                            >
+                                                Deployments
+                                            </Link>
+                                            <Link
+                                                href={`/environments/${environment.slug}`}
+                                                className="ui-btn ui-btn-secondary ui-btn-sm"
+                                            >
+                                                Open
+                                                <Icon name="arrow-right" />
+                                            </Link>
+                                        </div>
                                     </div>
                                 ))}
                             </div>

@@ -14,7 +14,7 @@ data:
   STRATUS_KMS_TRANSIT_KEY: {{ .Values.secrets.kms.transitKey | quote }}
   {{- end }}
   STRATUS_DEFAULT_REGION: "us-east-1"
-  STRATUS_REGISTRY: {{ default (printf "%s-registry:5000" (include "stratus.fullname" .)) .Values.registry.url | quote }}
+  STRATUS_REGISTRY: {{ default (printf "%s-registry.%s.svc.cluster.local:5000" (include "stratus.fullname" .) (include "stratus.namespace" .)) .Values.registry.url | quote }}
   {{- if .Values.registry.enabled }}
   STRATUS_REGISTRY_INSECURE: "true"
   {{- else }}
@@ -23,7 +23,7 @@ data:
   STRATUS_REGISTRY_URL: {{ .Values.registry.apiUrl | quote }}
   {{- end }}
   {{- end }}
-  STRATUS_BUILDKIT_ADDR: {{ default (printf "tcp://%s-buildkit:1234" (include "stratus.fullname" .)) .Values.buildkit.addr | quote }}
+  STRATUS_BUILDKIT_ADDR: {{ default (printf "tcp://%s-buildkit.%s.svc.cluster.local:1234" (include "stratus.fullname" .) (include "stratus.namespace" .)) .Values.buildkit.addr | quote }}
   STRATUS_BUILD_IN_CLUSTER: {{ .Values.build.inCluster | quote }}
   STRATUS_BUILD_IMAGE: {{ .Values.build.image | quote }}
   STRATUS_BUILD_TIMEOUT_SECS: {{ .Values.build.timeoutSeconds | quote }}
