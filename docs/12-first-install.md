@@ -1,15 +1,16 @@
 # First install on a real host
 
 The v0.1 acceptance target is Siren running at `https://app.example.com` on a
-2 vCPU / 4 GB Linux host. This runbook is the shortest verified path; it has
-not yet been executed on a host outside the development Mac, so treat it as the
-current contract and report deviations.
+2 vCPU / 4 GB Linux host (8 GB recommended for cold Rust builds; a 4 GB host
+may need swap). This runbook is the shortest verified path; it has been
+executed on a fresh Hetzner CX23 Ubuntu 24.04 host (loop 856).
 
 Replace `example.com` and the host names with your own.
 
 ## 1. Prerequisites
 
-- A Linux host with at least 2 vCPU / 4 GB RAM / 20 GB disk.
+- A Linux host with at least 2 vCPU / 4 GB RAM / 20 GB disk (8 GB RAM
+  recommended for cold Rust builds; 4 GB hosts should add swap).
 - A DNS provider where you can point `console.apps.example.com`,
   `*.apps.example.com` (application hosts), and `*.preview.apps.example.com`
   (preview hosts) at the host.
@@ -35,10 +36,12 @@ this automatically when run as root):
 
 ```yaml
 # /etc/rancher/k3s/registries.yaml
+# The bundled Zot Service is a NodePort (30500 by default); containerd cannot
+# resolve cluster-DNS names for mirror endpoints.
 mirrors:
   "stratus-registry.stratus-system.svc.cluster.local:5000":
     endpoint:
-      - "http://stratus-registry.stratus-system.svc.cluster.local:5000"
+      - "http://<node-ip>:30500"
 ```
 
 Then restart k3s so containerd picks it up. To add it to an existing k3s

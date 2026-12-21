@@ -6,72 +6,55 @@
 
 ## Real-host Siren acceptance handoff (2026-12-21, loop 856)
 
-**Repo:** `main` at the loop-856 fixes commit (tree clean after commit). Latest
-CI green before this loop; local kind stack healthy (6/6 pods, `/up` 200).
-Local target dirs were cleaned to recover disk (6.1 GiB free after removing
-per-crate targets; rebuild with the watchdog/shared target dir).
+**Repo:** `main` at `1f55b53` (chart scheduler sidecar follow-up); CI/Images
+green for `32721af` (runs 50809947759/50809947607). Tree clean. Local target
+dirs were cleaned to recover disk (3.0 GiB free after control-plane tests;
+rebuild with the watchdog/shared target dir). Local kind stack healthy.
 
-**Live host:** Hetzner CX23 `stratus-acceptance`, IPv4 `49.12.105.22`, fsn1,
-Ubuntu 24.04.5, 2 vCPU / 4 GB + 2 GiB swap, 40 GB disk. SSH key
-`~/.ssh/stratus_hetzner`; Hetzner token
-`~/.config/stratus/hetzner-token`; GitHub fine-grained PAT
-`~/.config/stratus/github-token`; Stratus admin API token
-`/tmp/stratus-host-token` (token id 1 `acceptance-admin`). Host dashboard
-password `/root/stratus-acceptance-password`; Helm values
-`/root/stratus-values.yaml`; host repo `/root/stratus` stale at `fb3c621`
-with manual patches. Host currently has manual workarounds applied and
-`STRATUS_AUTH_REQUIRED=true` added via `kubectl set env` (not yet via chart).
+**Live host (upgraded, verified):** Hetzner CX23 `stratus-acceptance`, IPv4
+`49.12.105.22`, fsn1, Ubuntu 24.04.5, 2 vCPU / 4 GB + 2 GiB swap, 40 GB disk.
+SSH `~/.ssh/stratus_hetzner`; Hetzner token
+`~/.config/stratus/hetzner-token`; GitHub PAT
+`~/.config/stratus/github-token`; Stratus admin API token id 1
+`acceptance-admin` at `/tmp/stratus-host-token` (only token left). Dashboard
+password `/root/stratus-acceptance-password`; explicit Helm values at
+`/root/stratus-values.yaml`; host repo `/root/stratus` at `1f55b53`; Helm
+release `stratus` revision 4 in `stratus-system` with images:
+control-plane `sha256:87e0065c…`, operator `sha256:ff15399e…`, gateway
+`sha256:aeef9d4f…`, mcp `sha256:315a4862…`, wake-proxy `sha256:d11cecac…`.
 
-**Live acceptance state (loop 856):** Siren production served at
-`https://production.apps.49-12-105-22.sslip.io` with `/siren` 200, ETag/304,
-`/up` 200, `/api/version` 200. Attached managed Postgres pgvector (`siren-db`),
-Valkey (`siren-cache`), queue (`siren-queue`), Reverb (`production-reverb`);
-env has `QUEUE_CONNECTION=redis`, `CACHE_STORE=redis`,
-`SESSION_DRIVER=database`, `SEARCH_ENGINE=database`,
-`BROADCAST_CONNECTION=reverb`. Verified incident declare/update, queue
-workflows/notifications, pgvector search, Reverb `IncidentUpdated` via gateway,
-preview (created/deleted; HTTPS `/siren` 200 with manual APP_URL + cert),
-backup/verify/restore (28 tables, vector extension preserved), remote MCP
-(`/mcp` initialize/tools, profiles read/deploy/admin), agent deployment
-approval + action approval + destructive gate + budget + usage attribution +
-signed approval webhooks, agent decision blocked when auth on. Temp webhook
-sink Deployment/Service `webhook-sink` in `default` and extra test tokens
-(ids 3-6) remain for cleanup.
+**URLs:** console `https://console.apps.49-12-105-22.sslip.io` (Let's Encrypt,
+ACME HTTP-01 `stratus-acme`, placeholder email `stratus-acceptance@sslip.io`);
+Siren `https://production.apps.49-12-105-22.sslip.io` (`/siren` 200, ETag/304,
+`/up` 200, `/api/version` 200); Reverb `wss://ws.apps.49-12-105-22.sslip.io`
+(auto cert + verified `IncidentUpdated`). Org `stratus-acceptance`, app
+`siren`, env `production` with managed `siren-db` (pgvector), `siren-cache`,
+`siren-queue`, `production-reverb`, env `QUEUE_CONNECTION=redis`,
+`CACHE_STORE=redis`, `SESSION_DRIVER=database`, `SEARCH_ENGINE=database`,
+`BROADCAST_CONNECTION=reverb`; doctor `0 blockers / 0 warnings / 2 info`.
+Temp acceptance tokens 2–6, previews, backups, webhook sink, completed test
+Jobs and stale `default`-namespace certs/secrets were cleaned up. Test
+BuildKit cache reuse on the next full Siren build (deployment 12 was cancelled
+after live-log verification); 8 GB RAM recommended for cold Rust builds.
 
-**Critical fresh-host findings (fixed in loop 856 code, live re-verify pending):**
-- Chart did not default `STRATUS_AUTH_REQUIRED=true` (API/MCP were open; agent
-  could approve). Now default true.
-- Operator RBAC missing HPA/PDB (environment reconcile failed every 30s;
-  ready_replicas stayed 0); control-plane RBAC missing cronjobs, PVC patch,
-  pods delete/exec, events/namespaces, networkpolicies. Both expanded.
-- `STRATUS_GATEWAY_NAMESPACE` added for cert-manager Certificate/gateway
-  secret/roll; auto cert backfill for env/preview/Reverb hosts + 2m issue
-  timeout; Reverb env uses public TLS ws host (dev internal override);
-  preview APP_URL injection; platform env defaults + APP_KEY generation;
-  deploy-command staged resources/org secrets; Laravel Rust queue command;
-  placeholder pod gating; startup deployment recovery; build Job TTL/cancel
-  cleanup; NodePort 30500 registry + node-IP mirror; live build logs fallback;
-  Deployments link in next control-plane image.
+**Verified fresh-host acceptance:** chart auth required (401 unauth/invalid
+token), operator/control-plane RBAC, scheduler sidecar and scheduled runs,
+auto cert backfill (env/preview/Reverb), preview without manual APP_URL/cert,
+backup schedule/create/verify/restore, Reverb public TLS WS + broadcast,
+agent deploy/action approvals, agent decision blocked, destructive gate,
+client pin, budget exhaustion, usage attribution, signed approval webhooks,
+signed no-login approval page, remote MCP profiles read/deploy/admin, live
+build logs, cancel cleanup, and Siren acceptance. Details in `docs/07`;
+`docs/23` acceptance gates ticked except tag/release.
 
 **Next actions:**
-1. Push loop-856 code/chart/docs; wait for Images workflow to build new
-   `main` digests for control-plane/operator (and any other changed images).
-2. Upgrade the Hetzner host with latest chart (`/root/stratus` pull or copy
-   `deploy/helm/stratus` + `deploy/install/k3s.sh`), new image digests in
-   `/root/stratus-values.yaml`, drop manual patches (`STRATUS_AUTH_REQUIRED`
-   kubectl env, NodePort patch, gateway secret copy, registry mirror stays
-   node-IP:30500, build-cache PVC now chart-managed), delete stale
-   `siren-build-manual-1` Job/pod and temp webhook sink/tokens when done.
-3. Re-verify clean acceptance on the upgraded host: auth 401 unauth, operator
-   reconciles (ready_replicas 1), auto-issued certs, preview without manual
-   APP_URL/cert, backup schedule/create, live build logs if a new build is
-   triggered, agent approval/usage/webhook, Siren `/siren` 200 + ETag/304.
-   Then record in `docs/07`, tick `docs/23`, and optionally switch from
-   `sslip.io`/placeholder ACME email to owner domain.
-4. Verify BuildKit cache reuse on the next Siren build (or record the
-   remaining cause) and document 8 GB recommended for cold Rust builds.
-5. After owner approval, tag/release `v0.1.0`; clean up Hetzner server/IP and
-   revoke Hetzner/GitHub/Stratus tokens when done.
+1. Owner approval to freeze/tag `v0.1.0` and publish the GitHub Release
+   (no tags/releases yet); optionally switch from `sslip.io`/placeholder ACME
+   email to the owner's domain first.
+2. Verify BuildKit cache reuse on the next full Siren build (or record the
+   cause) — only remaining non-blocking follow-up from `docs/10`.
+3. When the host is no longer needed, delete the Hetzner server + Primary IPv4
+   and revoke Hetzner/GitHub/Stratus tokens.
 
 ## Compaction checkpoint
 

@@ -15161,3 +15161,50 @@ re-verify the clean acceptance.
   sidecar container with `stratus-control-plane schedule:work` sharing the
   same env/secret/key volume as the API container.
 
+### Clean fresh-host re-verification after loop-856 upgrade (2026-12-21)
+
+Pushed `32721af` + `1f55b53`; CI and Images runs
+`50809947759`/`50809947607` green; rebuilt `control-plane`
+(`sha256:87e0065c…`) and `operator` (`sha256:ff15399e…`) images. Upgraded the
+Hetzner release to chart revision 4 with `/root/stratus-values.yaml` (explicit
+values: domain/console host, dashboard password, ACME `stratus-acme` HTTP-01
+`stratus-acceptance@sslip.io`, pinned `main` digests, admin MCP profile) and
+adopted the manually created build-cache PVC into Helm. Verified clean:
+
+- Unauthenticated `/api/applications` and invalid-token `/mcp` return `401`;
+  admin token and chart-managed MCP (`admin` profile) work; scheduler sidecar
+  `2/2` Running, `/api/scheduled-runs` shows `autoscale_queues`,
+  `canary_analysis`, `log_drains` succeeded, and auto backfill issued the
+  preview + Reverb certs.
+- Operator reconciles without RBAC errors (`ready_replicas=1`, rollout
+  `complete`); control-plane RBAC backup schedule/create/verify works
+  (`siren-db-backup-1797860150`, verified 28 tables) and test backups were
+  deleted.
+- Reattached Reverb with the new env (`ws.apps...`, `443`, `https`), auto
+  issued its cert in `stratus-system`, and verified `wss://ws.apps...`
+  Pusher handshake + `IncidentUpdated` event through the gateway.
+- Created preview `pr-3` with no manual `APP_URL` or cert: preview env
+  injected `APP_URL=https://pr-3...`, scheduler backfilled the cert, and HTTPS
+  `/siren` returned `200` with valid TLS; preview deleted (`204`).
+- Agent deployment approval (agent admin token approve -> `403
+  agent_cannot_decide`, human approve -> deployment 11 succeeded), signed
+  `approval.requested`/`approval.decided` webhooks delivered (`200`), usage
+  attribution (`58` requests across admin/agent tokens), client pin (`403
+  client_not_allowed` for wrong client, `200` for allowed), signed approval
+  page `200`.
+- Live build logs: started build deployment 12, `GET
+  /api/deployments/12/logs` returned `200` with live BuildKit output while the
+  build Job was running; cancel stopped and cleaned the build Job/pod.
+- Doctor `0 blockers / 0 warnings / 2 info` after promoting sealed Reverb
+  credentials to the environment Secret. Siren `/siren` 200, ETag/304,
+  `/up` 200, `/api/version` 200, console `/up` 200 with Let's Encrypt TLS.
+- Cleanup: deleted test tokens 2–6, previews, backups, webhook sink, completed
+  command/backup Jobs, stale manual-workaround cert-manager Certificates and
+  Secrets in `default`; kept admin token id 1 and Siren resources. Host values
+  are `/root/stratus-values.yaml`; host repo at `1f55b53`.
+
+Remaining non-blocking follow-up: verify BuildKit cache reuse on the next
+full Siren build (the aborted deployment 12 only reached base-image load);
+document 8 GB recommended for cold Rust builds (done in `docs/12`). The v0.1.0
+tag/release remains owner-gated.
+

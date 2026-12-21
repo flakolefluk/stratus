@@ -103,14 +103,14 @@
 - [x] One-command k3s installer and Helm chart render/lint.
 - [x] CNPG Postgres install verified; bundled MySQL story verified.
 - [x] `make hosts`, local CA, ACME chart issuer, TLS sync to remote edges.
-- [ ] **in progress — host ready** Cold install on a real host/cloud account
-  with DNS. A fresh Ubuntu 24.04 VM rehearsal (loop 854) validated the
-  installer/chart fixes; loop 855 provisioned a real Hetzner CX23
-  (`49.12.105.22`), installed Stratus in 82s, and issued a public Let's Encrypt
-  console certificate via ACME HTTP-01 on temporary `sslip.io` DNS. Remaining
-  before ticking: connect Siren's GitHub repo and run the full acceptance
-  scenario (deploy, managed resources, preview, backup/restore, agent approval,
-  webhooks), optionally on the owner's domain.
+- [x] **Cold install verified on a real host** — Hetzner CX23
+  (`49.12.105.22`), installed Stratus in 82s with Let's Encrypt console TLS via
+  ACME HTTP-01 on temporary `sslip.io` DNS; loop 856 fixed the fresh-host
+  findings (chart auth default, control-plane/operator RBAC, scheduler sidecar,
+  gateway namespace, auto certs, env/APP_KEY, preview APP_URL, registry
+  NodePort, deploy-command resources, live build logs) and re-verified the full
+  Siren acceptance scenario on chart revision 4. Optional: switch from
+  `sslip.io`/placeholder ACME email to the owner's domain.
 - [x] Upgrade from v0.1 to v0.2 with migrations and rollback notes
   (`scripts/rehearse-upgrade.sh` / `make upgrade-rehearsal`, loop 771; recorded
   in `docs/07` and tightened in `docs/28`).
@@ -147,16 +147,15 @@
 ## 5. Agent fleet
 
 - [x] Remote MCP + profiles + client setup; `/llms.txt` (dev stack).
-- [ ] **fresh-install remote MCP** Deploy/publish the remote MCP server with
-  the chart and installer (Images target, Deployment/Service, route/proxy and
-  `STRATUS_MCP_URL` wiring — today it is a host process at
-  `/tmp/stratus-mcp --http` and control-plane `/mcp` is 404), refresh the
-  stale `docs/13` limits section, and verify end to end on the dev stack and
-  fresh host: agent token scopes/budgets/pins/`require_approval`, destructive
-  `428`/dry-run/`confirm`, `202` approval → human decision via dashboard and
-  signed no-login link → single-use `X-Stratus-Approval` retry, agent cannot
-  decide approvals or mint human tokens, usage attribution/spikes/webhooks,
-  and `read`/`deploy`/`admin` profiles.
+- [x] **Fresh-install remote MCP verified** — chart-managed MCP deployed,
+  console ingress `/mcp` route and `STRATUS_MCP_URL`/`/llms.txt` live; verified
+  on the fresh Hetzner host: `401` without/invalid token, admin/`read`/
+  `deploy` profiles (291/87/98 tools), agent token scopes/budgets/client pins/
+  `require_approval`, destructive `428`/dry-run/confirm, `202` approval →
+  human approve → single-use `X-Stratus-Approval` retry (`409` reuse), agent
+  cannot decide approvals or mint human tokens, signed no-login approval page,
+  usage attribution, and signed approval webhooks. (`docs/13` limits refreshed
+  in loop 856.)
 - [x] Effect gate, dry-run, action approvals, deployment approvals.
 - [x] Usage attribution/series/spikes/cost/CSV and dashboard/CLI/MCP surfaces.
 - [x] Retrying signed webhooks (approvals, budgets, spikes, expiry, audit),
@@ -215,13 +214,14 @@
   states, responsive sidebar drawer, accessible focus rings. **Owner approved
   the UI for v0.1 on 2026-12-18;** remaining `v0.1.0` gates are host/domain
   acceptance and fresh-install remote MCP verification.
-- [ ] Fresh host, fresh cluster, published images, domain + TLS, Siren deploy,
+- [x] Fresh host, fresh cluster, published images, domain + TLS, Siren deploy,
   database, cache, queue, Reverb, preview, backup/restore, agent deploy with an
-  approval, usage + webhook verification.
+  approval, usage + webhook verification (loop 856; `docs/07`).
 - [x] `make ci` and `make doctor` green on the release commit (loop 775:
   `make ci` now includes the Terraform provider Go checks, `make docs-check`
   passed, and the run is recorded in `docs/07`).
-- [ ] Record the acceptance run in `docs/07` and freeze a tag.
+- [x] Record the acceptance run in `docs/07` (loop 856).
+- [ ] Freeze/tag `v0.1.0` and publish the GitHub Release — owner approval gate.
 
 ## Known non-blockers
 

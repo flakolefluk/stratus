@@ -153,8 +153,9 @@ adapters and a dedicated MySQL operator are not built.
 - [x] Fix bundled registry NodePort (30500) + node-IP containerd mirror in chart/installer.
 - [x] Fix Reverb env host/scheme/port and add local-dev internal gateway host override.
 - [x] Fix Laravel Rust default queue worker command and staged-resource injection into deploy-command Jobs.
-- [ ] Verify/fix BuildKit cache reuse across build Jobs; document 8 GB recommended for cold Rust builds.
-- [ ] Roll out the new Applications page Deployments link and re-verify the full fresh-host acceptance on the upgraded Hetzner host; then record in `docs/07`/`docs/23`.
+- [ ] Verify/fix BuildKit cache reuse across build Jobs (aborted deployment 12 only reached base-image load; 8 GB recommended documented in docs/12).
+- [x] Roll out the new Applications page Deployments link and re-verify the full fresh-host acceptance on the upgraded Hetzner host; recorded in `docs/07` and `docs/23`.
+- [x] Run the control-plane scheduler in the chart (`schedule:work` sidecar).
 
 ## 5. Blocked
 
