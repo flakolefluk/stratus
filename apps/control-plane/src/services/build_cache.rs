@@ -31,7 +31,7 @@ pub fn max_mb() -> u64 {
         .ok()
         .and_then(|value| value.parse::<u64>().ok())
         .filter(|value| *value > 0)
-        .unwrap_or(8000)
+        .unwrap_or(6000)
 }
 
 /// Measure the cache and clear it when it exceeds the limit.

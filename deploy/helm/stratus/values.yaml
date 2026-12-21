@@ -379,6 +379,10 @@ build:
   cache:
     enabled: true
     size: 10Gi
+    # Clear the BuildKit cache when it grows past this limit. Local-path PVCs
+    # do not enforce `size`, so this keeps a busy builder from filling the node
+    # disk (pruned every six hours).
+    maxMb: 6000
     storageClass: ""
 
 buildkit:

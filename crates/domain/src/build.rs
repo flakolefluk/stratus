@@ -345,6 +345,12 @@ fn render_rust_dockerfile(spec: &BuildSpec, base_image: &str) -> String {
     if spec.cargo_cache {
         mounts.push("--mount=type=cache,target=/usr/local/cargo/registry".to_string());
         mounts.push("--mount=type=cache,target=/usr/local/cargo/git".to_string());
+        // Laravel Rust apps point Cargo's `build-dir` at
+        // `{cargo-cache-home}/build/laravel-rust` (CARGO_HOME is
+        // /usr/local/cargo in the base image), so compiled dependencies live
+        // here rather than in `/workspace/target`. Cache it too or every
+        // source change recompiles the whole dependency graph.
+        mounts.push("--mount=type=cache,target=/usr/local/cargo/build".to_string());
         mounts.push(format!("--mount=type=cache,target={}/target", spec.workdir));
     }
 
@@ -497,6 +503,7 @@ mod tests {
 
         assert!(dockerfile.contains("FROM ghcr.io/flakolefluk/stratus/rust:1.100-trixie"));
         assert!(dockerfile.contains("--mount=type=cache,target=/root/.npm"));
+        assert!(dockerfile.contains("--mount=type=cache,target=/usr/local/cargo/build"));
         assert!(dockerfile.contains("target=/workspace/target"));
         assert!(dockerfile.contains("npm ci && npm run build && cargo build --release"));
         assert!(dockerfile.contains("cp /workspace/target/release/siren /usr/local/bin/siren"));

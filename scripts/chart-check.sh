@@ -69,6 +69,7 @@ config = docs.find { |d| d.is_a?(Hash) && d["kind"] == "ConfigMap" && d.dig("met
 registry = config.dig("data", "STRATUS_REGISTRY")
 raise "bundled registry host should be namespace-qualified: #{registry.inspect}" unless registry == "stratus-registry.stratus-system.svc.cluster.local:5000"
 raise "API auth must be required by default: #{config.dig('data', 'STRATUS_AUTH_REQUIRED').inspect}" unless config.dig("data", "STRATUS_AUTH_REQUIRED") == "true"
+raise "build cache limit missing: #{config.dig('data', 'STRATUS_BUILD_CACHE_MAX_MB').inspect}" unless config.dig("data", "STRATUS_BUILD_CACHE_MAX_MB") == "6000"
 raise "gateway namespace missing: #{config.dig('data', 'STRATUS_GATEWAY_NAMESPACE').inspect}" unless config.dig("data", "STRATUS_GATEWAY_NAMESPACE") == "stratus-system"
 registry_service = docs.find { |d| d.is_a?(Hash) && d["kind"] == "Service" && d.dig("metadata", "name") == "stratus-registry" }
 raise "bundled registry Service should be NodePort: #{registry_service.inspect}" unless registry_service && registry_service.dig("spec", "type") == "NodePort" && registry_service.dig("spec", "ports", 0, "nodePort") == 30500
