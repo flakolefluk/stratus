@@ -6,12 +6,12 @@
 
 ## Real-host Siren acceptance handoff (2026-12-21, loop 857)
 
-**Repo:** `main` at `3790544` (native preview builds + deploy-on-push); CI
-green for `3790544` (run 50852275986), Images green (run 50852276027,
-control-plane digest `sha256:1a569d52e5f636959ff21a736d82f5e0ec1ba550a93f6c16f6c4a8630b83b2ca`,
+**Repo:** `main` at `da3faf3` (automated GitHub preview webhook setup); CI
+green for `da3faf3` (run 50870557560), Images green (run 50870557594,
+control-plane digest `sha256:e3847a2040401b47d64ce9153959bd6039eab9518aab9066a0e5be490b07b2a6`,
 operator unchanged `sha256:ff15399e…`). Local target dirs were cleaned to
-recover disk (local disk ~4.5 GiB free before docs; rebuild with the
-watchdog/shared target dir). Local kind stack healthy.
+recover disk (local disk ~5 GiB free; rebuild with the watchdog/shared target
+dir). Local kind stack healthy.
 
 **Live host (upgraded, verified):** Hetzner CX23 `stratus-acceptance`, IPv4
 `49.12.105.22`, fsn1, Ubuntu 24.04.5, 2 vCPU / 4 GB + 2 GiB swap, 40 GB disk.
@@ -20,12 +20,14 @@ SSH `~/.ssh/stratus_hetzner`; Hetzner token
 `~/.config/stratus/github-token`; Stratus admin API token id 1
 `acceptance-admin` at `/tmp/stratus-host-token` (only token left). Dashboard
 password `/root/stratus-acceptance-password`; explicit Helm values at
-`/root/stratus-values.yaml` (including 64-char `secrets.githubWebhookSecret`
-stored at `/tmp/stratus-github-webhook-secret`); host repo `/root/stratus` at
-`3790544`; Helm release `stratus` in `stratus-system` with control-plane
-`sha256:1a569d52…`, operator `sha256:ff15399e…`, gateway `sha256:aeef9d4f…`,
+`/root/stratus-values.yaml` (no explicit `secrets.githubWebhookSecret`; Helm
+auto-generates and preserves the 64-char secret in `stratus-secrets`; local
+copy at `/tmp/stratus-github-webhook-secret`); host repo `/root/stratus` at
+`da3faf3`; Helm release `stratus` in `stratus-system` with control-plane
+`sha256:e3847a20…`, operator `sha256:ff15399e…`, gateway `sha256:aeef9d4f…`,
 mcp `sha256:315a4862…`, wake-proxy `sha256:d11cecac…`; GitHub webhook id
-`728043352` configured on `flakolefluk/siren` for `pull_request` + `push`.
+`728043352` on `flakolefluk/siren` for `pull_request` + `push`, auto-managed by
+Stratus (`stratus previews-setup siren`).
 Build cache `default/stratus-build-cache` was cleared after it grew to 12 GiB
 and caused node DiskPressure (host root now ~9 GiB free; cache recreated on
 next build).
@@ -65,6 +67,22 @@ build logs, cancel cleanup, and Siren acceptance. Details in `docs/07`;
    (secret/comment sync code is shipped, not live-verified without a token).
 4. When the host is no longer needed, delete the Hetzner server + Primary IPv4
    and revoke Hetzner/GitHub/Stratus tokens.
+
+## Automated GitHub webhook setup (2026-12-21, loop 858)
+
+- `da3faf3` adds `POST /api/applications/{application}/previews/webhook` and
+  `stratus previews-setup <application>` to create/update the GitHub webhook
+  via the org token (`pull_request` + `push`), auto-registers it when GitHub
+  connects or an application repository is set/created/picked, normalizes
+  GitHub clone URLs for matching, and makes Helm auto-generate and preserve
+  `GITHUB_WEBHOOK_SECRET` when `secrets.githubWebhookSecret` is empty. Live
+  verified on Hetzner: repository update auto-patched hook `728043352` in
+  place; explicit API + CLI returned `updated`; removing the explicit secret
+  and running `helm upgrade` preserved the secret hash; redelivered webhook
+  returned 200. Instructions: `docs/11` (automated setup + manual fallback),
+  `docs/12` (fresh install), `docs/16` (API/CLI), CLI README.
+- Optional PR comment token (`secrets.githubToken`) still not configured on
+  the host.
 
 ## Native PR previews + deploy-on-push (2026-12-21, loop 857)
 

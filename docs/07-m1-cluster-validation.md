@@ -15264,3 +15264,36 @@ Shipped the generic Stratus-native preview pipeline (not Siren-specific):
   recovery deployment 16 finished `succeeded`/`ready`. BuildKit still recompiles
   the full Rust dependency graph on each preview build (~12m); cache reuse and
   cache quota enforcement remain open in `docs/10`.
+
+
+### Automated GitHub webhook setup (2026-12-21, loop 858)
+
+Made preview webhook setup automatic instead of manual:
+
+- `da3faf3`: `POST /api/applications/{application}/previews/webhook` and
+  `stratus previews-setup <application>` create or update the GitHub webhook
+  through the organization's connected GitHub token using
+  `GITHUB_WEBHOOK_SECRET` and `APP_URL` (override `STRATUS_WEBHOOK_URL`),
+  subscribing to **Pull requests** and **Pushes**. Connecting GitHub, creating
+  or updating an application repository, or picking a repo in the dashboard
+  now best-effort auto-registers the webhook (idempotent, same-URL hook patched
+  in place). GitHub repository matching normalizes HTTPS/SSH clone URLs to
+  `owner/name`. Helm now auto-generates `GITHUB_WEBHOOK_SECRET` when
+  `secrets.githubWebhookSecret` is empty and preserves it via lookup across
+  upgrades. Docs updated in `docs/11`, `docs/12`, `docs/16`, `docs/17`, and the
+  CLI README.
+- CI run `50870557560` green, Images run `50870557594` green; upgraded Hetzner
+  host to control-plane digest
+  `sha256:e3847a2040401b47d64ce9153959bd6039eab9518aab9066a0e5be490b07b2a6`,
+  host repo at `da3faf3`.
+- Live verification: `PATCH /api/applications/siren` with the repository
+  automatically updated webhook `728043352` in place (audit
+  `application.preview_webhook_configured`, action `updated`); explicit
+  `POST /api/applications/siren/previews/webhook` and CLI
+  `stratus previews-setup siren` both returned
+  `id=728043352 action=updated`; GitHub still lists exactly one webhook with
+  events `pull_request` + `push`. Removed explicit
+  `secrets.githubWebhookSecret` from `/root/stratus-values.yaml`, upgraded
+  with Helm, confirmed the chart preserved the existing secret (sha256
+  unchanged), re-ran `previews-setup`, and redelivered a webhook delivery
+  (`status=OK`, HTTP `200`).
