@@ -374,10 +374,18 @@ fn job_manifest(
         .iter()
         .map(|id| format!("  --secret id={id},src=/run/stratus-secrets/{id} \\\n"))
         .collect::<String>();
+    let prune_script = cache_pvc
+        .map(|_| {
+            format!(
+                "/usr/bin/buildctl-daemonless.sh prune --keep-storage {} >/dev/null 2>&1 || true\n",
+                crate::services::build_cache::max_mb()
+            )
+        })
+        .unwrap_or_default();
     let build_script = format!(
         "set -eu\ncommit=$(git -c safe.directory=/src -C /src rev-parse HEAD 2>/dev/null || true)\n\
 if [ -n \"$commit\" ]; then echo \"stratus-commit: $commit\"; fi\n\
-/usr/bin/buildctl-daemonless.sh build \\\n  --frontend dockerfile.v0 \\\n  --local context=/src \\\n  --local dockerfile=/dockerfile \\\n  --opt filename=Dockerfile \\\n{secret_flags}  --output '{output}' \\\n  --metadata-file /tmp/meta.json\ncat /tmp/meta.json\n"
+/usr/bin/buildctl-daemonless.sh build \\\n  --frontend dockerfile.v0 \\\n  --local context=/src \\\n  --local dockerfile=/dockerfile \\\n  --opt filename=Dockerfile \\\n{secret_flags}  --output '{output}' \\\n  --metadata-file /tmp/meta.json\ncat /tmp/meta.json\n{prune_script}"
     );
     let clone_script = "set -eu\n\
 url=\"$REPOSITORY\"\n\
@@ -1150,6 +1158,8 @@ mod tests {
             .find(|env| env.name == "BUILDKITD_FLAGS")
             .and_then(|env| env.value.clone())
             .expect("flags");
+        let script = build.command.as_ref().expect("build command").join(" ");
+        assert!(script.contains("buildctl-daemonless.sh prune --keep-storage"));
         assert!(flags.contains("--root /cache/buildkit"));
     }
 
