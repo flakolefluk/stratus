@@ -15153,3 +15153,11 @@ Fresh-host findings exposed during this acceptance:
 Code/chart/installer fixes and tests were applied in loop 856; the host still
 needs the next image rollout + Helm upgrade to drop the manual workarounds and
 re-verify the clean acceptance.
+
+- **Control-plane scheduler was not running in the chart.** The control-plane
+  Deployment only ran the HTTP server; scheduled tasks (certificate backfill,
+  approval expiry, recovery, retention, usage, alerts) had never run
+  (`/api/scheduled-runs` showed all `never`). The chart now runs a `scheduler`
+  sidecar container with `stratus-control-plane schedule:work` sharing the
+  same env/secret/key volume as the API container.
+

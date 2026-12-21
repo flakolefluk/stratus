@@ -142,7 +142,7 @@ spec:
           ports:
             - name: http
               containerPort: 8000
-          env:
+          env: &control-plane-env
             - name: APP_URL
               value: "https://{{ .Values.ingress.host }}"
             {{- if .Values.mcp.enabled }}
@@ -296,6 +296,29 @@ spec:
               port: http
             initialDelaySeconds: 10
             periodSeconds: 10
+          resources:
+            {{- toYaml .Values.controlPlane.resources | nindent 12 }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: false
+            capabilities:
+              drop: ["ALL"]
+        - name: scheduler
+          image: {{ include "stratus.image" .Values.image | quote }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command: ["stratus-control-plane", "schedule:work"]
+          env: *control-plane-env
+          envFrom:
+            - secretRef:
+                name: {{ include "stratus.fullname" . }}-secrets
+            - configMapRef:
+                name: {{ include "stratus.fullname" . }}-config
+          {{- if .Values.secrets.keyFile.secretName }}
+          volumeMounts:
+            - name: stratus-key-file
+              mountPath: {{ dir .Values.secrets.keyFile.path | quote }}
+              readOnly: true
+          {{- end }}
           resources:
             {{- toYaml .Values.controlPlane.resources | nindent 12 }}
           securityContext:

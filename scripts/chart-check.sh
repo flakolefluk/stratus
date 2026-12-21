@@ -92,6 +92,9 @@ bk_sc = buildkit.dig("spec", "template", "spec", "containers", 0, "securityConte
 raise "buildkit must run unconfined AppArmor on Ubuntu/k3s: #{bk_sc.inspect}" unless bk_sc.dig("appArmorProfile", "type") == "Unconfined"
 raise "buildkit must run unconfined seccomp: #{bk_sc.inspect}" unless bk_sc.dig("seccompProfile", "type") == "Unconfined"
 cp_env = deployments["stratus-control-plane"].dig("spec", "template", "spec", "containers", 0, "env") || []
+scheduler = (deployments["stratus-control-plane"].dig("spec", "template", "spec", "containers") || []).find { |c| c["name"] == "scheduler" }
+raise "control plane missing scheduler container" unless scheduler
+raise "scheduler command wrong: #{scheduler['command'].inspect}" unless scheduler["command"] == ["stratus-control-plane", "schedule:work"]
 mcp_url = cp_env.find { |e| e["name"] == "STRATUS_MCP_URL" }
 raise "control plane missing STRATUS_MCP_URL" unless mcp_url
 raise "STRATUS_MCP_URL wrong: #{mcp_url["value"].inspect}" unless mcp_url["value"] == "https://console.apps.example.com/mcp"
@@ -258,7 +261,7 @@ expected.each do |name, image|
   deployment = deployments.fetch(name)
   spec = deployment.dig("spec", "template", "spec") || {}
   images = ((spec["containers"] || []) + (spec["initContainers"] || [])).map { |c| c["image"] }
-  raise "#{name}: expected only #{image}, got #{images.inspect}" unless images == [image] || (name == "stratus-control-plane" && images == [image, image])
+  raise "#{name}: expected only #{image}, got #{images.inspect}" unless images == [image] || (name == "stratus-control-plane" && images == [image, image, image])
   raise "#{name}: still references a tag" if images.any? { |i| i.include?(":0.1.0") }
 end
 operator_env = deployments.fetch("stratus-operator").dig("spec", "template", "spec", "containers", 0, "env") || []
