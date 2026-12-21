@@ -289,11 +289,23 @@ pub async fn enqueue(
     commit: Option<String>,
     idempotency_key: Option<String>,
 ) -> laravel::Result<Deployment> {
+    enqueue_triggered(environment_id, image, commit, idempotency_key, "manual").await
+}
+
+/// Enqueue a deployment with an explicit trigger label (`manual`, `preview`,
+/// `webhook`, ...). The active-deployment uniqueness index still applies.
+pub async fn enqueue_triggered(
+    environment_id: i64,
+    image: Option<String>,
+    commit: Option<String>,
+    idempotency_key: Option<String>,
+    triggered_by: &str,
+) -> laravel::Result<Deployment> {
     create!(Deployment {
         environment_id,
         commit_sha: commit.unwrap_or_else(|| "HEAD".to_string()),
         status: DeploymentState::Queued.as_str().to_string(),
-        triggered_by: "manual".to_string(),
+        triggered_by: triggered_by.to_string(),
         image,
         digest: None,
         failure_reason: None,

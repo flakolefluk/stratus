@@ -96,7 +96,8 @@ pub async fn index_json(
         for preview in &mut previews {
             let name = environment_name(&application, preview.pull_request);
 
-            if let Ok(Some(status)) = target.status(&name).await
+            if preview.status == "provisioning"
+                && let Ok(Some(status)) = target.status(&name).await
                 && preview.status != status
             {
                 let mut row = Preview::find_or_fail(preview.id).await?;
@@ -167,11 +168,26 @@ impl From<laravel::Error> for ResponseError {
 }
 
 async fn create_preview(application: Application, form: StorePreview) -> Result<Preview, ResponseError> {
+    create_preview_with_source(application, form, None, None).await
+}
+
+async fn create_preview_with_source(
+    application: Application,
+    form: StorePreview,
+    commit: Option<String>,
+    source_repository: Option<String>,
+) -> Result<Preview, ResponseError> {
     let name = environment_name(&application, form.pull_request);
     let host = form
         .host
-        .unwrap_or_else(|| stratus_domain::preview::host(None, &application.slug, form.pull_request as u64));
+        .clone()
+        .unwrap_or_else(|| crate::services::previews::default_host(&application, form.pull_request));
     let base_environment = form.environment.clone();
+    let explicit_image = form
+        .image
+        .clone()
+        .map(|image| image.trim().to_string())
+        .filter(|image| !image.is_empty());
 
     let environment = match Environment::query()
         .filter(Environment::application_id.eq(application.id))
@@ -227,6 +243,10 @@ async fn create_preview(application: Application, form: StorePreview) -> Result<
                 host: host.clone(),
                 status: "provisioning".to_string(),
                 github_comment_id: None,
+                deployment_id: None,
+                commit_sha: None,
+                image: None,
+                failure_reason: None,
             })
             .await?
         }
@@ -236,6 +256,11 @@ async fn create_preview(application: Application, form: StorePreview) -> Result<
         .await
         .map_err(ResponseError::Cluster)?;
     let target = scope.previews();
+    let existing_image = target.spec(&name).await.ok().flatten().and_then(|spec| {
+        spec.get("image")
+            .and_then(serde_json::Value::as_str)
+            .map(ToString::to_string)
+    });
 
     let mut env = crate::services::environments::platform_env_defaults(&host);
     env.insert("APP_URL".to_string(), preview_url(&host));
@@ -287,7 +312,8 @@ async fn create_preview(application: Application, form: StorePreview) -> Result<
             branch: &form.branch,
             host: &host,
             base_environment: base_environment.as_deref(),
-            image: form.image.as_deref(),
+            // Keep the current image while a rebuild for a push is in flight.
+            image: explicit_image.as_deref().or(existing_image.as_deref()),
             env: Some(&env),
             replicas: form.replicas,
             scale_to_zero: form.scale_to_zero,
@@ -310,6 +336,23 @@ async fn create_preview(application: Application, form: StorePreview) -> Result<
         }),
     )
     .await;
+
+    // Without an explicit/prebuilt image, build the preview branch natively.
+    if explicit_image.is_none() {
+        crate::services::preview_build::schedule(
+            &application,
+            &preview,
+            crate::services::preview_build::PreviewBuildInput {
+                base_environment: base_environment.as_deref(),
+                commit: commit.as_deref(),
+                source_repository: source_repository.as_deref(),
+            },
+        )
+        .await
+        .map_err(ResponseError::Cluster)?;
+
+        return Preview::find_or_fail(preview.id).await.map_err(ResponseError::Database);
+    }
 
     Ok(preview)
 }
@@ -626,6 +669,22 @@ pub async fn github_webhook(request: laravel::http::Request) -> Response {
         return Json(serde_json::json!({ "status": "pong" })).into_response();
     }
 
+    if event == "push" {
+        let payload: serde_json::Value = match serde_json::from_slice(&body) {
+            Ok(payload) => payload,
+            Err(error) => return (StatusCode::BAD_REQUEST, error.to_string()).into_response(),
+        };
+
+        return match handle_push(payload).await {
+            Ok(body) => Json(body).into_response(),
+            Err(ResponseError::Database(error)) => {
+                (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response()
+            }
+            Err(ResponseError::Cluster(error)) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+            Err(ResponseError::Conflict(error)) => (StatusCode::CONFLICT, error).into_response(),
+        };
+    }
+
     if event != "pull_request" {
         return (
             StatusCode::ACCEPTED,
@@ -746,12 +805,112 @@ pub async fn gitlab_webhook(request: laravel::http::Request) -> Response {
         .into_response();
     };
 
-    match preview_event(application, action, number, branch, repository).await {
+    match preview_event(application, action, number, branch, repository, None, None).await {
         Ok(body) => Json(body).into_response(),
         Err(ResponseError::Database(error)) => (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response(),
         Err(ResponseError::Cluster(error)) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
         Err(ResponseError::Conflict(error)) => (StatusCode::CONFLICT, error).into_response(),
     }
+}
+
+async fn handle_push(payload: serde_json::Value) -> Result<serde_json::Value, ResponseError> {
+    let enabled = std::env::var("STRATUS_GITHUB_DEPLOY_ON_PUSH")
+        .map(|value| !matches!(value.trim().to_ascii_lowercase().as_str(), "0" | "false" | "off"))
+        .unwrap_or(true);
+    if !enabled {
+        return Ok(serde_json::json!({
+            "status": "ignored",
+            "reason": "deploy on push is disabled",
+        }));
+    }
+
+    let Some(branch) = payload["ref"]
+        .as_str()
+        .and_then(|value| value.strip_prefix("refs/heads/"))
+    else {
+        return Ok(serde_json::json!({ "status": "ignored", "reason": "not a branch push" }));
+    };
+    if payload["deleted"].as_bool().unwrap_or(false) {
+        return Ok(serde_json::json!({ "status": "ignored", "reason": "branch deleted" }));
+    }
+    let after = payload["after"].as_str().unwrap_or("").to_string();
+    if !(7..=40).contains(&after.len()) || !after.chars().all(|character| character.is_ascii_hexdigit()) {
+        return Ok(serde_json::json!({ "status": "ignored", "reason": "missing commit sha" }));
+    }
+
+    let repository = payload["repository"]["full_name"]
+        .as_str()
+        .or_else(|| payload["repository"]["name"].as_str())
+        .unwrap_or("");
+    let repository_name = payload["repository"]["name"].as_str().unwrap_or(repository);
+    if repository.is_empty() {
+        return Ok(serde_json::json!({ "status": "ignored", "reason": "missing repository" }));
+    }
+
+    let applications = Application::query().get().await?;
+    let mut deployments = Vec::new();
+
+    for application in applications.into_iter().filter(|application| {
+        application.repository.as_deref() == Some(repository)
+            || application.slug == repository_name
+            || application.slug == repository
+    }) {
+        let environments = Environment::query()
+            .filter(Environment::application_id.eq(application.id))
+            .get()
+            .await?;
+
+        for environment in environments {
+            if environment.status == "preview" || environment.branch != branch {
+                continue;
+            }
+
+            match crate::http::handlers::deploy::webhook_deploy(environment.clone(), after.clone()).await {
+                Ok(body) => deployments.push(serde_json::json!({
+                    "application": application.slug,
+                    "environment": environment.slug,
+                    "result": body,
+                })),
+                Err(response) => {
+                    let status = response.status().as_u16();
+                    let body = response.into_http().into_body();
+                    let message = axum::body::to_bytes(body, 16 * 1024)
+                        .await
+                        .map(|bytes| String::from_utf8_lossy(&bytes).to_string())
+                        .unwrap_or_default();
+                    deployments.push(serde_json::json!({
+                        "application": application.slug,
+                        "environment": environment.slug,
+                        "status": status,
+                        "error": message,
+                    }));
+                }
+            }
+        }
+    }
+
+    if deployments.is_empty() {
+        return Ok(serde_json::json!({
+            "status": "ignored",
+            "reason": "no matching environment branch",
+            "branch": branch,
+            "repository": repository,
+        }));
+    }
+
+    Ok(serde_json::json!({
+        "status": "deployments_triggered",
+        "branch": branch,
+        "commit": after,
+        "repository": repository,
+        "deployments": deployments,
+    }))
+}
+
+fn allow_fork_previews() -> bool {
+    std::env::var("STRATUS_PREVIEW_ALLOW_FORKS")
+        .map(|value| matches!(value.trim().to_ascii_lowercase().as_str(), "1" | "true" | "yes"))
+        .unwrap_or(false)
 }
 
 fn constant_time_eq(left: &str, right: &str) -> bool {
@@ -778,9 +937,26 @@ async fn handle_pull_request(payload: serde_json::Value) -> Result<serde_json::V
         .as_str()
         .unwrap_or("")
         .to_string();
+    let commit = payload["pull_request"]["head"]["sha"]
+        .as_str()
+        .filter(|sha| (7..=40).contains(&sha.len()) && sha.chars().all(|character| character.is_ascii_hexdigit()))
+        .map(ToString::to_string);
+    let head_repository = payload["pull_request"]["head"]["repo"]["full_name"]
+        .as_str()
+        .unwrap_or(repository)
+        .to_string();
+    let is_fork = !head_repository.eq_ignore_ascii_case(repository);
 
     if number <= 0 || repository.is_empty() {
         return Ok(serde_json::json!({ "status": "ignored", "reason": "missing number or repository" }));
+    }
+
+    if is_fork && !matches!(action, "closed") && !allow_fork_previews() {
+        return Ok(serde_json::json!({
+            "status": "ignored",
+            "reason": "fork pull requests are not built by default",
+            "repository": repository,
+        }));
     }
 
     let applications = Application::query().get().await?;
@@ -798,7 +974,23 @@ async fn handle_pull_request(payload: serde_json::Value) -> Result<serde_json::V
         }));
     };
 
-    preview_event(application, action, number, branch, repository).await
+    let source_repository = is_fork.then(|| {
+        payload["pull_request"]["head"]["repo"]["clone_url"]
+            .as_str()
+            .unwrap_or(&head_repository)
+            .to_string()
+    });
+
+    preview_event(
+        application,
+        action,
+        number,
+        branch,
+        repository,
+        commit,
+        source_repository,
+    )
+    .await
 }
 
 async fn preview_event(
@@ -807,15 +999,19 @@ async fn preview_event(
     number: i64,
     branch: String,
     repository: &str,
+    commit: Option<String>,
+    source_repository: Option<String>,
 ) -> Result<serde_json::Value, ResponseError> {
     let host = webhook_host(&application, number);
     let environment = std::env::var("STRATUS_PREVIEW_BASE_ENV").ok();
-    let image = std::env::var("STRATUS_PREVIEW_IMAGE").ok();
+    let image = std::env::var("STRATUS_PREVIEW_IMAGE")
+        .ok()
+        .filter(|image| !image.trim().is_empty());
     let env = webhook_env(&host);
 
     match action {
         "opened" | "reopened" | "synchronize" | "ready_for_review" => {
-            let preview = create_preview(
+            let preview = create_preview_with_source(
                 application,
                 StorePreview {
                     pull_request: number,
@@ -829,6 +1025,8 @@ async fn preview_event(
                     scale_to_zero: Some(true),
                     sleep_timeout_seconds: None,
                 },
+                commit,
+                source_repository,
             )
             .await?;
 
@@ -854,6 +1052,8 @@ async fn preview_event(
             Ok(serde_json::json!({
                 "status": "preview_created",
                 "preview_id": preview.id,
+                "preview_status": preview.status,
+                "deployment_id": preview.deployment_id,
                 "environment": host,
                 "pull_request": number,
             }))
@@ -1006,10 +1206,7 @@ async fn remember_comment(preview: &Preview, id: i64) {
 }
 
 fn webhook_host(application: &Application, pull_request: i64) -> String {
-    match std::env::var("STRATUS_PREVIEW_HOST_SUFFIX") {
-        Ok(suffix) => format!("pr-{pull_request}.{}", suffix.trim_start_matches('.')),
-        Err(_) => stratus_domain::preview::host(None, &application.slug, pull_request as u64),
-    }
+    crate::services::previews::default_host(application, pull_request)
 }
 
 fn webhook_env(host: &str) -> Option<std::collections::BTreeMap<String, String>> {
@@ -1129,7 +1326,7 @@ pub async fn bitbucket_webhook(Params(params): Params<BitbucketToken>, request: 
         .into_response();
     };
 
-    match preview_event(application, action, number, branch, repository).await {
+    match preview_event(application, action, number, branch, repository, None, None).await {
         Ok(body) => Json(body).into_response(),
         Err(ResponseError::Database(error)) => (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response(),
         Err(ResponseError::Cluster(error)) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),

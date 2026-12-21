@@ -20,6 +20,12 @@ secrets:
   # ciphertext in the key file (or STRATUS_SECRET_KEY) and set these three.
   # Required for installs: an empty dashboard password disables the login gate.
   dashboardPassword: ""
+  # GitHub webhook HMAC secret for /api/webhooks/github (PR previews and
+  # deploy-on-push). Leave empty to disable GitHub webhooks.
+  githubWebhookSecret: ""
+  # Optional GitHub token used to comment preview URLs on pull requests and
+  # edit those comments (needs Issues/Pull requests write on the repo).
+  githubToken: ""
   kms:
     url: ""
     token: ""

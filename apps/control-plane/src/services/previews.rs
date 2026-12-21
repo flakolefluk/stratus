@@ -32,6 +32,22 @@ pub struct PreviewSpecInput<'a> {
     pub resources: Option<Vec<String>>,
 }
 
+/// Public preview host: `pr-<number>.<preview suffix or base domain>`. Falls
+/// back to the legacy `<application>` form in local fixtures without a base
+/// domain configured.
+pub fn default_host(application: &Application, pull_request: i64) -> String {
+    let suffix = std::env::var("STRATUS_PREVIEW_HOST_SUFFIX")
+        .ok()
+        .or_else(|| std::env::var("STRATUS_BASE_DOMAIN").ok())
+        .map(|value| value.trim().trim_start_matches('.').to_string())
+        .filter(|value| !value.is_empty());
+
+    match suffix {
+        Some(suffix) => format!("pr-{pull_request}.{suffix}"),
+        None => stratus_domain::preview::host(None, &application.slug, pull_request as u64),
+    }
+}
+
 /// Managed resources the application shares with previews.
 pub async fn attachable_resources(application: &crate::models::Application) -> Result<Vec<String>, String> {
     let scope = crate::services::clusters::ResourceScope::for_application(application).await?;
@@ -181,6 +197,27 @@ impl PreviewTarget {
         Ok(())
     }
 
+    /// Set or clear the image override in a preview's spec, preserving the
+    /// rest of the spec. Used by preview builds once an image is ready.
+    pub async fn set_image(&self, name: &str, image: Option<&str>) -> Result<(), String> {
+        let Some(mut spec) = self.spec(name).await? else {
+            return Err(format!("preview {name} not found"));
+        };
+
+        match image {
+            Some(image) => {
+                spec["image"] = json!(image);
+            }
+            None => {
+                if let Some(object) = spec.as_object_mut() {
+                    object.remove("image");
+                }
+            }
+        }
+
+        self.apply_spec(name, spec).await
+    }
+
     /// Read the operator-reported status, if the preview exists.
     pub async fn status(&self, name: &str) -> Result<Option<String>, String> {
         let preview = self.previews().get_opt(name).await.map_err(|error| error.to_string())?;
@@ -225,6 +262,7 @@ impl PreviewTarget {
 /// Delete a preview, its derived environment, and its database branch.
 pub async fn delete_preview(application: &Application, preview: Preview) -> Result<(), String> {
     let name = stratus_domain::preview::environment_name(&application.slug, preview.pull_request as u64);
+    let _ = crate::services::preview_build::cancel_for_environment(preview.environment_id).await;
 
     if let Ok(scope) = crate::services::clusters::ResourceScope::for_application(application).await {
         let target = scope.previews();

@@ -10,7 +10,7 @@ use crate::routes;
 // adds GitLab columns; loop 435 adds Bitbucket; loop 448 adds a per-application
 // BuildKit address; loop 491 adds organization custom roles; loop 494 adds
 // organization token scope; loop 502 adds custom role permissions; loop 527
-// adds login attempt throttling.
+// adds login attempt throttling; loop 857 adds preview build fields.
 laravel::db::migrations!(fn migrations = "database/migrations");
 
 pub fn configure() -> ApplicationBuilder {

@@ -15,6 +15,10 @@ type Preview = {
     branch: string;
     host: string;
     status: string;
+    deployment_id?: number | null;
+    commit_sha?: string | null;
+    image?: string | null;
+    failure_reason?: string | null;
 };
 
 type Database = {
@@ -53,13 +57,18 @@ export default function PreviewShow({
                 }
                 actions={
                     <>
-                        <a
-                            className="ui-btn ui-btn-secondary"
-                            href={`http://${preview.host}:18084/`}
-                        >
+                        <a className="ui-btn ui-btn-secondary" href={`https://${preview.host}/`}>
                             <Icon name="arrow-up-right" />
                             Open preview
                         </a>
+                        {preview.deployment_id && (
+                            <Link
+                                className="ui-btn ui-btn-secondary"
+                                href={`/deployments/${preview.deployment_id}/logs`}
+                            >
+                                Build logs
+                            </Link>
+                        )}
                         {database?.branched && (
                             <form
                                 method="post"
@@ -103,10 +112,20 @@ export default function PreviewShow({
                         <dd className="ui-mono">{preview.host}</dd>
                         <dt>URL</dt>
                         <dd>
-                            <a className="ui-link" href={`http://${preview.host}:18084/`}>
-                                Open preview
+                            <a className="ui-link" href={`https://${preview.host}/`}>
+                                {preview.host}
                             </a>
                         </dd>
+                        <dt>Commit</dt>
+                        <dd className="ui-mono">{preview.commit_sha ?? '—'}</dd>
+                        <dt>Image</dt>
+                        <dd className="ui-mono">{preview.image ?? '—'}</dd>
+                        {preview.failure_reason && (
+                            <>
+                                <dt>Failure</dt>
+                                <dd className="text-[var(--danger)]">{preview.failure_reason}</dd>
+                            </>
+                        )}
                         <dt>Database</dt>
                         <dd className="ui-mono">
                             {database

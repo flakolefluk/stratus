@@ -15,6 +15,15 @@ pub struct Preview {
     /// Comment Stratus posted on the pull request, so pushes update it instead
     /// of adding another comment.
     pub github_comment_id: Option<i64>,
+    /// Latest preview build deployment (also listed in the environment's
+    /// deployment history with logs and status).
+    pub deployment_id: Option<i64>,
+    /// Commit resolved from the latest preview build.
+    pub commit_sha: Option<String>,
+    /// Image produced by the latest successful preview build.
+    pub image: Option<String>,
+    /// Failure reason from the latest preview build, when it failed.
+    pub failure_reason: Option<String>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 

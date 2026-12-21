@@ -33,7 +33,11 @@ the slug differs from the repo name.
 |---|---|---|
 | `STRATUS_PREVIEW_HOST_SUFFIX` | Suffix for `pr-<n>.<suffix>` hosts | derived from the base domain |
 | `STRATUS_PREVIEW_BASE_ENV` | Environment whose resources are replicated | `production` |
-| `STRATUS_PREVIEW_IMAGE` | Image to run (usually the built app image) | none |
+| `STRATUS_PREVIEW_IMAGE` | Fixed image override; when unset Stratus builds the PR branch natively | none |
+| `STRATUS_PREVIEW_ALLOW_FORKS` | Allow native preview builds from fork PRs (inherits base secrets; off by default) | off |
+| `STRATUS_GITHUB_DEPLOY_ON_PUSH` | Deploy matching non-preview environments when GitHub pushes to their branch | on |
+| `GITHUB_WEBHOOK_SECRET` | HMAC secret for `POST /api/webhooks/github` (chart `secrets.githubWebhookSecret`) | unset |
+| `STRATUS_GITHUB_TOKEN` | Optional token used to post/edit PR preview comments (chart `secrets.githubToken`) | unset |
 | `STRATUS_PREVIEW_DATABASE_BRANCH` | Replicate Postgres into a preview database when `true`/`1` | off |
 | `STRATUS_PREVIEW_URL_SCHEME` / `STRATUS_PREVIEW_URL_PORT` | `APP_URL` injected into a preview | scheme `https`, no port |
 | `STRATUS_PREVIEW_TTL_DAYS` | Delete unused previews after this many days | `7` |
@@ -50,6 +54,40 @@ the slug differs from the repo name.
 
 Preview environments scale to zero when idle and are removed by the TTL sweep
 even if the webhook is missed.
+
+## Native preview builds
+
+On a supported provider webhook Stratus now builds the pull-request branch
+itself unless `STRATUS_PREVIEW_IMAGE` pins an existing image:
+
+- `opened`, `reopened`, `ready_for_review`, and `synchronize` create/update the
+  Preview CR and enqueue a normal `Deployment` (triggered_by `preview`) for the
+  pull-request environment. The build uses the application's configured runtime,
+  repository, branch/commit, build commands, root directory, and registry
+  exactly like a production deploy, then runs the deploy command and readiness
+  checks before marking the preview `ready` with the built image. Build status
+  and live logs are available on the preview's deployment
+  (`/api/deployments/{id}/logs` / dashboard build logs).
+- A newer push cancels the previous in-flight preview deployment/build and
+  starts a new one; the previous image keeps serving until the new rollout is
+  live.
+- `closed` deletes the preview, its derived environment, database branch, and
+  in-flight build; a merge push to the branch triggers the matching production
+  environment deploy (`STRATUS_GITHUB_DEPLOY_ON_PUSH`, default on).
+- Fork pull requests are ignored by default because building untrusted code
+  would inherit the base environment's secrets. Set
+  `STRATUS_PREVIEW_ALLOW_FORKS=true` to build from the fork's clone URL when
+  that is acceptable for the install.
+
+GitHub repositories need a webhook pointing at
+`https://<console host>/api/webhooks/github` (content type `application/json`,
+event **Pull requests** and **Push**, secret from `GITHUB_WEBHOOK_SECRET`). The
+Helm chart exposes `secrets.githubWebhookSecret` and optional
+`secrets.githubToken` (for PR comments; requires Issues/Pull Requests write).
+Each self-hosted Stratus install sets this once for all repositories connected
+to it; applications are matched by `repository` (`owner/name`) or slug. In the
+dashboard, previews display their build status, commit, image, failure reason,
+and a link to build logs.
 
 ## Verifying without GitHub
 
