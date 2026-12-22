@@ -8,7 +8,7 @@ use crate::services::environments::EnvironmentTarget;
 
 #[laravel::query]
 pub struct BuildPlanQuery {
-    /// Include that environment's non-secret variables in the PHP build `.env`.
+    /// Include that environment's non-secret variables in the PHP/Go build `.env`.
     #[validate(max_length(255))]
     environment: Option<String>,
 }
@@ -16,7 +16,7 @@ pub struct BuildPlanQuery {
 /// Show the deterministic build plan for an application.
 ///
 /// M1 uses this in the deploy job; exposing it makes the contract debuggable.
-/// With `?environment=<slug>`, PHP plans include only that environment's
+/// With `?environment=<slug>`, PHP and Go plans include only that environment's
 /// non-secret variables as the build-time `.env`.
 pub async fn show(application: Application, Query(query): Query<BuildPlanQuery>) -> Response {
     let mut variables = BTreeMap::new();

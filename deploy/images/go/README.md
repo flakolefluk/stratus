@@ -14,7 +14,7 @@ NodeSource `NODE_VERSION` distribution on `golang:1.27-trixie`, and the slim
 runtime stage copies `/usr/local/go` and Node into `debian:trixie-slim` with
 `ca-certificates`, `tzdata`, and `git`. The final image keeps the toolchain so
 generated Laravel Go builds can run `npm ci`/`npm run build` and
-`CGO_ENABLED=0 go build -o /usr/local/bin/app .` without a second base image.
+`CGO_ENABLED=0 go build -o app .` without a second base image.
 `GOTOOLCHAIN=local` keeps builds on the pinned Go version.
 
 ## Build

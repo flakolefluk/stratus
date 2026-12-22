@@ -121,6 +121,7 @@ pub struct BuildSpec {
     pub build_commands: Vec<String>,
     pub cargo_cache: bool,
     pub composer_cache: bool,
+    pub go_cache: bool,
     pub npm_cache: bool,
     /// BuildKit secret mount ids available to the build (`composer_auth`,
     /// `npm_token`). Mounted under `/run/secrets/<id>`, never baked into layers.
@@ -253,6 +254,7 @@ impl BuildSpec {
             ],
             cargo_cache: true,
             composer_cache: false,
+            go_cache: false,
             npm_cache: true,
             build_secrets: Vec::new(),
             build_env: BTreeMap::new(),
@@ -286,6 +288,7 @@ impl BuildSpec {
             ],
             cargo_cache: false,
             composer_cache: true,
+            go_cache: false,
             npm_cache: true,
             build_secrets: vec!["composer_auth".to_string(), "npm_token".to_string()],
             build_env: BTreeMap::new(),
@@ -303,12 +306,13 @@ impl BuildSpec {
             port: 8080,
             build_commands: vec![
                 "if [ -f package.json ]; then if [ -f package-lock.json ]; then npm ci; fi; if node -e \"const s=require('./package.json').scripts||{}; process.exit(s.build ? 0 : 1)\"; then npm run build; fi; fi".to_string(),
-                "CGO_ENABLED=0 go build -o /usr/local/bin/app .".to_string(),
+                "CGO_ENABLED=0 go build -o app .".to_string(),
             ],
             cargo_cache: false,
             composer_cache: false,
+            go_cache: true,
             npm_cache: true,
-            build_secrets: Vec::new(),
+            build_secrets: vec!["npm_token".to_string()],
             build_env: BTreeMap::new(),
             config_cache: false,
         }
@@ -422,6 +426,58 @@ fn render_rust_dockerfile(spec: &BuildSpec, base_image: &str) -> String {
     dockerfile
 }
 
+fn filtered_build_secrets(spec: &BuildSpec) -> Vec<&str> {
+    spec.build_secrets
+        .iter()
+        .map(String::as_str)
+        .filter(|id| {
+            !id.is_empty()
+                && id
+                    .chars()
+                    .all(|character| character.is_ascii_alphanumeric() || matches!(character, '_' | '-' | '.'))
+        })
+        .collect()
+}
+
+fn push_secret_mounts(mounts: &mut Vec<String>, secrets: &[&str]) {
+    for id in secrets {
+        // `mode=0444` lets the non-root (uid 1000) base image read the mounted
+        // secret; missing secrets are optional so public builds still work.
+        mounts.push(format!("--mount=type=secret,id={id},required=false,mode=0444"));
+    }
+}
+
+fn push_secret_scripts(script: &mut Vec<String>, secrets: &[&str]) {
+    if secrets.contains(&"composer_auth") {
+        script.push(
+            "if [ -s /run/secrets/composer_auth ]; then export COMPOSER_AUTH=\"$(cat /run/secrets/composer_auth)\"; fi"
+                .to_string(),
+        );
+    }
+    if secrets.contains(&"npm_token") {
+        // Authenticate against the repository's effective npm registry (the
+        // base-image default is registry.npmjs.org) rather than hardcoding the
+        // public registry, so private registries set via `.npmrc` work.
+        script.push(
+            "if [ -s /run/secrets/npm_token ]; then npm_registry=\"$(npm config get registry 2>/dev/null | head -n 1 || true)\"; npm_registry=\"${npm_registry#http://}\"; npm_registry=\"${npm_registry#https://}\"; npm_registry=\"${npm_registry%%/}\"; [ -n \"$npm_registry\" ] || npm_registry=\"registry.npmjs.org\"; printf '//%s/:_authToken=%s\\n' \"$npm_registry\" \"$(cat /run/secrets/npm_token)\" > /tmp/stratus-npmrc; export NPM_CONFIG_USERCONFIG=/tmp/stratus-npmrc; fi"
+                .to_string(),
+        );
+    }
+}
+
+fn push_build_env_script(script: &mut Vec<String>, spec: &BuildSpec) {
+    let build_env = non_secret_build_env(&spec.build_env);
+    if build_env.is_empty() {
+        return;
+    }
+    let entries = build_env
+        .iter()
+        .map(|(key, value)| format!("'{}'", shell_single_quote(&format!("{key}={}", dotenv_quote(value)))))
+        .collect::<Vec<_>>()
+        .join(" ");
+    script.push(format!("printf '%s\\n' {entries} > {}/.env", spec.workdir));
+}
+
 fn render_php_dockerfile(spec: &BuildSpec, base_image: &str) -> String {
     let mut dockerfile = String::new();
 
@@ -442,48 +498,12 @@ fn render_php_dockerfile(spec: &BuildSpec, base_image: &str) -> String {
     if spec.npm_cache {
         mounts.push("--mount=type=cache,target=/root/.npm".to_string());
     }
-    let secrets: Vec<&str> = spec
-        .build_secrets
-        .iter()
-        .map(String::as_str)
-        .filter(|id| {
-            !id.is_empty()
-                && id
-                    .chars()
-                    .all(|character| character.is_ascii_alphanumeric() || matches!(character, '_' | '-' | '.'))
-        })
-        .collect();
-    for id in &secrets {
-        // `mode=0444` lets the non-root (uid 1000) base image read the mounted
-        // secret; missing secrets are optional so public builds still work.
-        mounts.push(format!("--mount=type=secret,id={id},required=false,mode=0444"));
-    }
+    let secrets = filtered_build_secrets(spec);
+    push_secret_mounts(&mut mounts, &secrets);
 
     let mut script = vec!["set -eu".to_string()];
-    if secrets.contains(&"composer_auth") {
-        script.push(
-            "if [ -s /run/secrets/composer_auth ]; then export COMPOSER_AUTH=\"$(cat /run/secrets/composer_auth)\"; fi"
-                .to_string(),
-        );
-    }
-    if secrets.contains(&"npm_token") {
-        // Authenticate against the repository's effective npm registry (the
-        // base-image default is registry.npmjs.org) rather than hardcoding the
-        // public registry, so private registries set via `.npmrc` work.
-        script.push(
-            "if [ -s /run/secrets/npm_token ]; then npm_registry=\"$(npm config get registry 2>/dev/null | head -n 1 || true)\"; npm_registry=\"${npm_registry#http://}\"; npm_registry=\"${npm_registry#https://}\"; npm_registry=\"${npm_registry%%/}\"; [ -n \"$npm_registry\" ] || npm_registry=\"registry.npmjs.org\"; printf '//%s/:_authToken=%s\\n' \"$npm_registry\" \"$(cat /run/secrets/npm_token)\" > /tmp/stratus-npmrc; export NPM_CONFIG_USERCONFIG=/tmp/stratus-npmrc; fi"
-                .to_string(),
-        );
-    }
-    let build_env = non_secret_build_env(&spec.build_env);
-    if !build_env.is_empty() {
-        let entries = build_env
-            .iter()
-            .map(|(key, value)| format!("'{}'", shell_single_quote(&format!("{key}={}", dotenv_quote(value)))))
-            .collect::<Vec<_>>()
-            .join(" ");
-        script.push(format!("printf '%s\\n' {entries} > {}/.env", spec.workdir));
-    }
+    push_secret_scripts(&mut script, &secrets);
+    push_build_env_script(&mut script, spec);
     let mut commands = spec.build_commands.join(" && ");
     if spec.config_cache {
         commands.push_str(" && php artisan optimize");
@@ -524,26 +544,59 @@ fn render_php_dockerfile(spec: &BuildSpec, base_image: &str) -> String {
 fn render_go_dockerfile(spec: &BuildSpec, base_image: &str) -> String {
     let mut dockerfile = String::new();
 
-    dockerfile.push_str(&format!("FROM {base_image}\n"));
+    // Build stage: compile the Go binary and frontend assets as uid 1000 with
+    // cache mounts and optional private npm auth. The runtime stage starts
+    // fresh from the base image and copies only the binary and runtime dirs.
+    dockerfile.push_str(&format!("FROM {base_image} AS build\n"));
     dockerfile.push_str(&format!("WORKDIR {}\n", spec.workdir));
     dockerfile.push_str(&format!(
-        "COPY {} {}\n",
+        "COPY --chown=1000:1000 {} {}\n",
         spec.root_directory.as_deref().unwrap_or("."),
         spec.workdir
     ));
 
     let mut mounts = Vec::new();
-    if spec.npm_cache {
-        mounts.push("--mount=type=cache,target=/root/.npm".to_string());
+    if spec.go_cache {
+        mounts.push("--mount=type=cache,target=/go/pkg/mod,uid=1000,gid=1000".to_string());
+        mounts.push("--mount=type=cache,target=/tmp/go-build,uid=1000,gid=1000".to_string());
     }
+    if spec.npm_cache {
+        mounts.push("--mount=type=cache,target=/home/app/.npm,uid=1000,gid=1000".to_string());
+    }
+    let secrets = filtered_build_secrets(spec);
+    push_secret_mounts(&mut mounts, &secrets);
 
+    let mut script = vec!["set -eu".to_string()];
+    push_secret_scripts(&mut script, &secrets);
+    push_build_env_script(&mut script, spec);
     let commands = spec.build_commands.join(" && ");
+    // `set -e` does not exit on a failed command inside an `&&` list.
+    script.push(format!("{commands} || exit 1"));
+    script.push(format!("rm -f {}/.env /tmp/stratus-npmrc", spec.workdir));
+    script.push(format!("mkdir -p {}/public {}/storage", spec.workdir, spec.workdir));
+
     dockerfile.push_str("RUN");
     for mount in mounts {
         dockerfile.push_str(&format!(" \\\n    {mount}"));
     }
-    dockerfile.push_str(&format!(" \\\n    {commands} || exit 1\n"));
+    dockerfile.push_str(&format!(" \\\n    {}\n", script.join("; \\\n    ")));
 
+    dockerfile.push_str(&format!("FROM {base_image} AS runtime\n"));
+    dockerfile.push_str(&format!("WORKDIR {}\n", spec.workdir));
+    dockerfile.push_str(&format!(
+        "COPY --from=build --chown=1000:1000 {}/{} {}\n",
+        spec.workdir,
+        spec.binary,
+        spec.install_path()
+    ));
+    dockerfile.push_str(&format!(
+        "COPY --from=build --chown=1000:1000 {workdir}/public {workdir}/public\n",
+        workdir = spec.workdir
+    ));
+    dockerfile.push_str(&format!(
+        "COPY --from=build --chown=1000:1000 {workdir}/storage {workdir}/storage\n",
+        workdir = spec.workdir
+    ));
     dockerfile.push_str("ENV APP_ENV=production\n");
     dockerfile.push_str("ENV APP_DEBUG=false\n");
     dockerfile.push_str("ENV SERVER_HOST=0.0.0.0\n");
@@ -694,14 +747,85 @@ mod tests {
         assert_eq!(spec.start_command(), "/usr/local/bin/app");
         assert!(!spec.cargo_cache);
         assert!(!spec.composer_cache);
+        assert!(spec.go_cache);
         assert!(spec.npm_cache);
+        assert_eq!(spec.build_secrets, ["npm_token"]);
         assert_eq!(
             spec.build_commands,
             [
                 "if [ -f package.json ]; then if [ -f package-lock.json ]; then npm ci; fi; if node -e \"const s=require('./package.json').scripts||{}; process.exit(s.build ? 0 : 1)\"; then npm run build; fi; fi",
-                "CGO_ENABLED=0 go build -o /usr/local/bin/app ."
+                "CGO_ENABLED=0 go build -o app ."
             ]
         );
+    }
+
+    #[test]
+    fn go_dockerfile_matches_snapshot() {
+        assert_eq!(
+            render_dockerfile(&BuildSpec::laravel_go()),
+            include_str!("../tests/fixtures/go-dockerfile.txt")
+        );
+    }
+
+    #[test]
+    fn go_build_env_is_temporary_secret_filtered_and_snapshotted() {
+        let mut spec = BuildSpec::laravel_go();
+        spec.build_env = BTreeMap::from([
+            ("VITE_APP_NAME".to_string(), "Probe O'Reilly".to_string()),
+            ("APP_URL".to_string(), "https://go.example.test".to_string()),
+            ("APP_KEY".to_string(), "base64:secret-key".to_string()),
+            (
+                "DATABASE_URL".to_string(),
+                "postgres://user:pass@db:5432/app".to_string(),
+            ),
+            ("NPM_TOKEN".to_string(), "npm-secret-token".to_string()),
+        ]);
+
+        let dockerfile = render_dockerfile(&spec);
+
+        assert_eq!(
+            dockerfile,
+            include_str!("../tests/fixtures/go-dockerfile-build-env.txt")
+        );
+        assert!(!dockerfile.contains("base64:secret-key"));
+        assert!(!dockerfile.contains("postgres://user:pass@db:5432/app"));
+        assert!(!dockerfile.contains("npm-secret-token"));
+        assert!(!dockerfile.contains("COPY .env"));
+        assert!(dockerfile.contains("VITE_APP_NAME=\"Probe O'\\''Reilly\""));
+        let build = dockerfile.find("printf '%s\\n' 'APP_URL=").expect("build .env step");
+        let commands = dockerfile.find("CGO_ENABLED=0 go build").expect("build commands");
+        let cleanup = dockerfile.find("rm -f /workspace/.env").expect("build cleanup");
+        let runtime = dockerfile
+            .find("FROM ghcr.io/flakolefluk/stratus/go:1.27-trixie AS runtime")
+            .expect("runtime stage");
+        assert!(build < commands);
+        assert!(commands < cleanup);
+        assert!(cleanup < runtime);
+    }
+
+    #[test]
+    fn go_dockerfile_is_multi_stage_with_caches_and_secrets() {
+        let dockerfile = render_dockerfile(&BuildSpec::laravel_go());
+
+        assert!(dockerfile.starts_with("FROM ghcr.io/flakolefluk/stratus/go:1.27-trixie AS build\n"));
+        assert!(dockerfile.contains("FROM ghcr.io/flakolefluk/stratus/go:1.27-trixie AS runtime\n"));
+        assert!(dockerfile.contains("COPY --chown=1000:1000 . /workspace"));
+        assert!(dockerfile.contains("--mount=type=cache,target=/go/pkg/mod,uid=1000,gid=1000"));
+        assert!(dockerfile.contains("--mount=type=cache,target=/tmp/go-build,uid=1000,gid=1000"));
+        assert!(dockerfile.contains("--mount=type=cache,target=/home/app/.npm,uid=1000,gid=1000"));
+        assert!(dockerfile.contains("--mount=type=secret,id=npm_token,required=false,mode=0444"));
+        assert!(dockerfile.contains("npm config get registry"));
+        assert!(!dockerfile.contains("cargo build"));
+        assert!(dockerfile.contains("CGO_ENABLED=0 go build -o app ."));
+        assert!(dockerfile.contains("COPY --from=build --chown=1000:1000 /workspace/app /usr/local/bin/app"));
+        assert!(dockerfile.contains("COPY --from=build --chown=1000:1000 /workspace/public /workspace/public"));
+        assert!(dockerfile.contains("COPY --from=build --chown=1000:1000 /workspace/storage /workspace/storage"));
+        assert!(dockerfile.contains("ENV APP_ENV=production"));
+        assert!(dockerfile.contains("ENV SERVER_HOST=0.0.0.0"));
+        assert!(dockerfile.contains("ENV SERVER_PORT=8080"));
+        assert!(dockerfile.contains("ENV APP_BASE_PATH=/workspace"));
+        assert!(dockerfile.contains("USER 1000:1000"));
+        assert!(dockerfile.contains("CMD [\"/usr/local/bin/app\"]"));
     }
 
     #[test]
@@ -709,10 +833,10 @@ mod tests {
         let go = BuildSpec::for_runtime(crate::RuntimeKind::LaravelGo, "ignored");
         let dockerfile = render_dockerfile(&go);
 
-        assert!(dockerfile.starts_with("FROM ghcr.io/flakolefluk/stratus/go:1.27-trixie\n"));
-        assert!(dockerfile.contains("--mount=type=cache,target=/root/.npm"));
+        assert!(dockerfile.starts_with("FROM ghcr.io/flakolefluk/stratus/go:1.27-trixie AS build\n"));
+        assert!(dockerfile.contains("--mount=type=cache,target=/go/pkg/mod"));
         assert!(!dockerfile.contains("cargo build"));
-        assert!(dockerfile.contains("CGO_ENABLED=0 go build -o /usr/local/bin/app ."));
+        assert!(dockerfile.contains("CGO_ENABLED=0 go build -o app ."));
         assert!(dockerfile.contains("ENV APP_ENV=production"));
         assert!(dockerfile.contains("ENV SERVER_HOST=0.0.0.0"));
         assert!(dockerfile.contains("ENV SERVER_PORT=8080"));

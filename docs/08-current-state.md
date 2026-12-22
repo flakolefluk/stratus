@@ -1,6 +1,6 @@
 # Current state and session handoff
 
-> Snapshot: **2026-12-22** (loop 874). Local kind + live Hetzner host validation environment.
+> Snapshot: **2026-12-22** (loop 875). Local kind + live Hetzner host validation environment.
 > This file is the source of truth for resuming work after a context
 > compaction or a machine restart.
 >
@@ -14,15 +14,40 @@
 > at scale + retention tiers. Fresh-host PHP/Laravel acceptance passed (loop
 > 868) and findings were fixed (loop 869). All temporary servers/firewalls
 > were deleted; only `stratus-acceptance` remains (now v0.3.0, console/Siren
-> 200, `/api/health` version `0.3.0`). Local disk ~2.6 GiB free; host root ~13
+> 200, `/api/health` version `0.3.0`). Local disk ~2.4 GiB free; host root ~13
 > GiB free. **v0.4 is Laravel Go runtime** (`docs/39-laravel-go-runtime-plan.md`,
 > ADR-0013): loop 873 shipped **Phase 0 runtime abstraction**; loop 874 shipped
-> **Phase 1 Go base image**; next candidate is **Phase 2 Go build plan +
-> generated Dockerfile**. Blocked: public DNS-01 creds, real-cloud metadata
+> **Phase 1 Go base image**; loop 875 shipped **Phase 2 Go build plan +
+> generated Dockerfile**; next candidate is **Phase 3 Go deploy lifecycle
+> wiring**. Blocked: public DNS-01 creds, real-cloud metadata
 > denial, upstream Reverb Redis presence, Terraform provider release/listing,
-> time-gated vulnerability exceptions. See **Laravel Go runtime Phase 1**,
-> **Laravel Go runtime Phase 0**, **Laravel Go runtime plan (v0.4)**, and
+> time-gated vulnerability exceptions. See **Laravel Go runtime Phase 2**,
+> **Laravel Go runtime Phase 1**, **Laravel Go runtime Phase 0**,
+> **Laravel Go runtime plan (v0.4)**, and
 > **Next actions** below.
+
+## Laravel Go runtime Phase 2 (2026-12-22, loop 875)
+
+- **Generated Dockerfile:** multi-stage in `crates/domain/src/build.rs` —
+  `AS build` (`COPY --chown=1000:1000`, cache mounts `/go/pkg/mod`,
+  `/tmp/go-build`, `/home/app/.npm` with `uid=1000,gid=1000`, optional
+  `npm_token` BuildKit secret, temporary non-secret build `.env` for Vite,
+  gated `npm ci`/`npm run build`, `CGO_ENABLED=0 go build -o app .`), and
+  `AS runtime` copying only `/workspace/app` -> `/usr/local/bin/app`,
+  `/workspace/public`, `/workspace/storage`; `BuildSpec.go_cache`.
+- **Control plane:** Go plans apply `non_secret_build_env` and declare
+  `npm_token`; deploy + preview scheduling fetch environment build env for Go
+  like PHP; `STRATUS_BUILD_BASE_IMAGE_GO`/manifest pin unchanged.
+- **Verification:** domain 69, control-plane 408, `fmt`, `test-go-image.py`;
+  actual `docker build` of generated build-env Dockerfile compiled and served
+  (`/up` 200, Vite-style output present, source/.env absent, uid 1000);
+  rebuilt release control plane (watchdog SSD 80.8 s), restarted detached with
+  local Go override; live `GET /api/applications/loop875-go/build-plan?environment=loop875-prod`
+  on deleted throwaway app returned local Go base, multi-stage Dockerfile,
+  temp `.env` with only non-secret `VITE_*`/`APP_URL`, `build_secrets`
+  `["npm_token"]`, no secret values. Health 200, staging HTTP/HTTPS 200, 18
+  Running pods, 0 Jobs/CronJobs, disk **2.4 GiB** free `/`. Next: Phase 3
+  deploy lifecycle wiring (`docs/39`).
 
 ## Laravel Go runtime Phase 1 (2026-12-22, loop 874)
 
@@ -451,8 +476,10 @@ build logs, cancel cleanup, and Siren acceptance. Details in `docs/07`;
    findings fixed loop 869; ~~cost-model refinements and audit/usage
    export/retention tiers~~ done loop 870; ~~v0.3.0 release and acceptance host
    upgrade~~ done loop 871; ~~v0.4 Laravel Go plan~~ done loop 872;
-   ~~v0.4 Phase 0 (Laravel Go runtime abstraction)~~ done loop 873. Next: v0.4
-   Phase 1 (Go base image; `docs/39`).
+   ~~v0.4 Phase 0 (Laravel Go runtime abstraction)~~ done loop 873;
+   ~~v0.4 Phase 1 (Go base image)~~ done loop 874; ~~v0.4 Phase 2 (Go build
+   plan + generated Dockerfile)~~ done loop 875. Next: v0.4 Phase 3 (Go deploy
+   lifecycle wiring; `docs/39`).
    Upstream Redis-backed Reverb presence; Siren PR #1 is still open with
    preview ready (`siren:manual-23`) — merge/close when desired (merge
    triggers the verified push deploy).

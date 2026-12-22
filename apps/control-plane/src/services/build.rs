@@ -429,7 +429,7 @@ pub fn runtime_health_defaults(runtime: &str) -> (Option<u32>, Option<u32>) {
 ///
 /// Unknown values fall back to Laravel Rust; API validation rejects them
 /// before an application reaches the build pipeline. `build_env` is the
-/// environment's variables; only non-secret entries become the PHP build
+/// environment's variables; only non-secret entries become the PHP/Go build
 /// `.env`.
 pub fn plan_for_runtime(
     runtime: &str,
@@ -453,7 +453,7 @@ pub fn plan_for_runtime(
     .expect("default runtime plan is valid")
 }
 
-/// Build a plan with an explicit environment-variable map for PHP build `.env`.
+/// Build a plan with an explicit environment-variable map for PHP/Go build `.env`.
 #[allow(clippy::too_many_arguments)]
 pub fn plan_for_runtime_with_env(
     runtime: &str,
@@ -530,14 +530,21 @@ fn plan_for_runtime_with_manifest(
         None => None,
     };
     spec.root_directory = normalized_root.clone();
-    if runtime == RuntimeKind::LaravelPhp {
-        let php_version = resolve_php_version(runtime.as_str(), build_env)?;
-        let server = resolve_php_runtime(runtime.as_str(), build_env)?;
-        resolve_octane_workers(runtime.as_str(), build_env)?;
-        spec.runtime = BuildRuntime::laravel_php_with(php_version, server);
-        let env = build_env.cloned().unwrap_or_default();
-        spec.build_env = non_secret_build_env(&env);
-        spec.config_cache = config_cache_override(runtime.as_str(), |key| std::env::var(key).ok());
+    match runtime {
+        RuntimeKind::LaravelPhp => {
+            let php_version = resolve_php_version(runtime.as_str(), build_env)?;
+            let server = resolve_php_runtime(runtime.as_str(), build_env)?;
+            resolve_octane_workers(runtime.as_str(), build_env)?;
+            spec.runtime = BuildRuntime::laravel_php_with(php_version, server);
+            let env = build_env.cloned().unwrap_or_default();
+            spec.build_env = non_secret_build_env(&env);
+            spec.config_cache = config_cache_override(runtime.as_str(), |key| std::env::var(key).ok());
+        }
+        RuntimeKind::LaravelGo => {
+            let env = build_env.cloned().unwrap_or_default();
+            spec.build_env = non_secret_build_env(&env);
+        }
+        RuntimeKind::LaravelRust => {}
     }
 
     // An explicit local/private registry override wins over digest pins from a
@@ -828,10 +835,7 @@ mod tests {
             plan.dockerfile
                 .contains("FROM ghcr.io/flakolefluk/stratus/go:1.27-trixie")
         );
-        assert!(
-            plan.dockerfile
-                .contains("CGO_ENABLED=0 go build -o /usr/local/bin/app .")
-        );
+        assert!(plan.dockerfile.contains("CGO_ENABLED=0 go build -o app ."));
         assert!(!plan.dockerfile.contains("cargo build"));
     }
 
@@ -1037,6 +1041,59 @@ mod tests {
         assert!(!plan.dockerfile.contains("type=secret"));
         assert!(!plan.dockerfile.contains("STRATUS_CONFIG_CACHE"));
         assert!(!plan.dockerfile.contains(".env"));
+    }
+
+    #[test]
+    fn go_plan_exposes_npm_secret_filters_build_env_and_is_multi_stage() {
+        let env = BTreeMap::from([
+            ("VITE_APP_NAME".to_string(), "Acme Go".to_string()),
+            ("APP_URL".to_string(), "https://go.acme.test".to_string()),
+            ("APP_KEY".to_string(), "base64:secret".to_string()),
+            ("DATABASE_URL".to_string(), "postgres://u:p@db/acme".to_string()),
+            ("NPM_TOKEN".to_string(), "npm-secret".to_string()),
+        ]);
+        let plan = plan_for_runtime_with_env(
+            "laravel-go",
+            "acme-go",
+            "abc123",
+            "acme-go",
+            "stratus-registry:5000",
+            None,
+            None,
+            Some(&env),
+        )
+        .expect("plan");
+
+        assert_eq!(
+            plan.build_env.keys().cloned().collect::<Vec<_>>(),
+            ["APP_URL", "VITE_APP_NAME"]
+        );
+        assert_eq!(plan.build_secrets, ["npm_token"]);
+        assert!(!plan.config_cache);
+        assert!(
+            plan.dockerfile
+                .contains("FROM ghcr.io/flakolefluk/stratus/go:1.27-trixie AS build")
+        );
+        assert!(
+            plan.dockerfile
+                .contains("FROM ghcr.io/flakolefluk/stratus/go:1.27-trixie AS runtime")
+        );
+        assert!(plan.dockerfile.contains("--mount=type=cache,target=/go/pkg/mod"));
+        assert!(
+            plan.dockerfile
+                .contains("--mount=type=secret,id=npm_token,required=false,mode=0444")
+        );
+        assert!(
+            plan.dockerfile
+                .contains("COPY --from=build --chown=1000:1000 /workspace/app /usr/local/bin/app")
+        );
+        assert!(
+            plan.dockerfile
+                .contains("'APP_URL=\"https://go.acme.test\"' 'VITE_APP_NAME=\"Acme Go\"' > /workspace/.env")
+        );
+        assert!(!plan.dockerfile.contains("base64:secret"));
+        assert!(!plan.dockerfile.contains("postgres://u:p@db/acme"));
+        assert!(!plan.dockerfile.contains("npm-secret"));
     }
 
     #[test]
@@ -1480,7 +1537,8 @@ mod tests {
         .expect("go plan");
         let go_pin = format!("ghcr.io/flakolefluk/stratus/go:1.27-trixie@sha256:{}", "f".repeat(64));
         assert_eq!(go.base_image, go_pin);
-        assert!(go.dockerfile.starts_with(&format!("FROM {go_pin}\n")));
+        assert!(go.dockerfile.starts_with(&format!("FROM {go_pin} AS build\n")));
+        assert!(go.dockerfile.contains(&format!("FROM {go_pin} AS runtime\n")));
 
         let blank = plan_for_runtime_with_manifest(
             "laravel-rust",

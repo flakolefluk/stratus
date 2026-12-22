@@ -34,11 +34,11 @@ user: "1000:1000"
 build:
   default: |
     if [ -f package.json ]; then if [ -f package-lock.json ]; then npm ci; fi; if node -e "const s=require('./package.json').scripts||{}; process.exit(s.build ? 0 : 1)"; then npm run build; fi; fi
-    CGO_ENABLED=0 go build -o /usr/local/bin/app .
+    CGO_ENABLED=0 go build -o app .
   caches:
-    - /root/go/pkg/mod
-    - /root/.cache/go-build
-    - /root/.npm
+    - /go/pkg/mod
+    - /tmp/go-build
+    - /home/app/.npm
   output: /usr/local/bin/app
   env:
     CGO_ENABLED: "0"

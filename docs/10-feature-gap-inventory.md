@@ -20,7 +20,7 @@
 | **v0.1 / M1** | Siren deploys from GitHub to a real VPS | **Released:** `v0.1.0` tagged and published 2026-12-22 (cold install, TLS, Siren, previews, MCP, backups, agent approvals verified live; signed digest-pinned chart/images; kind + second-host v0.1 → v0.2 upgrade rehearsals passed) | none; custom-domain DNS-01 optional |
 | **v0.2** | ship it to a stranger | **Released:** `v0.2.0` tagged and published 2026-12-22 (release prep + HA/leader-election commit; kind + real-host upgrade rehearsals and multi-node/HA validation passed; bundle verified, GHCR digests match, `make ghcr-rehearsal` passed) | none |
 | **v0.3** | PHP/Laravel preview + agent fleet | **Released:** `v0.3.0` tagged and published 2026-12-22 (tag `v0.3.0` on `43803db8`, Release workflow `51100214893`; PHP/Laravel runtime + fresh-host acceptance/fixes, cost model, audit/usage exports + retention tiers, acceptance host upgraded with data preserved) | none |
-| **v0.4** | Laravel Go runtime | **In development:** `docs/39-laravel-go-runtime-plan.md` + ADR-0013; Phase 0 runtime abstraction shipped loop 873; Phase 1 Go base image shipped loop 874; Phase 2 build plan/Dockerfile next; fixture, queues/scheduler, previews/Reverb, stock fixture acceptance, release prep | none; development enabled |
+| **v0.4** | Laravel Go runtime | **In development:** `docs/39-laravel-go-runtime-plan.md` + ADR-0013; Phase 0 runtime abstraction shipped loop 873; Phase 1 Go base image shipped loop 874; Phase 2 build plan + multi-stage generated Dockerfile shipped loop 875; fixture/deploy lifecycle next, queues/scheduler, previews/Reverb, stock fixture acceptance, release prep | none; development enabled |
 | **v1.0** | multi-target parity | shared Reverb presence, real-cloud metadata denial test, real DNS-01 provider proof | upstream crate, real host, DNS creds |
 
 **Real-host status:** Stratus ran the complete v0.1.0 acceptance on a real
@@ -165,9 +165,12 @@ development 2026-12-22). **Phase 0 runtime abstraction shipped loop 873**
 (`laravel-go` spec, RuntimeKind/validation, `go.mod` detection, build-plan and
 doctor dispatch, OpenAPI/CLI/MCP/dashboard surfaces). **Phase 1 Go base image
 shipped loop 874** (`deploy/images/go` Go 1.27 + Node 26, local Zot/kind
-script, Images `go-base`, release-manifest `go` pin). Remaining phases:
-generated build Dockerfile with Go/npm caches; deploy
-defaults/APP_KEY/env aliases; committed Laravel Go fixture and live
+script, Images `go-base`, release-manifest `go` pin). **Phase 2 build plan +
+generated Dockerfile shipped loop 875** (multi-stage build/runtime,
+Go/npm cache mounts, `npm_token` secret, temporary non-secret Vite build
+`.env`, runtime binary/public/storage copy; live build-plan + real docker
+build verified). Remaining phases:
+deploy defaults/APP_KEY/env aliases; committed Laravel Go fixture and live
 build/deploy/rollback/wake; queues/workers; scheduler + `schedule:list --json`
 wake capture; doctor/runtime summary; previews/DB branches; Reverb injection;
 stock starter fixture + fresh-host acceptance; v0.4.0 release prep.
@@ -230,7 +233,8 @@ adapters and a dedicated MySQL operator are not built.
    acceptance host upgrade~~ Done loop 871. ~~v0.4 Laravel Go plan~~ Done loop
    872 (`docs/39` + ADR-0013). ~~v0.4 Phase 0 (Laravel Go runtime
    abstraction)~~ Done loop 873. ~~v0.4 Phase 1 (Go base image)~~ Done loop
-   874. Next: v0.4 Phase 2 (Go build plan + generated Dockerfile).
+   874. ~~v0.4 Phase 2 (Go build plan + generated Dockerfile)~~ Done loop 875.
+   Next: v0.4 Phase 3 (Go deploy lifecycle wiring).
 3. **Owner domain + DNS credentials** → public DNS-01/custom-domain proof.
 4. **Upstream Reverb presence** (or contribute Redis-backed presence) for
    horizontal WebSockets.

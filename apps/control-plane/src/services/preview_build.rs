@@ -81,7 +81,10 @@ pub async fn schedule(
         .filter(|name| !name.trim().is_empty())
         .unwrap_or_else(|| "production".to_string());
 
-    let build_env = if RuntimeKind::parse(&application.runtime) == Some(RuntimeKind::LaravelPhp) {
+    let build_env = if matches!(
+        RuntimeKind::parse(&application.runtime),
+        Some(RuntimeKind::LaravelPhp | RuntimeKind::LaravelGo)
+    ) {
         base_environment_variables(application, &base_name, &scope).await
     } else {
         BTreeMap::new()

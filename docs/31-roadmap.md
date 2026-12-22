@@ -170,7 +170,8 @@ published release.
 
 - **Plan:** `docs/39-laravel-go-runtime-plan.md` (loop-sized phases 0–11;
   Phase 0 runtime abstraction shipped loop 873, Phase 1 Go base image shipped
-  loop 874, Phase 2 build plan/Dockerfile next).
+  loop 874, Phase 2 build plan + generated Dockerfile shipped loop 875,
+  Phase 3 deploy lifecycle wiring next).
   Decision: `docs/adr/0013-laravel-go-runtime-order.md`.
 - **Scope:** `laravel-go` runtime spec/detection/validation, `deploy/images/go`
   Go 1.27 + Node 24/26 base image, generated Go build Dockerfile, runtime

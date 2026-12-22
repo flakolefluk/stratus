@@ -15935,3 +15935,45 @@ these fixes: cost-model refinements and audit/usage export/retention tiers.
   env, temp manifest removed. Default stack healthy (health 200, staging
   HTTP/HTTPS 200, 6 default pods, 0 Jobs/CronJobs), Zot catalog includes
   `stratus/go`, disk **2.6 GiB** free on `/` (SSD targets reused).
+
+## Laravel Go runtime Phase 2 build plan + Dockerfile (2026-12-22, loop 875)
+
+- **Domain build plan/Dockerfile:** `crates/domain/src/build.rs` now renders a
+  multi-stage Laravel Go Dockerfile: `AS build` stage with
+  `COPY --chown=1000:1000`, Go module/build and npm cache mounts
+  (`/go/pkg/mod`, `/tmp/go-build`, `/home/app/.npm`, all `uid=1000,gid=1000`),
+  optional `npm_token` BuildKit secret, temporary non-secret build `.env`
+  (Vite/build env, cleaned before commit), the existing package.json/lockfile/
+  scripts.build-gated npm step, and `CGO_ENABLED=0 go build -o app .`;
+  `AS runtime` stage copies only `/workspace/app` -> `/usr/local/bin/app`,
+  `/workspace/public`, and `/workspace/storage` from the build stage. The
+  base-image `ENV`/non-root contracts are unchanged. `BuildSpec` gains
+  `go_cache`; `packages/runtime-specs/laravel-go.yaml` and
+  `deploy/images/go/README.md` use the effective cache paths and build output.
+- **Control plane:** `services/build.rs` applies `non_secret_build_env` to
+  Laravel Go plans (same secret filter as PHP), exposes `npm_token` in
+  `build_secrets`, and keeps `STRATUS_BUILD_BASE_IMAGE_GO` + 6-key manifest
+  pin dispatch; deploy and preview scheduling collect the environment's
+  build env for Go as well as PHP (the existing secret out-of-band path
+  resolves `NPM_TOKEN`). New Go Dockerfile snapshots
+  (`go-dockerfile.txt`, `go-dockerfile-build-env.txt`) and build-plan tests
+  in domain and control plane.
+- **Verification:** domain tests **69**, control-plane lib tests **408**,
+  `cargo fmt --check`, `scripts/test-go-image.py`; a real `docker build` of the
+  generated Dockerfile against a throwaway Go+Vite-like app (from the build-env
+  snapshot with local Zot base) compiled and ran as uid 1000: `/up` 200,
+  `/` returned `built:Probe O'Reilly` from the Vite-style build step, and the
+  final image omitted source/.env/build script. Rebuilt the release control
+  plane via `scripts/build-watchdog.py` on
+  `/Volumes/PortableSSD/stratus-release-target` (80.8 s), restarted detached
+  with `STRATUS_BUILD_BASE_IMAGE_GO=host.docker.internal:5050/stratus/go:1.27-trixie`.
+  Live kind probe on throwaway `loop875-go` (`laravel-go`) + env
+  `loop875-prod` (`VITE_APP_NAME`, `APP_URL`, secret `APP_KEY`/`DATABASE_URL`/
+  `NPM_TOKEN`): `GET /api/applications/loop875-go/build-plan?environment=loop875-prod`
+  returned 200 with local Go base image, `/usr/local/bin/app` binary/deploy
+  command, `build_secrets=["npm_token"]`, non-secret `build_env` (no
+  `APP_KEY`/`DATABASE_URL`/`NPM_TOKEN`), and the multi-stage Dockerfile with
+  cache/secret mounts, build `.env`, `go build -o app .` and runtime
+  binary/public/storage copies; app deleted 204. Stack healthy (health 200,
+  staging HTTP/HTTPS 200, 18 Running pods, 0 Jobs/CronJobs), disk **2.4 GiB**
+  free on `/`, Zot kept local Go tag.

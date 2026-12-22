@@ -58,7 +58,8 @@ def main() -> int:
     check("base_image_manifest_key: go" in spec, "runtime spec base image manifest key")
     check("STRATUS_BASE_IMAGE_MANIFEST" in spec, "runtime spec documents base image manifest pin")
     check("STRATUS_BUILD_BASE_IMAGE_GO" in spec, "runtime spec documents local override")
-    check("CGO_ENABLED=0 go build -o /usr/local/bin/app ." in spec, "runtime spec Go build command")
+    check("CGO_ENABLED=0 go build -o app ." in spec, "runtime spec Go build command")
+    check("/go/pkg/mod" in spec and "/tmp/go-build" in spec and "/home/app/.npm" in spec, "runtime spec build cache paths")
     check('default: "/usr/local/bin/app"' in spec, "runtime spec start command")
 
     # Dockerfile matrix and build arguments.
