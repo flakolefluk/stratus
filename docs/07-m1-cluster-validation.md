@@ -16376,3 +16376,79 @@ Shipped `docs/39` Phase 9:
   `go test ./...` 11 feature tests (+3), `go vet`, `scripts/test-go-image.py`,
   `cargo fmt --check`, `make docs-check`. Next: Phase 10 stock starter fixture +
   full acceptance (`docs/39`).
+
+## Laravel Go runtime Phase 10 — stock starter fixture, full kind acceptance (2026-12-22, loop 883)
+
+Shipped the Phase 10 stock starter fixture and full kind acceptance:
+
+- **Fixture:** `deploy/images/go/fixtures/stock-go` pins `github.com/laravel/go`
+  starter commit `c849ba1` (Go 1.27, `go.laravel.com v0.5.0`, Inertia React +
+  Vite Plus `package.json`/`package-lock.json`/`vite.config.ts`/`Welcome.tsx`)
+  and keeps the real starter layout; fixture-only additions are
+  `handlers/fixture` (`GET /fixture` reporting framework/Go versions, release,
+  env, DB/migrations/events/failed jobs, queue/cache/session, `frontend_built`
+  + `frontend_entry` from `public/build/manifest.json`, schedule;
+  `/fixture/record`, `/fixture/queue`, `/fixture/fail`),
+  `fixture:heartbeat` every minute alongside `inspire` hourly, the
+  `fixture_events` migration, and SQLite test-only `tests.New`
+  (`modernc.org/sqlite` indirect deps added by `go mod tidy`). Fixture README
+  and `deploy/images/go/README.md` updated; `scripts/test-go-image.py` asserts
+  the starter/frontend/lock/fixture snapshot.
+- **Local checks:** stock-go `go test ./...` 7 feature tests, `go vet ./...`;
+  `npm ci` + `npm run build` (`vp build`) produced
+  `public/build/manifest.json` and `/build/assets/app-*.js`; no committed
+  `node_modules` or `public/build`.
+- **Live kind proof:** throwaway `loop883-go` (`laravel-go`, local git daemon
+  `git://host.docker.internal:9418/stock-go.git` commit `31d89ed`) with
+  external Postgres `loop883_go` attached as `loop883-db` and environment
+  `loop883-prod` (`loop883.siren.local`, 256Mi, `FIXTURE_RELEASE=stock-v1`,
+  `QUEUE_CONNECTION/CACHE_STORE/SESSION_DRIVER=database`, `scheduler: true`):
+  - Doctor **0 blockers** / 1 warning (`local_filesystem`) / 3 info; runtime
+    summary `laravel-go` `go_version: "1.27"`, deploy `/usr/local/bin/app
+    migrate --force`, schedule `/usr/local/bin/app schedule:run`, queue
+    `/usr/local/bin/app queue:work --queue=<name>`; build-plan base
+    `host.docker.internal:5050/stratus/go:1.27-trixie` (local override),
+    `build_secrets: ["npm_token"]`, non-secret build env, generated Dockerfile
+    runs `npm ci`, `npm run build`, `CGO_ENABLED=0 go build -o app .`.
+  - Deployment 426 succeeded (`manual-426`): `/up` 200, `/` Inertia HTML
+    references `/build/assets/app-DGchL9UB.js` (+ css/runtime/Welcome/Error),
+    asset HTTP 200 `text/javascript` 357,275 bytes, `/fixture` `db_ok: true`,
+    migrations 5, `frontend_built: true`, `frontend_entry:
+    assets/app-DGchL9UB.js`, release `stock-v1`, framework `0.5.0`, Go
+    `go1.27.5`; HTTPS `/up` 200.
+  - Deploy captured `scheduleWakeTimes: ["* * * * *","0 * * * *"]` with
+    `schedulerCommand: ["/usr/local/bin/app","schedule:run"]`, CronJob
+    `loop883-prod-scheduler`; `POST .../schedule` Job printed
+    `fixture:heartbeat  * * * * *` and `inspire  0 * * * *`; CronJob Job
+    completed and recorded a `heartbeat` event.
+  - Queue `loop883-workers` Deployment ran default
+    `["/usr/local/bin/app","queue:work","--queue=default"]`;
+    `/fixture/queue?event=stock-queued` processed; `/fixture/fail?event=stock-fail`
+    recorded `failed_jobs: 1`; app-pod `/usr/local/bin/app queue:retry all`
+    retried it and worker recorded `stock-fail-retried` with `failed_jobs: 0`.
+  - Staged `FIXTURE_RELEASE=stock-v2` via `PUT /variables`, deploy 427
+    succeeded and `/fixture` showed `stock-v2`; `POST .../rollback
+    {"release":426}` created deployment 428 and `/fixture` returned
+    `stock-v1`.
+  - Preview 88 (`pull_request: 1`, `branch: preview-branch`,
+    `environment: loop883-prod`, `database_branch: true`, host
+    `pr-1.loop883.siren.local`): branch DB `loop883_go_pr_1` copied, deployment
+    429 succeeded, preview `/up` 200 with frontend asset, `/fixture` `db_ok`,
+    migrations 5, frontend built, copied events; `/fixture/record?event=preview-only-883`
+    stayed on the branch; `DELETE /api/previews/88` 204 dropped the branch DB
+    and host returned 404.
+  - Scale-to-zero: after `PATCH` `scale_to_zero: true`,
+    `sleep_timeout_seconds: 20`, scheduler disabled on deployment 430, the
+    gateway idle watcher scaled the CR to `replicas: 0`; first `/up` returned
+    **200 in 2s**, app pod `1/1` running, `/fixture` `stock-v1`/`db_ok`/
+    `frontend_built`/migrations 5 and CR `replicas: 1`.
+  - Cleanup: `DELETE /api/applications/loop883-go` 204, `loop883_go` dropped,
+    no loop883 CRs/Jobs/CronJobs/secrets/pods, Zot `loop883-go` manifests
+    deleted (catalog `[siren, stratus/buildkit, stratus/go, stratus/php,
+    stratus/rust]`), node images removed, git daemon stopped, temp files
+    removed; 6 default pods, 0 Jobs/CronJobs, apps `[siren]`, health 401/200,
+    staging HTTP/HTTPS 200, disk **4.6 GiB** free `/`.
+- **Checks:** `go test ./...` (stock-go 7), `go vet`, `npm ci` + `npm run
+  build`, `scripts/test-go-image.py`, `make docs-check`; no Rust changes or
+  control-plane rebuild. Next: temporary Hetzner fresh-host acceptance on the
+  published v0.3.0/v0.4 image base, then Phase 11 release prep.

@@ -271,6 +271,87 @@ def main() -> int:
     check("Phase 6" in docs_plan, "docs/39 records Phase 6")
     check("Phase 9" in docs_plan, "docs/39 records Phase 9")
 
+    # Phase 10 stock starter fixture: Inertia React + Vite Plus frontend build
+    # and fixture acceptance routes on the pinned laravel/go starter.
+    stock = IMAGE_DIR / "fixtures" / "stock-go"
+    stock_mod = (stock / "go.mod").read_text()
+    check("module app" in stock_mod, "stock Go fixture module name")
+    check("go 1.27" in stock_mod, "stock Go fixture go directive")
+    check("require go.laravel.com v0.5.0" in stock_mod, "stock Go fixture pins go.laravel.com v0.5.0")
+    check((stock / "go.sum").is_file(), "stock Go fixture ships go.sum")
+    check((stock / "package-lock.json").is_file(), "stock Go fixture ships package-lock.json")
+    check(not (stock / "node_modules").exists(), "stock Go fixture does not commit node_modules")
+    check(not (stock / "public" / "build").exists(), "stock Go fixture does not commit built assets")
+    stock_package = json.loads((stock / "package.json").read_text())
+    check(stock_package.get("scripts", {}).get("build") == "vp build", "stock Go fixture builds with Vite Plus")
+    deps = stock_package.get("dependencies", {})
+    check("@inertiajs/react" in deps and "@inertiajs/vite" in deps, "stock Go fixture includes Inertia React")
+    check("react" in deps and "tailwindcss" in deps, "stock Go fixture includes React/Tailwind")
+    check("vite-plus" in stock_package.get("devDependencies", {}), "stock Go fixture pins vite-plus")
+    check("laravel-vite-plugin" in stock_package.get("devDependencies", {}), "stock Go fixture includes laravel-vite-plugin")
+    check("laravel(" in (stock / "vite.config.ts").read_text(), "stock Go fixture Vite config uses laravel plugin")
+    check("resources/js/app.tsx" in (stock / "resources" / "views" / "app.html").read_text(), "stock Go fixture view loads the Vite entry")
+    check("createInertiaApp" in (stock / "resources" / "js" / "app.tsx").read_text(), "stock Go fixture boots Inertia")
+    check("Welcome" in (stock / "resources" / "js" / "pages" / "Welcome.tsx").read_text(), "stock Go fixture ships Welcome page")
+    stock_bootstrap = (stock / "bootstrap" / "app.go").read_text()
+    check("inertia.Middleware" in stock_bootstrap, "stock Go fixture registers Inertia middleware")
+    check("Jobs:      jobs.All" in stock_bootstrap, "stock Go fixture registers jobs.All")
+    check("postgres.Driver" in stock_bootstrap and "sqlite.Driver" not in stock_bootstrap, "stock Go fixture keeps SQLite test-only")
+    stock_web = (stock / "routes" / "web.go").read_text()
+    check('route.Get("/", welcome.Show)' in stock_web, "stock Go fixture keeps the starter welcome route")
+    check('route.Get("/fixture", fixture.Show)' in stock_web, "stock Go fixture /fixture route")
+    check('route.Get("/fixture/record", fixture.RecordEvent)' in stock_web, "stock Go fixture record route")
+    check('route.Get("/fixture/queue", fixture.DispatchQueue)' in stock_web, "stock Go fixture queue route")
+    check('route.Get("/fixture/fail", fixture.DispatchFail)' in stock_web, "stock Go fixture fail route")
+    stock_handler = (stock / "handlers" / "fixture" / "fixture.go").read_text()
+    for field in [
+        '"framework"',
+        '"laravel-go"',
+        '"release"',
+        '"db_ok"',
+        '"migrations"',
+        '"events"',
+        '"failed_jobs"',
+        '"queue_connection"',
+        '"cache_store"',
+        '"session_driver"',
+        '"scheduler"',
+        '"frontend_built"',
+        '"frontend_entry"',
+        'public", "build", "manifest.json"',
+        'resources/js/app.tsx',
+    ]:
+        check(field in stock_handler, f"stock Go fixture /fixture reports {field}")
+    stock_migrations = (stock / "database" / "migrations" / "migrations.go").read_text()
+    for name in [
+        "create_users_table",
+        "create_sessions_table",
+        "create_cache_table",
+        "create_jobs_table",
+        "create_fixture_events_table",
+    ]:
+        check(name in stock_migrations, f"stock Go fixture migration {name}")
+    stock_schedule = (stock / "commands" / "schedule.go").read_text()
+    check('s.Command("fixture:heartbeat").EveryMinute()' in stock_schedule, "stock Go fixture schedules heartbeat")
+    check('s.Command("inspire").Hourly()' in stock_schedule, "stock Go fixture keeps starter inspire schedule")
+    stock_jobs = (stock / "jobs" / "jobs.go").read_text()
+    check("RecordFixtureEvent" in stock_jobs and "FailFixtureEvent" in stock_jobs, "stock Go fixture registers queue jobs")
+    stock_tests = (stock / "tests" / "tests.go").read_text()
+    check("sqlite::memory:" in stock_tests and "sqlite.Driver" in stock_tests, "stock Go fixture tests use SQLite")
+    stock_feature = (stock / "tests" / "feature" / "fixture_test.go").read_text()
+    for name in [
+        "TestRecordEventWritesDirectly",
+        "TestQueueJobRecordsAnEvent",
+        "TestFailingJobIsRecordedAndRetried",
+        "TestHeartbeatCommandAndScheduleRun",
+    ]:
+        check(name in stock_feature, f"stock Go fixture test {name}")
+    check((stock / "tests" / "feature" / "welcome_test.go").is_file(), "stock Go fixture keeps starter welcome test")
+    stock_readme = (stock / "README.md").read_text()
+    check("go.laravel.com v0.5.0" in stock_readme, "stock Go fixture README pins framework version")
+    check("Phase 10" in stock_readme, "stock Go fixture README references Phase 10")
+    check("deploy/images/go/fixtures/stock-go" in docs_plan, "docs/39 references the stock Go fixture")
+
     # Negative doctor fixtures (docs/39 Phase 7): each manifest keeps the
     # incompatible requirement it is meant to trigger in the Go doctor.
     negative_dir = IMAGE_DIR / "fixtures" / "negative"

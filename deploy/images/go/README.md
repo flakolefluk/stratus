@@ -66,6 +66,11 @@ fixture used for live kind acceptance (Phases 4–6 of `docs/39`): `/up`, `/`,
 `fixture:heartbeat` schedule (runnable via `schedule:run`, listed as JSON for
 deploy-time wake capture), fixture broadcast endpoint, and managed Reverb
 (`/usr/local/bin/app reverb:start`) env reporting. It has no `package.json`, so
-generated builds skip Node. Run its tests with `go test ./...` from the fixture directory (tests
-use SQLite in memory; production registers Postgres only), or check the
-repository-level snapshot with `python3 scripts/test-go-image.py`.
+generated builds skip Node. `fixtures/stock-go` is the pinned `laravel/go`
+starter (`c849ba1`, Inertia React + Vite Plus frontend, `package.json`/lock,
+real starter migrations/commands) with fixture acceptance routes and the same
+test-only SQLite setup; its in-cluster build exercises `npm ci`, `npm run
+build`, and the generated Go Dockerfile. Run its tests with `go test ./...`
+from either fixture directory (tests use SQLite in memory; production
+registers Postgres only), or check the repository-level snapshot with
+`python3 scripts/test-go-image.py`.

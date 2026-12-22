@@ -1,6 +1,6 @@
 # Current state and session handoff
 
-> Snapshot: **2026-12-22** (loop 882). Local kind + live Hetzner host validation environment.
+> Snapshot: **2026-12-22** (loop 883). Local kind + live Hetzner host validation environment.
 > This file is the source of truth for resuming work after a context
 > compaction or a machine restart.
 >
@@ -25,8 +25,10 @@
 > shipped **Phase 6 Go scheduler and wake capture**; loop 880 shipped
 > **Phase 7 Go doctor rules + runtime summary**; loop 881 shipped **Phase 8
 > Go previews and database branches**; loop 882 shipped **Phase 9 Go managed
-> Reverb + WebSockets**; next candidate is **Phase 10 Laravel Go stock starter
-> fixture + full acceptance** (`docs/39`). Blocked:
+> Reverb + WebSockets**; loop 883 shipped **Phase 10 stock starter fixture +
+> full kind acceptance** (remaining Phase 10 slice: temporary Hetzner fresh-host
+> acceptance on the published v0.3.0/v0.4 image base, then Phase 11 release
+> prep). Blocked:
 > public DNS-01 creds, real-cloud metadata denial, upstream Reverb Redis
 > presence, Terraform provider release/listing, time-gated vulnerability
 > exceptions. See **Laravel Go runtime Phase 9**, **Laravel Go runtime Phase
@@ -35,6 +37,56 @@
 > **Laravel Go runtime Phase 3**, **Laravel Go runtime Phase 2**, **Laravel Go
 > runtime Phase 1**, **Laravel Go runtime Phase 0**, **Laravel Go runtime plan
 > (v0.4)**, and **Next actions** below.
+
+## Laravel Go runtime Phase 10 stock starter + full kind acceptance (2026-12-22, loop 883)
+
+- **Fixture:** `deploy/images/go/fixtures/stock-go` pins `github.com/laravel/go`
+  starter `c849ba1` (Go 1.27, `go.laravel.com v0.5.0`, Inertia React + Vite Plus
+  frontend with `package.json`/lock, `vite.config.ts`, `resources/views/app.html`,
+  `Welcome.tsx`), keeps starter migrations/commands/tests, and adds fixture
+  `GET /fixture` (reports `frontend_built`/`frontend_entry` from
+  `public/build/manifest.json`, DB/migrations/events/failed jobs/queue/cache/
+  session/schedule), `/fixture/record`, `/fixture/queue`, `/fixture/fail`,
+  `fixture:heartbeat` every minute, `fixture_events` migration, and SQLite
+  test-only `tests.New`. `scripts/test-go-image.py` snapshot checks and
+  READMEs updated. No Rust/control-plane changes.
+- **Local:** stock-go `go test ./...` 7 feature tests, `go vet`, `npm ci` +
+  `npm run build` (`vp build` emitted `public/build/assets/app-*.js`); no
+  committed `node_modules` or `public/build`.
+- **Live kind proof:** throwaway `loop883-go` (git daemon `stock-go.git` commit
+  `31d89ed`) + external Postgres `loop883_go`/`loop883-db` + env `loop883-prod`
+  (`loop883.siren.local`, 256Mi, `FIXTURE_RELEASE=stock-v1`, database
+  queue/cache/session, scheduler):
+  - doctor **0 blockers** / 1 warning / 3 info; build-plan local Go base +
+    `npm ci`/`npm run build`/`go build` Dockerfile; deployment 426 succeeded;
+    `/up` 200 (HTTP + HTTPS), `/` Inertia HTML loads `/build/assets/app-*.js`
+    (asset 200, 357 KB), `/fixture` `db_ok: true`, migrations 5,
+    `frontend_built: true`, `frontend_entry: assets/app-DGchL9UB.js`,
+    `stock-v1`, framework `0.5.0`, `go1.27.5`.
+  - `scheduleWakeTimes: ["* * * * *","0 * * * *"]`, `schedulerCommand:
+    ["/usr/local/bin/app","schedule:run"]`, CronJob completed + `heartbeat`
+    event, `POST .../schedule` printed `fixture:heartbeat` and `inspire`.
+  - `loop883-workers` ran `queue:work --queue=default`; queued
+    `stock-queued` processed; failed `stock-fail` recorded (`failed_jobs: 1`)
+    then `queue:retry all` + worker produced `stock-fail-retried`
+    (`failed_jobs: 0`).
+  - staged `FIXTURE_RELEASE=stock-v2` + deploy 427 -> `/fixture` `stock-v2`;
+    rollback `{"release":426}` -> deployment 428 -> `stock-v1`.
+  - preview 88 PR 1 branch `preview-branch` `database_branch: true` copied
+    `loop883_go` -> `loop883_go_pr_1`, deployment 429 succeeded, preview `/up`
+    200 + frontend asset + `/fixture` copied events; `preview-only-883` stayed
+    on branch; delete 204 dropped branch DB and host returned 404.
+  - scale-to-zero `sleep_timeout_seconds=20` + scheduler off: gateway idle
+    watcher set CR `replicas: 0`; wake `/up` **200 in 2s**, `/fixture` healthy,
+    CR `replicas: 1`.
+  - cleanup: app 204, `loop883_go` dropped, no loop883 CRs/Jobs/CronJobs/
+    secrets/pods, Zot manifests deleted (catalog `[siren, stratus/buildkit,
+    stratus/go, stratus/php, stratus/rust]`), node images removed, git daemon
+    stopped/temp cleaned; 6 default pods, 0 Jobs/CronJobs, apps `[siren]`,
+    health 401/200, staging HTTP/HTTPS 200, disk **4.6 GiB** free `/`.
+- **Checks:** `scripts/test-go-image.py`, `make docs-check`. Next: temporary
+  Hetzner fresh-host acceptance on the published v0.3.0/v0.4 image base, then
+  Phase 11 release prep (`docs/39`).
 
 ## Laravel Go runtime Phase 9 managed Reverb and WebSockets (2026-12-22, loop 882)
 
@@ -738,8 +790,10 @@ build logs, cancel cleanup, and Siren acceptance. Details in `docs/07`;
    restart)~~ done loop 878; ~~v0.4 Phase 6 (Go scheduler and wake capture)~~
    done loop 879; ~~v0.4 Phase 7 (Go doctor rules + runtime summary)~~ done
    loop 880; ~~v0.4 Phase 8 (Go previews and database branches)~~ done loop
-   881; ~~v0.4 Phase 9 (Go managed Reverb + WebSockets)~~ done loop 882.
-   Next: v0.4 Phase 10 (stock Go starter fixture + full acceptance; `docs/39`).
+   881; ~~v0.4 Phase 9 (Go managed Reverb + WebSockets)~~ done loop 882;
+   ~~v0.4 Phase 10 stock starter fixture + full kind acceptance~~ done loop
+   883. Next: temporary Hetzner fresh-host acceptance on the published
+   v0.3.0/v0.4 image base, then Phase 11 release prep (`docs/39`).
    Upstream Redis-backed Reverb presence; Siren PR #1 is still open with
    preview ready (`siren:manual-23`) — merge/close when desired (merge
    triggers the verified push deploy).
@@ -765,7 +819,11 @@ control-plane 418; host disk 6.2 GiB free); Go Phase 8 previews and database
 branches in loop 881 (domain 73, control-plane 419, fixture 8); Go Phase 9
 managed Reverb + WebSockets in loop 882 (control-plane 420, fixture 11; live
 gateway WS subscribe/ping-pong/publish fan-out on public and private channels;
-host disk 4.9 GiB free).
+host disk 4.9 GiB free). Go Phase 10 stock starter fixture + full kind
+acceptance in loop 883 (stock-go `go test ./...` 7, `scripts/test-go-image.py`,
+live in-cluster npm/Vite Plus + Go build, frontend assets, queue retry,
+scheduler capture/CronJob, preview branch DB, redeploy/rollback, 2s wake,
+doctor 0 blockers; host disk 4.6 GiB free).
 
 ## BuildKit cache reuse fix (2026-12-21, loop 859)
 
