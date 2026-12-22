@@ -1,10 +1,10 @@
 # Current state and session handoff
 
-> Snapshot: **2026-12-21** (loop 855). Local kind + live Hetzner host validation environment.
+> Snapshot: **2026-12-22** (loop 860). Local kind + live Hetzner host validation environment.
 > This file is the source of truth for resuming work after a context
 > compaction or a machine restart.
 
-## Real-host Siren acceptance handoff (2026-12-21, loop 859)
+## Real-host Siren acceptance handoff (2026-12-22, loop 860)
 
 **Repo:** `main` at `d8be190` (push-deploy live verification + docs
 housekeeping; code/Images milestone `f08b7f2`, CI 50926721034, Images
@@ -33,9 +33,10 @@ wake-proxy `sha256:d11cecac…`; GitHub webhook id `728043352` on
 (`stratus previews-setup siren`).
 Build cache `default/stratus-build-cache` is bounded by the new per-build
 prune (`buildctl prune --keep-storage 5000`) and six-hourly safety prune;
-currently ~5.5 GiB, host root ~6.8 GiB free. Siren PR #1 preview is ready with
+currently ~4.4 GiB, host root ~6.5 GiB free. Siren PR #1 preview is ready with
 `siren:manual-23` (deployment 23), root `/` 200, PR comment updated to
-`Status: ready · cdd43ca`.
+`Status: ready · cdd43ca`. Push-deploy test environment and branch were
+removed after verification.
 
 **URLs:** console `https://console.apps.49-12-105-22.sslip.io` (Let's Encrypt,
 ACME HTTP-01 `stratus-acme`, placeholder email `stratus-acceptance@sslip.io`);
@@ -47,9 +48,9 @@ Siren `https://production.apps.49-12-105-22.sslip.io` (`/siren` 200, ETag/304,
 `CACHE_STORE=redis`, `SESSION_DRIVER=database`, `SEARCH_ENGINE=database`,
 `BROADCAST_CONNECTION=reverb`; doctor `0 blockers / 0 warnings / 2 info`.
 Temp acceptance tokens 2–6, previews, backups, webhook sink, completed test
-Jobs and stale `default`-namespace certs/secrets were cleaned up. Test
-BuildKit cache reuse on the next full Siren build (deployment 12 was cancelled
-after live-log verification); 8 GB RAM recommended for cold Rust builds.
+Jobs and stale `default`-namespace certs/secrets were cleaned up. BuildKit
+cache reuse is fixed (~2 min warm builds); 8 GB RAM recommended for cold Rust
+builds.
 
 **Verified fresh-host acceptance:** chart auth required (401 unauth/invalid
 token), operator/control-plane RBAC, scheduler sidecar and scheduled runs,
@@ -69,7 +70,7 @@ build logs, cancel cleanup, and Siren acceptance. Details in `docs/07`;
    (cold ~15m -> warm ~2m; per-build prune + configurable `build.cache.maxMb`,
    currently 5000 MB on the host).
 3. GitHub push -> production deploy live-verified (temporary environment
-   `push-deploy-test`, deployment 24, ,  and  200,
+   `push-deploy-test`, deployment 24, `siren:manual-24`, `/up` and `/` 200,
    cleaned up); docs/10 and docs/23 refreshed. Details in `docs/07`.
 4. When the host is no longer needed, delete the Hetzner server + Primary IPv4
    and revoke Hetzner/GitHub/Stratus tokens.
