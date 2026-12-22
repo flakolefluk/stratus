@@ -1153,6 +1153,8 @@ pub struct Organization {
     pub max_queues: Option<i64>,
     pub max_previews: Option<i64>,
     pub audit_retention_days: Option<i64>,
+    pub retention_tier: Option<String>,
+    pub usage_retention_days: Option<i64>,
     pub api_ip_allowlist: Option<String>,
     pub api_request_budget: Option<i64>,
     pub api_requests_used: Option<i64>,
@@ -1766,15 +1768,6 @@ pub struct UsageReport {
     pub applications: Option<Vec<serde_json::Value>>,
 }
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
-pub struct Pricing {
-    pub api_micros_per_1k_requests: Option<i64>,
-    pub compute_micros_per_replica_hour: Option<i64>,
-    pub scheduler_micros_per_hour: Option<i64>,
-    pub queue_micros_per_worker_hour: Option<i64>,
-    pub database_micros_per_gib_hour: Option<i64>,
-    pub cache_micros_per_mib_hour: Option<i64>,
-}
-#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct UsageTotal {
     pub kind: Option<String>,
     pub unit: Option<String>,
@@ -1783,6 +1776,15 @@ pub struct UsageTotal {
     pub monthly_forecast: Option<f64>,
     pub price_micros: Option<i64>,
     pub cost_micros: Option<i64>,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct Pricing {
+    pub api_micros_per_1k_requests: Option<i64>,
+    pub compute_micros_per_replica_hour: Option<i64>,
+    pub scheduler_micros_per_hour: Option<i64>,
+    pub queue_micros_per_worker_hour: Option<i64>,
+    pub database_micros_per_gib_hour: Option<i64>,
+    pub cache_micros_per_mib_hour: Option<i64>,
 }
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct ApiUsageReport {
