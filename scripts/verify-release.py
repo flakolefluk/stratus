@@ -36,6 +36,7 @@ BASE_SUFFIXES = {
     "php-8.5-octane": "php:8.5-octane-trixie",
     "php-8.6-fpm": "php:8.6-fpm-trixie",
     "php-8.6-octane": "php:8.6-octane-trixie",
+    "go": "go:1.27-trixie",
 }
 MANIFEST_FILE = "release-manifest.json"
 SUMS_FILE = "SHA256SUMS"

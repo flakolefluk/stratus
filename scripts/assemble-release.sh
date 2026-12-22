@@ -60,7 +60,8 @@ for entry in \
   "php-8.5-fpm=${REGISTRY}/php:8.5-fpm-trixie" \
   "php-8.5-octane=${REGISTRY}/php:8.5-octane-trixie" \
   "php-8.6-fpm=${REGISTRY}/php:8.6-fpm-trixie" \
-  "php-8.6-octane=${REGISTRY}/php:8.6-octane-trixie"; do
+  "php-8.6-octane=${REGISTRY}/php:8.6-octane-trixie" \
+  "go=${REGISTRY}/go:1.27-trixie"; do
   name="${entry%%=*}"
   source="${entry#*=}"
   digest="$(docker buildx imagetools inspect --format '{{.Manifest.Digest}}' "$source" 2>/dev/null | tr -d '\r\n')"

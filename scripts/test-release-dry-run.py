@@ -4,7 +4,7 @@
 Runs scripts/release-dry-run.sh against a fake in-process OCI registry with
 stubbed helm, docker, and cosign binaries. Verifies tag validation, chart
 packaging/push at an explicit version, local-key signing/attestation counts,
-release assembly with 22 verification calls, manifest/bundle validation, and
+release assembly with 24 verification calls, manifest/bundle validation, and
 throwaway registry cleanup.
 """
 
@@ -313,12 +313,12 @@ def main() -> int:
             calls = log.read_text().splitlines()
             cosign_calls = [line for line in calls if line.startswith("cosign ")]
             check(sum(line.startswith("cosign generate-key-pair ") for line in cosign_calls) == 1, "dry run should generate one local cosign key")
-            check(sum(line.startswith("cosign sign ") for line in cosign_calls) == 11, "dry run should sign 5 runtime + 5 base images and the chart")
-            check(sum(line.startswith("cosign attest ") for line in cosign_calls) == 11, "dry run should attest 5 runtime + 5 base images and the chart")
+            check(sum(line.startswith("cosign sign ") for line in cosign_calls) == 12, "dry run should sign 5 runtime + 6 base images and the chart")
+            check(sum(line.startswith("cosign attest ") for line in cosign_calls) == 12, "dry run should attest 5 runtime + 6 base images and the chart")
             verify_calls = [line for line in cosign_calls if line.startswith("cosign verify ")]
             verify_sbom_calls = [line for line in cosign_calls if line.startswith("cosign verify-attestation ")]
-            check(len(verify_calls) == 11, f"assemble-release should verify 11 signatures, got {len(verify_calls)}")
-            check(len(verify_sbom_calls) == 11, f"assemble-release should verify 11 SBOM attestations, got {len(verify_sbom_calls)}")
+            check(len(verify_calls) == 12, f"assemble-release should verify 12 signatures, got {len(verify_calls)}")
+            check(len(verify_sbom_calls) == 12, f"assemble-release should verify 12 SBOM attestations, got {len(verify_sbom_calls)}")
             check(any("release-dry-run/charts/stratus@" in line for line in verify_calls), "chart digest should be verified")
 
             helm_calls = [line for line in calls if line.startswith("helm ")]
@@ -327,13 +327,14 @@ def main() -> int:
             check(any("--plain-http" in line for line in helm_calls if "helm push " in line), "local chart push should use plain HTTP")
 
             docker_calls = [line for line in calls if line.startswith("docker ")]
-            check(len(docker_calls) == 5, f"assemble-release should resolve 5 base image digests, got {len(docker_calls)}")
+            check(len(docker_calls) == 6, f"assemble-release should resolve 6 base image digests, got {len(docker_calls)}")
             for tag in (
                 "rust:1.100-trixie",
                 "php:8.5-fpm-trixie",
                 "php:8.5-octane-trixie",
                 "php:8.6-fpm-trixie",
                 "php:8.6-octane-trixie",
+                "go:1.27-trixie",
             ):
                 check(any(line.endswith(f"/release-dry-run/{tag}") for line in docker_calls), f"base image {tag} should be resolved from the local registry")
 

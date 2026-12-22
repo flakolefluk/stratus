@@ -15896,3 +15896,42 @@ these fixes: cost-model refinements and audit/usage export/retention tiers.
   (`local_filesystem`, `queue_schedule_guidance`, `trust_proxies`). Cleanup:
   app deleted 204, default stack healthy (health 200, staging HTTP/HTTPS 200),
   disk ~5.0 GiB free on `/`.
+
+## Laravel Go runtime Phase 1 base image (2026-12-22, loop 874)
+
+- **Image:** added `deploy/images/go/Dockerfile` (multi-stage: `golang:1.27-trixie`
+  builder with NodeSource Node 26 and npm 12.2.3; `debian:trixie-slim` runtime
+  with ca-certificates/tzdata/git, copied Go + Node toolchain, npm/npx symlinks,
+  non-root 1000:1000, `/workspace/{public,storage}`, `GOTOOLCHAIN=local`,
+  `GOCACHE=/tmp/go-build`, `CGO_ENABLED=0`), `deploy/images/go/README.md`, and
+  `deploy/images/go/fixtures/expected-images.json`.
+- **Local/image automation:** `scripts/build-go-image.sh` (build, `--push`,
+  `--load-kind`, `--node`, Go 1.27 validation, `STRATUS_BUILD_BASE_IMAGE_GO`
+  hint); Images workflow `go-base` / `go:1.27` selector with build args,
+  native amd64/arm64 builds, multi-arch publish, SBOM/secret scan, keyless
+  sign/attest, Trivy + vuln gate; release manifest base-image key `go` wired
+  through `scripts/assemble-release.sh`, `scripts/verify-release.py`,
+  `scripts/release-dry-run.sh`, `scripts/test-release-publishing.py`,
+  `scripts/test-verify-release.py`, `scripts/test-release-dry-run.py`, and the
+  control-plane manifest pin parser (six keys, `go` resolves
+  `go:1.27-trixie`); `scripts/test-go-image.py` snapshot checks plus
+  `ci-local.sh`/`ci.yml` wiring; docs 20/30/31/38/39 updated.
+- **Verification:** built image (`go1.27.5`, Node `v26.15.1`, npm `12.2.3`,
+  `uid=1000 app`); a mounted smoke Go app compiled with `CGO_ENABLED=0` and
+  served `/up` 200; `scripts/build-go-image.sh --push --load-kind` pushed
+  `127.0.0.1:5050/stratus/go:1.27-trixie` (`sha256:697e7b681685…`, 612 MB) and
+  loaded it into kind; throwaway `loop874-go-smoke` pod on
+  `host.docker.internal:5050/stratus/go:1.27-trixie` printed `uid=1000(app)`,
+  Go 1.27.5, Node 26.15.1, npm 12.2.3, then deleted. Offline checks:
+  `test-go-image.py`, `test-verify-release.py`, `test-release-publishing.py`,
+  `test-release-dry-run.py`, `test-secret-scan.py`, `check-action-pins.py`
+  (97 references), `make docs-check`, `cargo fmt --check`, control-plane lib
+  tests **407**. Rebuilt the release control plane via
+  `scripts/build-watchdog.py` on `/Volumes/PortableSSD/stratus-release-target`
+  (74 s), restarted detached, and live-checked a 6-entry manifest pin on
+  throwaway `loop874-go`: `GET /api/applications/loop874-go/build-plan` 200
+  with `base_image=127.0.0.1:5050/stratus/go:1.27-trixie@sha256:6666…` and Go
+  Dockerfile; app deleted 204, control plane restarted without the manifest
+  env, temp manifest removed. Default stack healthy (health 200, staging
+  HTTP/HTTPS 200, 6 default pods, 0 Jobs/CronJobs), Zot catalog includes
+  `stratus/go`, disk **2.6 GiB** free on `/` (SSD targets reused).

@@ -1,6 +1,6 @@
 # Current state and session handoff
 
-> Snapshot: **2026-12-22** (loop 873). Local kind + live Hetzner host validation environment.
+> Snapshot: **2026-12-22** (loop 874). Local kind + live Hetzner host validation environment.
 > This file is the source of truth for resuming work after a context
 > compaction or a machine restart.
 >
@@ -14,13 +14,42 @@
 > at scale + retention tiers. Fresh-host PHP/Laravel acceptance passed (loop
 > 868) and findings were fixed (loop 869). All temporary servers/firewalls
 > were deleted; only `stratus-acceptance` remains (now v0.3.0, console/Siren
-> 200, `/api/health` version `0.3.0`). Local disk ~5 GiB free; host root ~13
+> 200, `/api/health` version `0.3.0`). Local disk ~2.6 GiB free; host root ~13
 > GiB free. **v0.4 is Laravel Go runtime** (`docs/39-laravel-go-runtime-plan.md`,
-> ADR-0013): loop 873 shipped **Phase 0 runtime abstraction**; next is
-> **Phase 1 Go base image**. Blocked: public DNS-01 creds, real-cloud metadata
+> ADR-0013): loop 873 shipped **Phase 0 runtime abstraction**; loop 874 shipped
+> **Phase 1 Go base image**; next candidate is **Phase 2 Go build plan +
+> generated Dockerfile**. Blocked: public DNS-01 creds, real-cloud metadata
 > denial, upstream Reverb Redis presence, Terraform provider release/listing,
-> time-gated vulnerability exceptions. See **Laravel Go runtime Phase 0**,
-> **Laravel Go runtime plan (v0.4)**, and **Next actions** below.
+> time-gated vulnerability exceptions. See **Laravel Go runtime Phase 1**,
+> **Laravel Go runtime Phase 0**, **Laravel Go runtime plan (v0.4)**, and
+> **Next actions** below.
+
+## Laravel Go runtime Phase 1 (2026-12-22, loop 874)
+
+- **Image:** `deploy/images/go/Dockerfile` multi-stage — `golang:1.27-trixie`
+  builder (NodeSource Node 26 + npm 12.2.3) into `debian:trixie-slim` runtime
+  (ca-certificates/tzdata/git, copied Go + Node toolchain, npm/npx symlinks,
+  non-root 1000:1000, `/workspace/{public,storage}`, `GOTOOLCHAIN=local`,
+  `GOCACHE=/tmp/go-build`, `CGO_ENABLED=0`); README and
+  `fixtures/expected-images.json`; `scripts/build-go-image.sh` (build, `--push`,
+  `--load-kind`, `--node`) and `scripts/test-go-image.py`.
+- **Release plumbing:** Images `go-base`/`go:1.27` selector, build/publish jobs
+  with SBOM, secret scan, keyless sign/attest, Trivy vuln gate; release
+  manifest base-image key `go` in `assemble-release.sh`, `verify-release.py`,
+  `release-dry-run.sh`, publishing/dry-run tests, and control-plane
+  `MANIFEST_BASE_IMAGES` (six entries, `go` -> `go:1.27-trixie`).
+- **Verification:** built image (`go1.27.5`, Node `v26.15.1`, npm `12.2.3`,
+  uid 1000); smoke Go app built `CGO_ENABLED=0` and served `/up` 200; pushed
+  `127.0.0.1:5050/stratus/go:1.27-trixie` (`sha256:697e7b68…`) and loaded into
+  kind; throwaway `loop874-go-smoke` pod printed Go/Node/npm as uid 1000 and
+  was deleted. Offline tests: Go image, release publishing, verify-release,
+  release dry-run, secret scan, action pins (97 refs), docs-check; control-plane
+  lib tests **407**; `cargo fmt --check`. Rebuilt release control plane via
+  watchdog on SSD (74 s), restarted detached; live 6-entry manifest pin check
+  on deleted throwaway `loop874-go` build-plan returned pinned Go `base_image`;
+  control plane restarted without manifest env and temp manifest removed.
+  Stack healthy: 6 default pods, 0 Jobs/CronJobs, health 200, staging
+  HTTP/HTTPS 200; Zot catalog includes `stratus/go`; disk ~2.6 GiB free on `/`.
 
 ## Laravel Go runtime Phase 0 (2026-12-22, loop 873)
 

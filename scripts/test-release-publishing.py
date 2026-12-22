@@ -144,28 +144,29 @@ def main() -> int:
     check(executable(CHECK_ACTION_PINS), "check-action-pins.py should be executable")
     check("id-token: write" in workflow, "Images workflow needs id-token: write for keyless signing")
     check("packages: write" in workflow, "Images workflow needs packages: write")
-    check(workflow.count(COSIGN_INSTALLER) == 4, "cosign should be installed in the 4 publishing jobs")
-    check(workflow.count('scripts/cosign-release.sh sign "') == 4, "every publishing job should sign keyless")
-    check(workflow.count('scripts/cosign-release.sh verify "') == 4, "every publishing job should verify the signature")
-    check(workflow.count('scripts/cosign-release.sh attest-sbom "') == 4, "every publishing job should attest its CycloneDX SBOM")
-    check(workflow.count('scripts/cosign-release.sh verify-sbom "') == 4, "every publishing job should verify the SBOM attestation")
-    check(workflow.count("dist/sbom.cdx.json") >= 4, "every publishing job should attest the generated SBOM file")
-    check(workflow.count("imagetools create") == 3, "image jobs should merge per-arch digests into multi-arch manifests")
-    check(workflow.count("push-by-digest=true") == 3, "native arch builds should push by digest before merging")
-    check(workflow.count("--cache-from") == 3 and workflow.count("--cache-to") == 3, "native arch builds should use registry cache")
+    check(workflow.count(COSIGN_INSTALLER) == 5, "cosign should be installed in the 5 publishing jobs")
+    check(workflow.count('scripts/cosign-release.sh sign "') == 5, "every publishing job should sign keyless")
+    check(workflow.count('scripts/cosign-release.sh verify "') == 5, "every publishing job should verify the signature")
+    check(workflow.count('scripts/cosign-release.sh attest-sbom "') == 5, "every publishing job should attest its CycloneDX SBOM")
+    check(workflow.count('scripts/cosign-release.sh verify-sbom "') == 5, "every publishing job should verify the SBOM attestation")
+    check(workflow.count("dist/sbom.cdx.json") >= 5, "every publishing job should attest the generated SBOM file")
+    check(workflow.count("imagetools create") == 4, "image jobs should merge per-arch digests into multi-arch manifests")
+    check(workflow.count("push-by-digest=true") == 4, "native arch builds should push by digest before merging")
+    check(workflow.count("--cache-from") == 4 and workflow.count("--cache-to") == 4, "native arch builds should use registry cache")
     check("buildcache-${{ matrix.arch }}" in workflow and "buildcache-${{ matrix.tag }}-${{ matrix.arch }}" in workflow, "cache refs should be scoped per image and arch")
     check("ubuntu-24.04-arm" in workflow and SETUP_QEMU not in workflow, "Images should build arm64 natively on ubuntu-24.04-arm")
     check("containerimage.digest" in workflow, "image jobs should sign the merged manifest digest")
     check("dist/build-${{ matrix.name }}.json" in workflow, "first-party builds should record buildx metadata")
     check("dist/build-rust-base.json" in workflow, "rust base build should record buildx metadata")
     check("dist/build-php-${{ matrix.tag }}.json" in workflow, "php base builds should record buildx metadata")
+    check("dist/build-go-${{ matrix.tag }}.json" in workflow, "go base builds should record buildx metadata")
     check("scripts/chart-publish.sh" in workflow, "Images workflow should publish the chart")
     check("dist/chart-digest.txt" in workflow, "chart job should sign the digest written by chart-publish")
     check("ghcr.io/flakolefluk/stratus/charts/stratus@" in workflow, "chart job should sign the OCI chart digest")
     check("STRATUS_COSIGN_IDENTITY_REGEXP" in workflow, "workflow should pin the expected OIDC identity regexp")
     check("helm registry login ghcr.io" in workflow, "chart job should log in to GHCR with GITHUB_TOKEN")
-    check(workflow.count(DOCKER_LOGIN) == 7, "build and publishing jobs should write GHCR docker auth")
-    check(workflow.count("cancel-in-progress: false") == 7, "build/publish jobs should serialize per image and arch without canceling in-flight runs")
+    check(workflow.count(DOCKER_LOGIN) == 9, "build and publishing jobs should write GHCR docker auth")
+    check(workflow.count("cancel-in-progress: false") == 9, "build/publish jobs should serialize per image and arch without canceling in-flight runs")
     check('-t "$image:main"' in workflow, "main branch builds should publish the moving main dev tag")
     check('-t "$image:sha-${GITHUB_SHA}"' in workflow, "runtime images should publish immutable full-SHA tags")
     check('-t "$image:${{ steps.version.outputs.version }}"' not in workflow, "runtime images must not publish mutable version tags from main")
@@ -176,6 +177,7 @@ def main() -> int:
     check("group: image-${{ matrix.name }}-${{ matrix.arch }}-build" in workflow, "native builds should serialize per image/arch")
     check("group: image-rust-base-publish" in workflow, "rust base image should serialize")
     check("group: image-php-${{ matrix.tag }}-publish" in workflow, "php base images should serialize per tag")
+    check("group: image-go-${{ matrix.tag }}-publish" in workflow, "go base images should serialize per tag")
     check("group: chart-publish" in workflow, "chart publishing should serialize")
     check("group: ci-${{ github.ref }}" in ci_workflow, "CI should cancel superseded runs on the same ref")
     check("cancel-in-progress: true" in ci_workflow, "CI should cancel previous in-flight run")
@@ -205,6 +207,7 @@ def main() -> int:
     check("INPUT_FORCE_ALL: ${{ inputs.force_all }}" in workflow, "Images changes job should receive the force_all dispatch input")
     check("type: boolean" in workflow and "default: false" in workflow, "force_all should be an opt-in boolean input")
     check("php:8.5-fpm" in workflow and "php:8.6-octane" in workflow, "dispatch selector help/validation should document PHP tags")
+    check("go-base" in workflow and "go:1.27" in workflow, "dispatch selector help/validation should document Go base")
 
     with tempfile.TemporaryDirectory() as tmp:
         repo = pathlib.Path(tmp)
@@ -237,6 +240,7 @@ def main() -> int:
             "php selection should expand native build matrix per arch",
         )
         check(out["rust_base"] is False, "rust_base should be false when not selected")
+        check(out["has_go_base"] is False and out["go_base"]["include"] == [], "go_base should be false when not selected")
         check(out["has_php_base"] is True, "single php tag should set has_php_base")
         check([e["tag"] for e in out["php_base"]["include"]] == ["8.6-octane-trixie"], f"unexpected php selection: {out}")
         check(out["chart"] is True, "chart should be selected explicitly")
@@ -254,6 +258,12 @@ def main() -> int:
         check(len(out["first_party_builds"]["include"]) == 10, "all should expand five images x two arches")
         check(len(out["php_base_builds"]["include"]) == 8, "all should expand four PHP tags x two arches")
         check(
+            [e["tag"] for e in out["go_base"]["include"]] == ["1.27-trixie"],
+            "all should include the Go base image",
+        )
+        check(len(out["go_base_builds"]["include"]) == 2, "all should expand the Go base x two arches")
+        check(out["has_go_base"] is True, "all should set has_go_base")
+        check(
             [e["tag"] for e in out["php_base"]["include"]]
             == ["8.5-fpm-trixie", "8.6-fpm-trixie", "8.5-octane-trixie", "8.6-octane-trixie"],
             "all should include every PHP base image",
@@ -267,6 +277,23 @@ def main() -> int:
         check(out["first_party"]["include"] == [], "php-base should not build runtime images")
         check(len(out["php_base"]["include"]) == 4, "php-base should build all four PHP tags")
         check(out["rust_base"] is True and out["chart"] is False, "php-base/rust-base flags mismatch")
+        check(out["has_go_base"] is False and out["go_base"]["include"] == [], "php-base should not select go-base")
+
+        # go-base selects the single Go tag; go:1.27 is the equivalent tag selector.
+        for selector in ("go-base", "go:1.27"):
+            result = run_changes(changes_script, repo, {"EVENT_NAME": "workflow_dispatch", "INPUT_IMAGES": selector})
+            check(result.returncode == 0, f"{selector} selector should succeed: {result.stderr}")
+            out = changes_outputs(result)
+            check(out["first_party"]["include"] == [], f"{selector} should not build runtime images")
+            check(
+                [e["tag"] for e in out["go_base"]["include"]] == ["1.27-trixie"]
+                and out["has_go_base"] is True,
+                f"{selector} should select the Go base image",
+            )
+            check(
+                out["rust_base"] is False and out["php_base"]["include"] == [] and out["chart"] is False,
+                f"{selector} should only select the Go base image",
+            )
 
         # force_all opts into the old dispatch behavior.
         result = run_changes(changes_script, repo, {"EVENT_NAME": "workflow_dispatch", "INPUT_FORCE_ALL": "true"})
@@ -276,6 +303,7 @@ def main() -> int:
             len(out["first_party"]["include"]) == 5
             and out["rust_base"]
             and len(out["php_base"]["include"]) == 4
+            and len(out["go_base"]["include"]) == 1
             and out["chart"],
             "force_all should select everything",
         )
@@ -307,7 +335,10 @@ def main() -> int:
             "default dispatch should only select control-plane",
         )
         check(
-            out["rust_base"] is False and out["php_base"]["include"] == [] and out["chart"] is True,
+            out["rust_base"] is False
+            and out["php_base"]["include"] == []
+            and out["go_base"]["include"] == []
+            and out["chart"] is True,
             "default dispatch should select only changed targets",
         )
 
@@ -334,8 +365,30 @@ def main() -> int:
             f"octane change should select only octane tags: {out}",
         )
         check(
-            out["first_party"]["include"] == [] and out["chart"] is False,
-            "octane change should not select runtime images or chart",
+            out["first_party"]["include"] == [] and out["chart"] is False and out["go_base"]["include"] == [],
+            "octane change should not select runtime images, Go base, or chart",
+        )
+
+        # Go Dockerfile changes only the Go base image.
+        (repo / "deploy" / "images" / "go").mkdir(parents=True)
+        (repo / "deploy" / "images" / "go" / "Dockerfile").write_text("FROM scratch\n")
+        git("add", ".")
+        git("-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "-qm", "go base")
+        go_sha = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=repo, text=True).strip()
+        result = run_changes(changes_script, repo, {"EVENT_NAME": "workflow_dispatch", "HEAD_SHA": go_sha})
+        check(result.returncode == 0, f"go change detection failed: {result.stderr}")
+        out = changes_outputs(result)
+        check(
+            [e["tag"] for e in out["go_base"]["include"]] == ["1.27-trixie"]
+            and out["has_go_base"] is True,
+            f"go change should select the Go base image: {out}",
+        )
+        check(
+            out["first_party"]["include"] == []
+            and out["rust_base"] is False
+            and out["php_base"]["include"] == []
+            and out["chart"] is False,
+            "go change should not select runtime images or chart",
         )
 
         # Dispatch on a root commit (no HEAD^) falls back to all targets.
@@ -357,6 +410,7 @@ def main() -> int:
             len(out["first_party"]["include"]) == 5
             and out["rust_base"]
             and len(out["php_base"]["include"]) == 4
+            and len(out["go_base"]["include"]) == 1
             and out["chart"],
             "root commit dispatch should fall back to all targets",
         )
@@ -401,6 +455,7 @@ def main() -> int:
         "php:8.5-octane-trixie",
         "php:8.6-fpm-trixie",
         "php:8.6-octane-trixie",
+        "go:1.27-trixie",
     ):
         check(base in assemble_release, f"release should resolve base image {base}")
     check("gh release create \"$GITHUB_REF_NAME\" dist/release/*" in release, "release workflow should publish the GitHub Release")
@@ -418,12 +473,12 @@ def main() -> int:
 
     # Workflow snapshot: every external action is pinned to a commit SHA with
     # its human-readable version comment; bump these together with the pin.
-    check(workflow.count(CHECKOUT) == 8, "Images should use the pinned checkout action")
-    check(workflow.count(UPLOAD_ARTIFACT) == 7, "Images should use the pinned upload-artifact action")
+    check(workflow.count(CHECKOUT) == 10, "Images should use the pinned checkout action")
+    check(workflow.count(UPLOAD_ARTIFACT) == 9, "Images should use the pinned upload-artifact action")
     check(workflow.count(SETUP_QEMU) == 0, "Images should not use QEMU")
-    check(workflow.count(SETUP_BUILDX) == 6, "Images should use the pinned Buildx action")
+    check(workflow.count(SETUP_BUILDX) == 8, "Images should use the pinned Buildx action")
     check(workflow.count(SETUP_HELM) == 1, "Images should use the pinned Helm action")
-    check(workflow.count(TRIVY_ACTION) == 3, "Images should scan images with the pinned Trivy action")
+    check(workflow.count(TRIVY_ACTION) == 4, "Images should scan images with the pinned Trivy action")
     check(release.count(CHECKOUT) == 5, "Release should use the pinned checkout action")
     check(release.count(UPLOAD_ARTIFACT) == 5, "Release should use the pinned upload-artifact action")
     check(release.count(SETUP_BUILDX) == 3, "Release should use the pinned Buildx action")
@@ -704,6 +759,7 @@ def main() -> int:
             "php-8.5-octane": ("php:8.5-octane-trixie", "sha256:" + "7" * 64),
             "php-8.6-fpm": ("php:8.6-fpm-trixie", "sha256:" + "8" * 64),
             "php-8.6-octane": ("php:8.6-octane-trixie", "sha256:" + "9" * 64),
+            "go": ("go:1.27-trixie", "sha256:" + "b" * 64),
         }
         chart_digest = "sha256:" + "c" * 64
         for name, digest in image_digests.items():
@@ -726,6 +782,7 @@ case "$*" in
   *php:8.5-octane-trixie*) printf '%s' {base_images["php-8.5-octane"][1]!r} ;;
   *php:8.6-fpm-trixie*) printf '%s' {base_images["php-8.6-fpm"][1]!r} ;;
   *php:8.6-octane-trixie*) printf '%s' {base_images["php-8.6-octane"][1]!r} ;;
+  *go:1.27-trixie*) printf '%s' {base_images["go"][1]!r} ;;
   *) exit 1 ;;
 esac
 """
@@ -784,7 +841,7 @@ exit 0
             release_meta["chart"] == {"reference": expected_chart, "digest": chart_digest},
             f"unexpected chart metadata: {release_meta.get('chart')}",
         )
-        check(len(release_meta["base_images"]) == 5, "release manifest should list all five base images")
+        check(len(release_meta["base_images"]) == 6, "release manifest should list all six base images")
         for name, (tag, digest) in base_images.items():
             expected = f"ghcr.io/flakolefluk/stratus/{tag}@{digest}"
             check(
@@ -795,9 +852,9 @@ exit 0
         cosign_calls = [line for line in asm_log.read_text().splitlines() if " | " in line]
         release_calls = [line for line in cosign_calls if line.startswith("^release-identity$ | ")]
         main_calls = [line for line in cosign_calls if line.startswith("^main-identity$ | ")]
-        check(len(cosign_calls) == 22, f"expected 22 verification calls, got {len(cosign_calls)}")
+        check(len(cosign_calls) == 24, f"expected 24 verification calls, got {len(cosign_calls)}")
         check(len(release_calls) == 12, "release images and chart should verify with the release identity")
-        check(len(main_calls) == 10, "base images should verify with the main images identity")
+        check(len(main_calls) == 12, "base images should verify with the main images identity")
         for target in (asm_dir / "release", asm_dir / "release" / "stratus-9.9.9-release.tar.gz"):
             verify_result = subprocess.run(
                 [

@@ -1160,12 +1160,13 @@ mod tests {
         let facts = php_facts(&env);
         let checks = super::diagnose_for("laravel-go", &facts);
 
-        assert_eq!(ids(&checks), vec!["secret_in_spec", "queue_schedule_guidance", "trust_proxies"]);
+        assert_eq!(
+            ids(&checks),
+            vec!["secret_in_spec", "queue_schedule_guidance", "trust_proxies"]
+        );
         assert!(
-            checks
-                .iter()
-                .any(|check| check.id == "queue_schedule_guidance"
-                    && check.message.contains("/usr/local/bin/app schedule:run"))
+            checks.iter().any(|check| check.id == "queue_schedule_guidance"
+                && check.message.contains("/usr/local/bin/app schedule:run"))
         );
     }
 

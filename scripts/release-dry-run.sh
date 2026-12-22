@@ -6,7 +6,7 @@
 #
 # Runs the release validation, packages and publishes the chart at an
 # explicit X.Y.Z version with scripts/chart-publish.sh, pushes minimal stub
-# manifests for the five runtime images and five base images, signs and
+# manifests for the five runtime images and six base images, signs and
 # attests every artifact with a throwaway local cosign key, then runs
 # scripts/assemble-release.sh against the real registry. It validates the
 # resulting release-manifest.json, SHA256SUMS, and release bundle with
@@ -154,7 +154,8 @@ for entry in \
     "php-8.5-fpm=php:8.5-fpm-trixie" \
     "php-8.5-octane=php:8.5-octane-trixie" \
     "php-8.6-fpm=php:8.6-fpm-trixie" \
-    "php-8.6-octane=php:8.6-octane-trixie"; do
+    "php-8.6-octane=php:8.6-octane-trixie" \
+    "go=go:1.27-trixie"; do
     name="${entry%%=*}"
     spec="${entry#*=}"
     repo_part="${spec%%:*}"
@@ -168,7 +169,7 @@ for entry in \
     printf '%s=%s\n' "$name" "$reference" >> "$TMP/base-refs.txt"
     sign_and_attest "$reference" "$SBOM_PREDICATE"
 done
-echo "    signed and attested 5 base images"
+echo "    signed and attested 6 base images"
 
 step "assemble release manifest and bundle with local-key verification"
 ASSEMBLE_LOG="$TMP/assemble.log"

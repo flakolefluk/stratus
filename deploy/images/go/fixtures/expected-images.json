@@ -1,0 +1,17 @@
+{
+  "runtime": "laravel-go",
+  "workdir": "/workspace",
+  "port": 8080,
+  "user": "1000:1000",
+  "default_go_version": "1.27",
+  "default_node_version": "26",
+  "tags": [
+    {
+      "go_version": "1.27",
+      "node_version": "26",
+      "base_image": "docker.io/library/debian:trixie-slim",
+      "builder_image": "docker.io/library/golang:1.27-trixie",
+      "published": "ghcr.io/flakolefluk/stratus/go:1.27-trixie"
+    }
+  ]
+}

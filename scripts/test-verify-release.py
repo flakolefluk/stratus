@@ -35,6 +35,7 @@ BASE_SUFFIXES = {
     "php-8.5-octane": "php:8.5-octane-trixie",
     "php-8.6-fpm": "php:8.6-fpm-trixie",
     "php-8.6-octane": "php:8.6-octane-trixie",
+    "go": "go:1.27-trixie",
 }
 
 
@@ -107,7 +108,7 @@ def build_release(root: pathlib.Path, *, version: str = "0.1.0", tag: str = "v0.
             },
             "chart": pinned("5", "charts/stratus"),
             "base_images": {
-                name: pinned("6789a"[index], suffix)
+                name: pinned("6789ab"[index], suffix)
                 for index, (name, suffix) in enumerate(BASE_SUFFIXES.items())
             },
         },
@@ -509,7 +510,7 @@ class VerifyReleaseTests(unittest.TestCase):
             for index, (name, suffix) in enumerate(BASE_SUFFIXES.items()):
                 command += [
                     "--base-image",
-                    f"{name}={REGISTRY}/{suffix}@{digest('6789a'[index])}",
+                    f"{name}={REGISTRY}/{suffix}@{digest('6789ab'[index])}",
                 ]
             built = subprocess.run(
                 command, cwd=ROOT, capture_output=True, text=True, timeout=120

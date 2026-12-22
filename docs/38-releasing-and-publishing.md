@@ -82,6 +82,7 @@ Markdown files) and selects only affected jobs:
 | `wake-proxy` | `services/wake-proxy/**` |
 | `rust-base` | `deploy/images/rust/Dockerfile` |
 | `php-base` | `deploy/images/php/Dockerfile`/nginx/php-fpm/php.ini/entrypoint (FPM tags) or `Dockerfile.octane`/php.ini/entrypoint (Octane tags) |
+| `go-base` | `deploy/images/go/Dockerfile` |
 | `chart` | `deploy/helm/**` and chart/release/signing/SBOM/docs/release-script inputs |
 
 Markdown-only changes do not trigger `images.yml`. `workflow_dispatch` also
@@ -89,8 +90,9 @@ bypasses path filters and offers two inputs:
 
 - `images` — comma/space-separated target selection: `all`, `control-plane`,
   `operator`, `gateway`, `wake-proxy`, `rust-base`, `php-base`,
-  `php:8.5-fpm`, `php:8.5-octane`, `php:8.6-fpm`, `php:8.6-octane`, or
-  `chart`. Unknown selectors fail the `changes` job before anything builds.
+  `php:8.5-fpm`, `php:8.5-octane`, `php:8.6-fpm`, `php:8.6-octane`,
+  `go-base`, `go:1.27`, or `chart`. Unknown selectors fail the `changes` job
+  before anything builds.
   When set, this bypasses diff detection and builds exactly the selection.
 - `force_all` — boolean (default `false`); when `images` is empty and
   `force_all=true`, rebuild every image and the chart (the old dispatch
@@ -111,6 +113,7 @@ Examples: `gh workflow run images.yml -f images=gateway,chart` or
   - `image-<name>-publish` for first-party runtime images
   - `image-rust-base-publish`
   - `image-php-<tag>-publish`
+  - `image-go-<tag>-publish`
   - `chart-publish`
   
   This serializes publishes for the same image/tag across `main` and release
@@ -148,12 +151,13 @@ following supply-chain artifacts:
 
 - `ghcr.io/flakolefluk/stratus/rust:1.100-trixie`
 - `ghcr.io/flakolefluk/stratus/php:{8.5,8.6}-{fpm,octane}-trixie`
+- `ghcr.io/flakolefluk/stratus/go:1.27-trixie`
 
 These keep semantic toolchain tags (they are build/runtime infrastructure, not
 per-commit app releases), are signed/attested the same way, and are rebuilt
 only when their Dockerfiles/config inputs change. Runtime specs reference them
-by tag and declare their `base_image_manifest_key` (`rust` or
-`php-{php_version}-{server}`).
+by tag and declare their `base_image_manifest_key` (`rust`,
+`php-{php_version}-{server}`, or `go`).
 
 The control plane can pin build base images to the digests in a release
 manifest. Point `STRATUS_BASE_IMAGE_MANIFEST` at a downloaded
@@ -161,12 +165,13 @@ manifest. Point `STRATUS_BASE_IMAGE_MANIFEST` at a downloaded
 `release.base_images` for the runtime, render
 `FROM <reference>@sha256:<digest>`, and expose the resolved reference as
 `base_image` on the build-plan API alongside the Dockerfile. The manifest must
-be a schema-1 `scripts/release-artifacts.py` manifest with exactly the five
+be a schema-1 `scripts/release-artifacts.py` manifest with exactly the six
 base-image entries and matching toolchain suffixes; a malformed or unreadable
 manifest fails build plans and deploys (422) instead of silently falling back
 to tags. For local/private registries the explicit
-`STRATUS_BUILD_BASE_IMAGE` / `STRATUS_BUILD_BASE_IMAGE_PHP` override still
-wins over the manifest, and may itself be a `@sha256:` reference.
+`STRATUS_BUILD_BASE_IMAGE` / `STRATUS_BUILD_BASE_IMAGE_PHP` /
+`STRATUS_BUILD_BASE_IMAGE_GO` override still wins over the manifest, and may
+itself be a `@sha256:` reference.
 
 **Helm chart:**
 
@@ -202,7 +207,7 @@ Main pushes never publish `0.1.0` for runtime images or the chart. Version
   tagged-release path against a throwaway local Zot repository without pushing
   a git tag: validates the tag with `scripts/verify-release-tag.py`, publishes
   the chart at an explicit `X.Y.Z` version with `scripts/chart-publish.sh`,
-  pushes minimal stub manifests for the five runtime and five base images,
+  pushes minimal stub manifests for the five runtime and six base images,
   signs and attests every artifact with a throwaway local cosign key, runs
   `scripts/assemble-release.sh` against the real registry, validates
   `release-manifest.json`, `SHA256SUMS`, and the release bundle, and removes
@@ -369,8 +374,8 @@ checks:
 
 - `release-manifest.json`: schema, version/tag match, 40-hex commit, required
   release metadata, digest-pinned runtime images (`control-plane`, `operator`,
-  `gateway`, `wake-proxy`), chart (`charts/stratus`), and the five base images
-  (`rust` and `php-{8.5,8.6}-{fpm,octane}-trixie`);
+  `gateway`, `wake-proxy`), chart (`charts/stratus`), and the six base images
+  (`rust`, `php-{8.5,8.6}-{fpm,octane}-trixie`, and `go`);
 - every manifest artifact: file present, exact size, and matching SHA-256,
   including the `chart` and `docs` artifacts;
 - `sbom.cdx.json` (CycloneDX, spec version and component count match the
@@ -622,7 +627,7 @@ scripts/cosign-release.sh verify-sbom ghcr.io/flakolefluk/stratus/control-plane@
   logic is covered in `scripts/test-release-publishing.py` (loop 842).
 - [x] Optional base-image digest pinning from a release manifest: runtime specs
   declare `base_image_manifest_key`, the control plane resolves
-  `STRATUS_BASE_IMAGE_MANIFEST` (all five `release.base_images` entries,
+  `STRATUS_BASE_IMAGE_MANIFEST` (all six `release.base_images` entries,
   fail-closed) into `FROM ...@sha256:...`, explicit registry overrides still
   win, and build plans expose `base_image` (loop 843).
 - [ ] First release run on a real `vX.Y.Z` tag and GHCR rehearsal of its

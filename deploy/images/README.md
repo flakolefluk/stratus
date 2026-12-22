@@ -12,10 +12,10 @@ Images published from the public repository to GHCR by
 | `ghcr.io/flakolefluk/stratus/php:8.6-fpm-trixie` | PHP 8.6 FPM (default), Nginx, Composer, Node 26, Laravel extensions (`php/`, v0.3) |
 | `ghcr.io/flakolefluk/stratus/php:8.5-octane-trixie` | PHP 8.5 FrankenPHP/Caddy Octane variant, Composer, Node 26, Laravel extensions (`php/`, v0.3) |
 | `ghcr.io/flakolefluk/stratus/php:8.6-octane-trixie` | PHP 8.6 FrankenPHP/Caddy Octane variant (default), Composer, Node 26, Laravel extensions (`php/`, v0.3) |
-| `ghcr.io/flakolefluk/stratus/node:26-trixie` | Post-v0.1 |
-| `ghcr.io/flakolefluk/stratus/python:3.14-trixie` | Post-v0.1 |
-| `ghcr.io/flakolefluk/stratus/ruby:4.0-trixie` | Post-v0.1 |
-| `ghcr.io/flakolefluk/stratus/go:1.27-trixie` | Post-v0.1 |
+| `ghcr.io/flakolefluk/stratus/go:1.27-trixie` | Go 1.27, Node 26, git, ca-certificates, tzdata on Debian trixie (`go/`, v0.4) |
+| `ghcr.io/flakolefluk/stratus/node:26-trixie` | Post-v0.4 |
+| `ghcr.io/flakolefluk/stratus/python:3.14-trixie` | Post-v0.4 |
+| `ghcr.io/flakolefluk/stratus/ruby:4.0-trixie` | Post-v0.4 |
 
 Rules:
 
@@ -46,3 +46,13 @@ Then set `STRATUS_BUILD_BASE_IMAGE_PHP=host.docker.internal:5050/stratus/php:8.6
 (or `8.5`). PHP 8.6 is the default runtime-spec version. Add `--server octane`
 to build the FrankenPHP variant (`8.6-octane-trixie`). See `php/README.md`
 for labels, smoke checks, and the Node 24 build arg.
+
+Build the Go base image from `deploy/images/go` locally (or push to the dev
+Zot and load into kind):
+
+```sh
+scripts/build-go-image.sh --push
+```
+
+Then set `STRATUS_BUILD_BASE_IMAGE_GO=host.docker.internal:5050/stratus/go:1.27-trixie`.
+See `go/README.md` for labels, toolchain details, and the Node 24 build arg.

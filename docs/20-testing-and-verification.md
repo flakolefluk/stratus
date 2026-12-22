@@ -127,9 +127,9 @@ gateway 47, domain 37, MCP 7, CLI 5, client 5.
   workflow's selection logic against temporary git repositories for explicit
   `images` targets, `all`, `force_all`, default HEAD-commit detection, push
   diffs, and invalid selectors (loops 842/843). Control-plane unit tests cover
-  release-manifest base-image pin parsing (all five keys, suffix/reference
-  validation, fail-closed errors), Rust/PHP pin resolution, and explicit
-  registry override precedence (loop 843).
+  release-manifest base-image pin parsing (all six keys, suffix/reference
+  validation, fail-closed errors), Rust/PHP/Go pin resolution, and explicit
+  registry override precedence (loops 843/874).
 - `make secret-scan` — offline scan for committed credentials (writes a
   redacted `dist/secret-scan.json` and fails on findings).
 - `make docs-check` — offline docs-site tests plus a reproducible build that

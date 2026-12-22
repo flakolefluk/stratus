@@ -1,7 +1,8 @@
 # Laravel Go runtime support — plan (v0.4)
 
 > **Status: in development for v0.4, development enabled 2026-12-22 (ADR-0013).**
-> Phase 0 runtime abstraction shipped in loop 873; Phase 1 (Go base image) is next.
+> Phase 0 runtime abstraction shipped in loop 873; Phase 1 Go base image
+> shipped in loop 874; Phase 2 (build plan + generated Dockerfile) is next.
 > Laravel Go is beta: this plan targets Go 1.27+, module `go.laravel.com`,
 > starter `github.com/laravel/go` (0.x), framework `github.com/laravel/go-framework`
 > (latest tag `v0.5.0`, 2026-12-22). Pin fixtures and docs to tested versions;
@@ -102,7 +103,7 @@ live kind verification where applicable. Estimated total: **~16–24 loops**.
 | Phase | Slice | Deliverables / acceptance | Est. loops |
 |---|---|---|---:|
 | 0 | **Runtime abstraction** | **Shipped loop 873:** `packages/runtime-specs/laravel-go.yaml`; `RuntimeKind::LaravelGo` (`laravel-go`) parse/default/error message; detection from `go.mod` + `go.laravel.com`/legacy `github.com/laravel/go-framework`; create/update/import/export validation; build-plan dispatch seam (initial single-stage Go Dockerfile to be expanded in Phase 2); doctor dispatch; OpenAPI enum/CLI/MCP/dashboard runtime surfaces; unit tests and docs/30 row. No live deploy yet. | 1–2 |
-| 1 | **Go base image** | `deploy/images/go/Dockerfile` multi-stage (Go 1.27 + Node 24/26 builder on Debian trixie, slim runtime with ca-certificates/tzdata, non-root 1000:1000, `/workspace` with `public`/`storage`); `scripts/build-go-image.sh` local/Zot/kind path; `Images` workflow matrix + SBOM/scan; release manifest base-image key `go`; `scripts/assemble-release.sh`/`test-*` updates; image snapshot checks. Build/import/push to local Zot and verify binary runs. | 1–2 |
+| 1 | **Go base image** | **Shipped loop 874:** `deploy/images/go/Dockerfile` multi-stage (`golang:1.27-trixie` builder with NodeSource Node 26 + npm 12.2.3; `debian:trixie-slim` runtime with ca-certificates/tzdata/git, copied Go + Node toolchain, non-root 1000:1000, `/workspace` with `public`/`storage`, `GOTOOLCHAIN=local`, `CGO_ENABLED=0`); `scripts/build-go-image.sh` local/Zot/kind path; Images `go-base`/`go:1.27` matrix + SBOM/signing/Trivy; release manifest base-image key `go` in `assemble-release.sh`/`verify-release.py`/dry-run/control-plane pin parser; `scripts/test-go-image.py` snapshot checks. Built, smoked, pushed to local Zot and run in kind using the Zot tag. | 1–2 |
 | 2 | **Build plan + Dockerfile** | `BuildRuntime::LaravelGo` in `crates/domain/src/build.rs`; generated Dockerfile: npm ci/build when lockfile/script exists, `CGO_ENABLED=0 go build -o /usr/local/bin/app .`, cache mounts (`/root/go/pkg/mod`, `/root/.cache/go-build`, `/root/.npm`), non-secret build env handling for Vite, runtime stage copies binary/public/storage; `STRATUS_BUILD_BASE_IMAGE_GO` + manifest pin; Dockerfile snapshots and build-plan tests. | 2–3 |
 | 3 | **Deploy lifecycle wiring** | Runtime defaults for start/deploy/health/env (`APP_BASE_PATH`, `SERVER_*`, `APP_ENV`, `APP_DEBUG`); `APP_KEY` auto-generation/validation and missing-`APP_KEY` 422 preflight; managed/external/preview `DATABASE_URL`/`REDIS_URL`/`DB_*`/`REDIS_*`/`QUEUE_CONNECTION`/`CACHE_STORE`/`SESSION_DRIVER`/`BROADCAST_CONNECTION` aliases; environment defaults and doctor summary; unit tests. | 2 |
 | 4 | **Committed fixture + live build/deploy** | `deploy/images/go/fixtures/laravel-go-app` (minimal `go.laravel.com` app with `go.mod`/`go.sum`, `/up`, `/`, `/fixture` reporting Go/framework/DB/migrations/queue/scheduler/env; migrations; tests); in-cluster git build, default migrate, `/up` HTTP/HTTPS 200, logs, zero-downtime v1→v2 redeploy, rollback, scale-to-zero wake; cleanup. | 2–3 |
@@ -120,10 +121,11 @@ live kind verification where applicable. Estimated total: **~16–24 loops**.
    detection, create/update/import/export validation, build-plan dispatch
    seam, doctor dispatch, OpenAPI/CLI/MCP/dashboard surfaces, tests~~ Done
    loop 873.
-2. **Phase 1 (next):** `deploy/images/go/Dockerfile` + local build script
+2. ~~**Phase 1:** `deploy/images/go/Dockerfile` + local build script
    + Images workflow matrix + SBOM/scan + release-manifest base-image `go` +
-   tests; build and run the fixture binary in the image on kind.
-3. **Phase 2:** finalize `BuildRuntime::LaravelGo` + generated Dockerfile
+   tests; build and run the fixture binary in the image on kind~~ Done loop
+   874.
+3. **Phase 2 (next):** finalize `BuildRuntime::LaravelGo` + generated Dockerfile
    (npm/go commands, Go/npm cache mounts, multi-stage binary/public/storage
    copy, non-secret build env) + snapshot tests + build-plan endpoint live
    check.

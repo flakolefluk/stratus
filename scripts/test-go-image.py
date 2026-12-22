@@ -1,0 +1,185 @@
+#!/usr/bin/env python3
+"""Offline checks for the Laravel Go base image (deploy/images/go).
+
+Verifies the tag/label snapshot fixture against the runtime spec, Dockerfile,
+CI workflow, and local build script. No Docker daemon or network access is
+required.
+"""
+
+import json
+import pathlib
+import stat
+import subprocess
+import sys
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+IMAGE_DIR = ROOT / "deploy" / "images" / "go"
+DOCKERFILE = IMAGE_DIR / "Dockerfile"
+BUILD_SCRIPT = ROOT / "scripts" / "build-go-image.sh"
+RUNTIME_SPEC = ROOT / "packages" / "runtime-specs" / "laravel-go.yaml"
+WORKFLOW = ROOT / ".github" / "workflows" / "images.yml"
+CI_LOCAL = ROOT / "scripts" / "ci-local.sh"
+CI_WORKFLOW = ROOT / ".github" / "workflows" / "ci.yml"
+
+
+def check(condition: bool, message: str) -> None:
+    if not condition:
+        raise AssertionError(message)
+
+
+def executable(path: pathlib.Path) -> bool:
+    return bool(path.stat().st_mode & stat.S_IXUSR)
+
+
+def main() -> int:
+    fixture = json.loads((IMAGE_DIR / "fixtures" / "expected-images.json").read_text())
+    dockerfile = DOCKERFILE.read_text()
+    spec = RUNTIME_SPEC.read_text()
+    workflow = WORKFLOW.read_text()
+    ci_local = CI_LOCAL.read_text()
+    ci_workflow = CI_WORKFLOW.read_text()
+
+    check(fixture["runtime"] == "laravel-go", "fixture runtime should be laravel-go")
+    check(fixture["workdir"] == "/workspace", "fixture workdir")
+    check(fixture["port"] == 8080, "fixture port")
+    check(fixture["user"] == "1000:1000", "fixture user")
+
+    # Runtime spec matches the snapshot.
+    check('supported: ["1.27"]' in spec, "runtime spec should list Go 1.27")
+    check('default: "1.27"' in spec, "runtime spec default Go version")
+    check('node: ["24", "26"]' in spec, "runtime spec should list Node 24/26")
+    check("workdir: /workspace" in spec, "runtime spec workdir")
+    check("port: 8080" in spec, "runtime spec port")
+    check('user: "1000:1000"' in spec, "runtime spec user")
+    check(
+        'base_image: "ghcr.io/flakolefluk/stratus/go:{go_version}-trixie"' in spec,
+        "runtime spec base image template",
+    )
+    check("base_image_manifest_key: go" in spec, "runtime spec base image manifest key")
+    check("STRATUS_BASE_IMAGE_MANIFEST" in spec, "runtime spec documents base image manifest pin")
+    check("STRATUS_BUILD_BASE_IMAGE_GO" in spec, "runtime spec documents local override")
+    check("CGO_ENABLED=0 go build -o /usr/local/bin/app ." in spec, "runtime spec Go build command")
+    check('default: "/usr/local/bin/app"' in spec, "runtime spec start command")
+
+    # Dockerfile matrix and build arguments.
+    check("ARG GO_VERSION=1.27" in dockerfile, "Dockerfile default GO_VERSION")
+    check("ARG NODE_VERSION=26" in dockerfile, "Dockerfile default NODE_VERSION")
+    check(
+        f"ARG GO_VERSION={fixture['default_go_version']}" in dockerfile,
+        "fixture default Go matches Dockerfile",
+    )
+    check(
+        f"ARG NODE_VERSION={fixture['default_node_version']}" in dockerfile,
+        "fixture default Node matches Dockerfile",
+    )
+    check("FROM golang:${GO_VERSION}-trixie AS builder" in dockerfile, "Dockerfile builder stage")
+    check("FROM debian:trixie-slim AS runtime" in dockerfile, "Dockerfile slim runtime stage")
+    check("docker.io/library/debian:trixie-slim" in dockerfile, "runtime base image label")
+    check('dev.stratus.runtime="laravel-go"' in dockerfile, "runtime label")
+    check('dev.stratus.go.version="${GO_VERSION}"' in dockerfile, "Go version label")
+    check('dev.stratus.node.version="${NODE_VERSION}"' in dockerfile, "Node version label")
+    check('dev.stratus.user="1000:1000"' in dockerfile, "user label")
+    check("org.opencontainers.image.licenses=" in dockerfile, "license label")
+    check("org.opencontainers.image.source=" in dockerfile, "source label")
+
+    # Builder stage: Node from NodeSource plus npm pinned like the other images.
+    check("setup_${NODE_VERSION}.x" in dockerfile, "Dockerfile installs Node from version arg")
+    check("npm install -g npm@12.2.3" in dockerfile, "Dockerfile pins npm")
+    check("git" in dockerfile, "builder installs git")
+
+    # Runtime stage: slim Debian, copied toolchain, non-root 1000:1000 workspace.
+    check("ca-certificates" in dockerfile, "runtime ca-certificates")
+    check("tzdata" in dockerfile, "runtime tzdata")
+    check("libstdc++6" in dockerfile and "libatomic1" in dockerfile, "runtime Node shared library deps")
+    check("COPY --from=builder /usr/local/go /usr/local/go" in dockerfile, "copies Go toolchain")
+    check("COPY --from=builder /usr/bin/node /usr/bin/node" in dockerfile, "copies node")
+    check(
+        "ln -sf ../lib/node_modules/npm/bin/npm-cli.js /usr/bin/npm" in dockerfile,
+        "links npm into the copied node modules",
+    )
+    check(
+        "ln -sf ../lib/node_modules/npm/bin/npx-cli.js /usr/bin/npx" in dockerfile,
+        "links npx into the copied node modules",
+    )
+    check("COPY --from=builder /usr/lib/node_modules /usr/lib/node_modules" in dockerfile, "copies node modules")
+    check("groupadd --gid 1000 app" in dockerfile, "app group uid 1000")
+    check("useradd --uid 1000 --gid 1000" in dockerfile, "app user uid 1000")
+    check("mkdir -p /workspace/public /workspace/storage /go" in dockerfile, "workspace layout")
+    check("chown -R 1000:1000 /workspace /home/app /go" in dockerfile, "workspace ownership")
+    check("ENV PATH=/usr/local/go/bin:" in dockerfile, "Go on PATH")
+    check("GOTOOLCHAIN=local" in dockerfile, "pinned local toolchain")
+    check("GOPATH=/go" in dockerfile, "GOPATH")
+    check("GOCACHE=/tmp/go-build" in dockerfile, "writable GOCACHE")
+    check("CGO_ENABLED=0" in dockerfile, "CGO disabled default")
+    check("APP_ENV=production" in dockerfile, "APP_ENV default")
+    check("APP_DEBUG=false" in dockerfile, "APP_DEBUG default")
+    check("SERVER_HOST=0.0.0.0" in dockerfile, "SERVER_HOST default")
+    check("SERVER_PORT=8080" in dockerfile, "SERVER_PORT default")
+    check("APP_BASE_PATH=/workspace" in dockerfile, "APP_BASE_PATH default")
+    check("WORKDIR /workspace" in dockerfile, "Dockerfile WORKDIR")
+    check("USER 1000:1000" in dockerfile, "Dockerfile USER")
+    check("EXPOSE 8080" in dockerfile, "Dockerfile EXPOSE")
+    check("STOPSIGNAL SIGTERM" in dockerfile, "Dockerfile STOPSIGNAL")
+    check('CMD ["/usr/local/bin/app"]' in dockerfile, "Dockerfile CMD")
+
+    # Published tags match the fixture, runtime spec, and workflow matrix.
+    for tag in fixture["tags"]:
+        published = tag["published"]
+        check(published.endswith(f":{tag['go_version']}-trixie"), f"published tag format: {published}")
+        expected = spec.split('base_image: "', 1)[1].split('"', 1)[0].replace(
+            "{go_version}", tag["go_version"]
+        )
+        check(published == expected, f"runtime spec base image mismatch: {published} != {expected}")
+        check(f'"tag": "{tag["go_version"]}-trixie"' in workflow, "workflow matrix missing Go tag")
+        check(f'"go_version": "{tag["go_version"]}"' in workflow, "workflow matrix missing Go version")
+    check(f'"node_version": "{fixture["default_node_version"]}"' in workflow, "workflow matrix missing Node")
+
+    # Workflow wiring: selector, changed detection, buildx, SBOM, signing, scan.
+    check("go-base" in workflow, "workflow should expose go-base selector")
+    check("go_base:" in workflow, "changes job should expose go_base output")
+    check("has_go_base" in workflow, "workflow detects changed Go base image")
+    check("go-base-build:" in workflow, "go-base build job")
+    check("go-base:" in workflow, "go-base publish job")
+    check("deploy/images/go" in workflow, "workflow builds deploy/images/go")
+    check("--build-arg GO_VERSION=" in workflow, "workflow passes GO_VERSION")
+    check("--build-arg NODE_VERSION=" in workflow, "workflow passes NODE_VERSION")
+    check("scripts/sbom.py --check" in workflow, "workflow SBOM step")
+    check("scripts/secret-scan.py" in workflow, "workflow secret scan step")
+    check("scripts/vuln-gate.py --report dist/trivy-go-" in workflow, "Go base vulnerability gate")
+
+    # Release plumbing includes the Go base image digest.
+    check("go=" in (ROOT / "scripts" / "assemble-release.sh").read_text(), "assemble-release should pin go base image")
+    check(
+        '"go": "go:1.27-trixie"' in (ROOT / "scripts" / "verify-release.py").read_text(),
+        "verify-release should know the go base image suffix",
+    )
+
+    # Local dev script, CI hooks, docs, and permissions.
+    check(executable(BUILD_SCRIPT), "scripts/build-go-image.sh should be executable")
+    subprocess.run(["bash", "-n", str(BUILD_SCRIPT)], check=True)
+    build_script = BUILD_SCRIPT.read_text()
+    check("--push" in build_script and "--load-kind" in build_script, "build script supports push/load-kind")
+    check("--node" in build_script, "build script supports Node variant")
+    check("deploy/images/go/Dockerfile" in build_script, "build script uses the Go Dockerfile")
+    check("STRATUS_BUILD_BASE_IMAGE_GO" in build_script, "build script documents Go base override")
+    check("test-go-image.py" in ci_local, "ci-local.sh should run test-go-image.py")
+    check("test-go-image.py" in ci_workflow, "ci.yml should run test-go-image.py")
+    check("build-go-image.sh" in ci_local, "ci-local.sh should syntax-check build-go-image.sh")
+    check("build-go-image.sh" in ci_workflow, "ci.yml should syntax-check build-go-image.sh")
+
+    readme = (IMAGE_DIR / "README.md").read_text()
+    images_readme = (ROOT / "deploy" / "images" / "README.md").read_text()
+    check("STRATUS_BUILD_BASE_IMAGE_GO" in readme, "Go image README documents base image override")
+    check("scripts/build-go-image.sh" in readme, "Go image README documents local build script")
+    check("1.27-trixie" in images_readme and "deploy/images/go" in images_readme, "deploy/images README lists Go image")
+
+    print("ok: go base image matches fixture, runtime spec, workflow, local path, and release plumbing")
+    return 0
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main())
+    except AssertionError as error:
+        print(f"FAIL: {error}", file=sys.stderr)
+        sys.exit(1)

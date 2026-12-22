@@ -59,6 +59,7 @@ sh -n deploy/install/k3s.sh
 sh -n deploy/images/php/php-entrypoint
 bash -n scripts/assemble-release.sh
 bash -n scripts/backup-control-plane.sh
+bash -n scripts/build-go-image.sh
 bash -n scripts/build-php-image.sh
 bash -n scripts/ci-local.sh
 bash -n scripts/chart-publish.sh
@@ -85,6 +86,8 @@ python3 scripts/test-secret-scan.py
 python3 -m py_compile scripts/docs-site.py scripts/test-docs-site.py
 python3 scripts/test-docs-site.py
 python3 scripts/docs-site.py --check
+python3 -m py_compile scripts/test-go-image.py
+python3 scripts/test-go-image.py
 python3 -m py_compile scripts/test-php-image.py
 python3 scripts/test-php-image.py
 python3 -m py_compile scripts/test-release-publishing.py

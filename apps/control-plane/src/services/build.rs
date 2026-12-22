@@ -124,12 +124,13 @@ pub const BASE_IMAGE_MANIFEST_ENV: &str = "STRATUS_BASE_IMAGE_MANIFEST";
 
 /// Release-manifest base image keys and their expected tagged suffixes.
 /// Mirrors `scripts/verify-release.py` and `scripts/assemble-release.sh`.
-pub const MANIFEST_BASE_IMAGES: [(&str, &str); 5] = [
+pub const MANIFEST_BASE_IMAGES: [(&str, &str); 6] = [
     ("rust", "rust:1.100-trixie"),
     ("php-8.5-fpm", "php:8.5-fpm-trixie"),
     ("php-8.5-octane", "php:8.5-octane-trixie"),
     ("php-8.6-fpm", "php:8.6-fpm-trixie"),
     ("php-8.6-octane", "php:8.6-octane-trixie"),
+    ("go", "go:1.27-trixie"),
 ];
 
 /// Release-manifest key for a build runtime (`rust` or `php-<version>-<server>`).
@@ -827,7 +828,10 @@ mod tests {
             plan.dockerfile
                 .contains("FROM ghcr.io/flakolefluk/stratus/go:1.27-trixie")
         );
-        assert!(plan.dockerfile.contains("CGO_ENABLED=0 go build -o /usr/local/bin/app ."));
+        assert!(
+            plan.dockerfile
+                .contains("CGO_ENABLED=0 go build -o /usr/local/bin/app .")
+        );
         assert!(!plan.dockerfile.contains("cargo build"));
     }
 
@@ -1363,6 +1367,7 @@ mod tests {
             ("php-8.5-octane", "php:8.5-octane-trixie", 'c'),
             ("php-8.6-fpm", "php:8.6-fpm-trixie", 'd'),
             ("php-8.6-octane", "php:8.6-octane-trixie", 'e'),
+            ("go", "go:1.27-trixie", 'f'),
         ];
         let base_images = keys
             .into_iter()
@@ -1459,6 +1464,23 @@ mod tests {
                 "d".repeat(64)
             )
         );
+
+        let go = plan_for_runtime_with_manifest(
+            "laravel-go",
+            "acme-go",
+            "abc123",
+            "acme-go",
+            "stratus-registry:5000",
+            None,
+            None,
+            None,
+            None,
+            Some(manifest_path),
+        )
+        .expect("go plan");
+        let go_pin = format!("ghcr.io/flakolefluk/stratus/go:1.27-trixie@sha256:{}", "f".repeat(64));
+        assert_eq!(go.base_image, go_pin);
+        assert!(go.dockerfile.starts_with(&format!("FROM {go_pin}\n")));
 
         let blank = plan_for_runtime_with_manifest(
             "laravel-rust",
@@ -1589,11 +1611,16 @@ mod tests {
 
         let valid_text = valid.to_string();
         let pins = parse_base_image_manifest(&valid_text, "test.json").expect("valid manifest");
-        assert_eq!(pins.len(), 5);
+        assert_eq!(pins.len(), 6);
         assert_eq!(base_image_manifest_key(&BuildRuntime::laravel_rust()), "rust");
         assert_eq!(
             base_image_manifest_key(&BuildRuntime::laravel_php_with("8.5", PhpServer::Octane)),
             "php-8.5-octane"
+        );
+        assert_eq!(base_image_manifest_key(&BuildRuntime::laravel_go()), "go");
+        assert_eq!(
+            pins.get("go").map(String::as_str),
+            Some(format!("ghcr.io/flakolefluk/stratus/go:1.27-trixie@sha256:{}", "f".repeat(64)).as_str())
         );
     }
 
@@ -1623,10 +1650,13 @@ mod tests {
     fn runtime_specs_document_base_image_manifest_keys() {
         let rust_spec = include_str!("../../../../packages/runtime-specs/laravel-rust.yaml");
         let php_spec = include_str!("../../../../packages/runtime-specs/php-laravel.yaml");
+        let go_spec = include_str!("../../../../packages/runtime-specs/laravel-go.yaml");
 
         assert!(rust_spec.contains("base_image_manifest_key: rust"));
         assert!(rust_spec.contains(BASE_IMAGE_MANIFEST_ENV));
         assert!(php_spec.contains("base_image_manifest_key: \"php-{php_version}-{server}\""));
         assert!(php_spec.contains(BASE_IMAGE_MANIFEST_ENV));
+        assert!(go_spec.contains("base_image_manifest_key: go"));
+        assert!(go_spec.contains(BASE_IMAGE_MANIFEST_ENV));
     }
 }

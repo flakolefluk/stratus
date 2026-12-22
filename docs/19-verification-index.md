@@ -514,6 +514,7 @@
 | 871 | v0.3.0 release and acceptance host upgrade (2026-12-22) | 15805 |
 | 872 | Laravel Go runtime plan for v0.4 (2026-12-22) | 15842 |
 | 873 | Laravel Go runtime Phase 0 abstraction (2026-12-22) | 15855 |
+| 874 | Laravel Go runtime Phase 1 base image (2026-12-22) | 15900 |
 
 The handoff and live state are in `docs/08-current-state.md`; the fleet
 runbook is `docs/14-agent-fleet-operations.md` and the failure-recovery runbook
