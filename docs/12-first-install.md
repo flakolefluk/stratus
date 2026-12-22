@@ -441,6 +441,37 @@ helm history stratus -n stratus-system
 - **Compatibility and client upgrades:** see `docs/28-upgrade-guide.md` for the
   full pre-upgrade checklist, compatibility notes, and post-upgrade checks.
 
+### High availability
+
+A multi-node install needs at least three schedulable nodes. For API/etcd
+redundancy use k3s embedded etcd with three server nodes (`--cluster-init` on
+the first server, then join additional `server` nodes; agent-only workers do
+not add API/etcd redundancy). On top of the chart defaults:
+
+```sh
+helm upgrade stratus deploy/helm/stratus -n stratus-system -f my-values.yaml \
+  --set postgres.instances=3 \
+  --set controlPlane.replicas=2 \
+  --set gateway.replicas=2 \
+  --set operator.replicas=2 \
+  --set mcp.replicas=2
+kubectl -n cnpg-system scale deployment/cnpg-controller-manager --replicas=2
+```
+
+- `operator.leaderElection` (default `true`) uses the `<release>-operator`
+  Lease so only one operator replica reconciles; a standby takes over if the
+  leader stops renewing.
+- The control-plane scheduler sidecar runs in each replica and uses database
+  cache locks (`on_one_runner` + `without_overlapping`) so due tasks run once
+  per minute.
+- Scale `cnpg-controller-manager` to 2 replicas so Postgres failover does not
+  depend on a single operator pod. Bundled Valkey remains a single replica;
+  Reverb presence is pinned to one pod (use external managed Redis/Valkey for
+  cache HA).
+- Keep `controlPlane.replicas=1` during a migration rollout, then scale out.
+  Multi-node/HA failure drills are recorded in `docs/07` (loop 866); see the
+  chart README for the full values.
+
 ## 11. Teardown
 
 ```sh
@@ -469,13 +500,12 @@ can be dropped onto any static host.
 
 ## Known gaps
 
-- Fresh-host installation has been rehearsed in a fresh Ubuntu 24.04 VM with
-  published GHCR images (loop 854), but not yet on a real VPS/cloud host with
-  public DNS and public ACME.
 - Public ACME/DNS-01 against a real provider is unverified; point records
   manually or configure cert-manager with a DNS solver and provider secret.
-- Multi-node/HA validation, shared Reverb presence across nodes, and the
-  Terraform provider release/registry listing remain open.
+- Shared Reverb presence across nodes, real-cloud metadata denial, and the
+  Terraform provider release/registry listing remain open. Real-host install
+  and multi-node/HA validation (3-node embedded-etcd k3s + CNPG 3 instances +
+  operator leader election) are done (loops 855-861, 865-866).
 - `make preflight` is the fastest way to catch a missing prerequisite before
   the first `helm install`.
 

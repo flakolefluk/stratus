@@ -32,6 +32,9 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+if [ -z "${KUBECONFIG:-}" ] && [ -r /etc/rancher/k3s/k3s.yaml ]; then
+  export KUBECONFIG=/etc/rancher/k3s/k3s.yaml
+fi
 RELEASE="${STRATUS_RELEASE:-upgrade-probe}"
 NAMESPACE="${STRATUS_RELEASE_NAMESPACE:-upgrade-probe}"
 DOMAIN="${STRATUS_INSTALL_DOMAIN:-upgrade.local}"
@@ -111,13 +114,13 @@ primary_pod() {
 }
 
 psql_admin() {
-  kubectl -n "$NAMESPACE" exec "$PG_POD" -- psql -U postgres -d postgres -v ON_ERROR_STOP=1 "$@"
+  kubectl -n "$NAMESPACE" exec "$PG_POD" -c postgres -- psql -U postgres -d postgres -v ON_ERROR_STOP=1 "$@"
 }
 
 psql_db() {
   local database="$1"
   shift
-  kubectl -n "$NAMESPACE" exec "$PG_POD" -- psql -U postgres -d "$database" -tAc "$@" | tr -d '[:space:]'
+  kubectl -n "$NAMESPACE" exec "$PG_POD" -c postgres -- psql -U postgres -d "$database" -tAc "$@" | tr -d '[:space:]'
 }
 
 start_port_forward() {
@@ -168,9 +171,17 @@ migration_count() {
   psql_db "$DATABASE" "select count(*) from migrations"
 }
 
+sha256_stream() {
+  if command -v sha256sum >/dev/null 2>&1; then
+    sha256sum | awk '{print $1}'
+  else
+    shasum -a 256 | awk '{print $1}'
+  fi
+}
+
 secret_checksum() {
   local name="$1" key="$2"
-  kubectl -n "$NAMESPACE" get secret "$name" -o jsonpath="{.data.${key}}" | shasum -a 256 | awk '{print $1}'
+  kubectl -n "$NAMESPACE" get secret "$name" -o jsonpath="{.data.${key}}" | sha256_stream
 }
 
 seed_state() {
@@ -386,7 +397,7 @@ echo "    migrations applied: ${MIGRATIONS_BASE}; audit rows: ${AUDIT_BASE}; org
 
 step "backup pre-upgrade database and rehearse restore"
 ./scripts/backup-control-plane.sh backup --namespace "$NAMESPACE" --pod "$PG_POD" --database "$DATABASE" --output "$TMP/pre-upgrade.sql"
-(cd "$TMP" && shasum -a 256 -c pre-upgrade.sql.sha256 >/dev/null)
+(cd "$TMP" && if command -v sha256sum >/dev/null 2>&1; then sha256sum -c pre-upgrade.sql.sha256 >/dev/null; else shasum -a 256 -c pre-upgrade.sql.sha256 >/dev/null; fi)
 ./scripts/backup-control-plane.sh restore "$TMP/pre-upgrade.sql" --namespace "$NAMESPACE" --pod "$PG_POD" --database "$RESTORE_DATABASE"
 for table in organizations applications api_tokens migrations; do
   source_count="$(psql_db "$DATABASE" "select count(*) from ${table}")"

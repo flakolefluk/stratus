@@ -124,6 +124,46 @@ and simulates one pending migration; build current Linux images before
 rehearsing a full migration jump for a future release. Offline coverage:
 `scripts/test-upgrade-rehearsal.py`.
 
+For a real Linux host with k3s (fresh Ubuntu/Debian), run the host rehearsal:
+
+```sh
+./scripts/rehearse-upgrade-host.sh   # or: make upgrade-rehearsal-host
+```
+
+It downloads the published v0.1.0 release manifest, verifies the chart and all
+five release images keyless with cosign, installs the published chart with
+bundled CloudNativePG Postgres + Valkey, seeds an org/application/token/org
+secret, backs up and restores the database, upgrades to the repository `0.2.0`
+chart, verifies the no-op migrate path and rollback, then simulates one
+pending migration and verifies forward-only rollback. By default the v0.2
+phase reuses the v0.1.0 image digests; pass `STRATUS_UPGRADE_V02_CP_DIGEST`,
+`STRATUS_UPGRADE_V02_GATEWAY_DIGEST`, and
+`STRATUS_UPGRADE_V02_WAKE_PROXY_DIGEST` (signed by the `images.yml` main
+workflow identity) to exercise newer images. The script installs CNPG and
+cert-manager if missing and defaults `KUBECONFIG` to
+`/etc/rancher/k3s/k3s.yaml` when present. Live-verified on a temporary Hetzner
+cpx22 host in loop 865 (published v0.1.0 → repository 0.2.0 + main images,
+backup 113,960 bytes, 100 migrations, both migration phases and rollbacks);
+cleanup removes the release and namespace.
+
+### High-availability upgrades
+
+For a multi-node install (3+ nodes, bundled CNPG with `postgres.instances=3`,
+`controlPlane.replicas=2`, `gateway.replicas=2`, `operator.replicas=2`):
+
+- Keep `controlPlane.replicas=1` while applying new migrations, then scale out;
+  the scheduler sidecar uses database cache locks (`on_one_runner` +
+  `without_overlapping`) so tasks run once per minute across replicas.
+- Keep `operator.leaderElection=true`; operator replicas coordinate through
+  the `<release>-operator` Lease in the release namespace.
+- For Postgres HA, run `postgres.instances=3` across three nodes and scale the
+  CloudNativePG operator to 2 replicas (`kubectl -n cnpg-system scale
+  deployment/cnpg-controller-manager --replicas=2`); CNPG uses its own
+  `db9c8771.cnpg.io` leader Lease.
+- Bundled Valkey is a single replica and Reverb presence is pinned to one pod;
+  use external managed Redis/Valkey for cache HA.
+- Live failover evidence is recorded in `docs/07` (loop 866).
+
 ## 6. Upgrading agents
 
 - Re-run `stratus mcp-config <client>`; new tools/resources appear by profile.

@@ -274,7 +274,14 @@ helm upgrade stratus deploy/helm/stratus -n stratus-system -f my-values.yaml \
 
 - **Postgres:** CNPG runs three instances (one primary, two standbys) and
   fails over automatically. Place nodes in separate failure domains or use
-  `topologySpreadConstraints` so instances do not share a node.
+  `topologySpreadConstraints` so instances do not share a node. Scale the
+  CloudNativePG operator to 2 replicas
+  (`kubectl -n cnpg-system scale deployment/cnpg-controller-manager --replicas=2`)
+  so Postgres failover does not depend on a single operator pod; CNPG uses its
+  own leader Lease.
+- **Nodes:** use three k3s server nodes with embedded etcd (`--cluster-init`
+  on the first server, then join additional `server` nodes) for API/etcd
+  redundancy. Agent-only workers do not add control-plane redundancy.
 - **Operator:** replicas coordinate through a `coordination.k8s.io/v1` Lease
   (`<release>-operator` in the release namespace). Only the leader reconciles;
   a standby takes over when the lease expires. Keep `operator.leaderElection`

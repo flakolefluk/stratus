@@ -17,6 +17,19 @@ Zot/BuildKit) into the release line and verifies the published
   survive, verifies the no-op migration path, rolls back, and simulates a
   pending migration (forward-only rollback) on kind. `scripts/rehearse-upgrade.sh`
   defaults to the published v0.1.0 source; offline coverage added.
+  `scripts/rehearse-upgrade-host.sh` (`make upgrade-rehearsal-host`) runs the
+  same phases on a fresh real Linux host with bundled CNPG/Valkey, and passed
+  live on a temporary Hetzner host (published v0.1.0 → repository 0.2.0 chart
+  + main images; backup/restore, no-op + pending migration, rollbacks).
+- **High availability / multi-node:** operator Lease-based leader election
+  (`coordination.k8s.io/v1`, graceful controller shutdown, chart RBAC/env,
+  `operator.leaderElection`), CNPG `postgres.instances` (3-instance bundled
+  Postgres HA), and database-cache single-runner locks for all 43 control-plane
+  scheduled tasks. Validated on a 3-node k3s embedded-etcd cluster with CNPG
+  3/3 spread across nodes, operator leader failover, Postgres primary failover,
+  node loss + recovery, PDBs and topology spread; scale
+  `cnpg-controller-manager` to 2 replicas for Postgres operator HA. Bundled
+  Valkey remains a single replica and Reverb presence stays pinned to one pod.
 - **Preview and Git flow refinements:** native PR preview builds, deploy-on-push
   for matching environment branches (live-verified), automatic GitHub webhook
   registration (`stratus previews-setup`), PR preview comments with
@@ -50,18 +63,20 @@ Pin the v0.2.0 chart/images by digest from `release-manifest.json` and verify
 signatures with `scripts/cosign-release.sh verify`/`verify-sbom` (release
 workflow identity `release.yml@refs/tags/v0.2.0`). The chart preserves
 `APP_KEY`/`STRATUS_SECRET_KEY` across upgrades; keep `controlPlane.replicas=1`
-until the migrate init container finishes.
+until the migrate init container finishes, then scale out for HA.
 
 ### Compatibility and known limitations
 
 - **Runtime:** Laravel Rust only; Laravel PHP (FPM/Octane, PHP 8.5/8.6) remains
   a v0.3 preview.
-- **HA / multi-node:** single-node validation is complete; second-host upgrade
-  rehearsal and multi-node/HA validation (extra nodes, Postgres HA operator
-  choice, operator leader election) remain blocked on a second host and a
-  Postgres HA operator decision. Shared Reverb presence across replicas stays
-  pinned to one pod until upstream Redis-backed presence lands. Use external
-  managed MySQL for MySQL HA.
+- **HA / multi-node:** multi-node/HA is validated with 3-node k3s embedded
+  etcd, bundled CNPG `postgres.instances=3`, replicas for control-plane/
+  gateway/operator/mcp, PDBs/topology spread, and operator leader election
+  (see `docs/07` loop 866). Bundled Valkey is a single replica and shared
+  Reverb presence across replicas stays pinned to one pod until upstream
+  Redis-backed presence lands; use external managed Redis/Valkey for cache HA
+  and external managed MySQL for MySQL HA. Scale `cnpg-controller-manager` to
+  2 replicas when running Postgres HA.
 - **Custom domains:** public ACME HTTP-01 works on wildcard `sslip.io` hosts;
   DNS-01 against a real provider needs domain + DNS credentials.
 - **Supply chain exceptions:** 24 documented vulnerability exceptions remain

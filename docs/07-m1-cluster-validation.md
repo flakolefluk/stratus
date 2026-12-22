@@ -15471,3 +15471,111 @@ dependency graph and the build-dir ended up in the image layer.
   unblocked beyond owner/environment-gated work (`v0.2.0` release approval,
   second host/HA, domain/DNS, upstream Reverb presence, fresh-host PHP
   validation).
+
+## v0.2.0 release preparation (2026-12-22, loop 864)
+
+- Bumped first-party versions/default image tags to `0.2.0` across Cargo
+  manifests/locks, CLI/MCP/control-plane, OpenAPI + Rust/TS client metadata,
+  Helm charts/values/README, k3s installer, and release/install/rehearsal
+  tests. `scripts/rehearse-upgrade.sh` derives its target chart version
+  (`STRATUS_UPGRADE_V02_VERSION`, default `0.2.0`).
+- Added v0.2.0 release notes, refreshed install/upgrade/publishing docs, and
+  regenerated `CHANGELOG.md`. CI `50965350608` green on `0daff6d`; the
+  published v0.1.0 → 0.2.0 upgrade rehearsal passed live on kind with
+  cosign-verified published chart/images, backup/restore, no-op migration +
+  rollback, and simulated pending migration + forward-only rollback.
+- Commits `cefcf63` (Prepare v0.2.0 release), `0daff6d` (test tag fix),
+  `c0219bd` (handoff docs). No `v0.2.0` tag/Release created yet.
+
+## Second-host upgrade rehearsal on a real Hetzner host (2026-12-22, loop 865)
+
+- Added `scripts/rehearse-upgrade-host.sh` (`make upgrade-rehearsal-host`) for
+  a fresh Linux host with k3s: installs CNPG/cert-manager if missing, downloads
+  the published v0.1.0 release manifest, verifies the release chart + five
+  images keyless on the host, installs the published chart with bundled CNPG
+  Postgres + Valkey, seeds an organization/application/token/org secret, backs
+  up and restores the database, upgrades to the repository `0.2.0` chart
+  pinned to v0.2 image digests (default v0.1 digests; override with
+  `STRATUS_UPGRADE_V02_*_DIGEST` and verify main signatures), checks the
+  migrate init container no-op and rollback, then simulates one pending
+  migration and verifies forward-only rollback. Shell syntax check wired into
+  `scripts/ci-local.sh` and CI.
+- Provisioned temporary Hetzner cpx22 `stratus-upgrade-probe` (fsn1,
+  Ubuntu 24.04.5, 2 vCPU / 4 GB / 80 GB, IPv4 `167.233.19.98`), installed k3s
+  v1.37.4+k3s1 (`pod-max-pids=512`), helm, cosign, and cloned `main` at
+  `8a0053a`.
+- Live run: v0.1.0 published chart digest `sha256:3cacd414…` + images
+  control-plane `5422549a…`, operator `0565979e…`, gateway `c68c640c…`,
+  wake-proxy `482415fc…`, mcp `ed162c9e…`; v0.2 chart from the repository
+  `0.2.0` with main images at `cefcf63` (control-plane `67a81576…`, gateway
+  `ca90d816…`, wake-proxy `9611a6e2…`). All release and main keyless
+  signatures verified on the host.
+  - Fresh v0.1.0 install: `100 migrations ran.`, org/app/token/org secret
+    seeded, audit rows 3, keys checksummed.
+  - Backup 113,960 bytes sha256 `330d4df5…`; restore into `stratus_restore`
+    matched 49 public tables and row counts.
+  - Phase A (no pending migrations): `No pending migrations found.`, pod image
+    switched to the main control-plane digest, data/keys/org secret unchanged,
+    rollback restored the v0.1.0 digest.
+  - Phase B (simulated pending
+    `2027_02_26_000000_add_edge_namespace_to_clusters_table`): `1 migration
+    ran.`, column recreated, rollback left the migrated schema in place.
+  - Cleanup removed the release and namespace; the temporary host was deleted
+    after the run.
+- The first attempt failed before install because helm did not have
+  `KUBECONFIG` exported in the non-interactive shell; the script now defaults
+  to `/etc/rancher/k3s/k3s.yaml` when present.
+
+## Operator leader election, HA chart plumbing, and multi-node/HA validation (2026-12-22, loop 866)
+
+- Code (`8a0053a`): operator Lease-based leader election
+  (`coordination.k8s.io/v1` Lease `<release>-operator` in the release
+  namespace; `POD_NAME`/`POD_NAMESPACE`, `STRATUS_OPERATOR_LEADER_ELECTION`
+  default on, 15s lease / 5s renew / 2s retry, graceful controller shutdown on
+  loss, opt-out via `STRATUS_OPERATOR_LEADER_ELECTION=false`; 8 new unit
+  tests). Chart adds lease RBAC/env, `operator.leaderElection`,
+  `postgres.instances` (CNPG), HA docs, and chart-check coverage. The
+  control-plane schedule (43 tasks) uses `schedule.use_cache("database")` +
+  `.name(...).on_one_runner().without_overlapping()` so scheduler sidecars
+  across replicas run each due task once per minute.
+- Provisioned a temporary 3-node k3s v1.37.4+k3s1 embedded-etcd HA cluster on
+  Hetzner cpx22 fsn1 servers: `stratus-upgrade-probe` (`167.233.19.98`,
+  control-plane/etcd), `stratus-ha-node-1` (`2.28.97.246`), and
+  `stratus-ha-node-2` (`5.75.231.159`); firewall allowed
+  6443/2379/2380/10250/8472 between nodes. Deployed chart `0.2.0` with main
+  images at `8a0053a` (control-plane `904f3dbf…`, operator `1c757f90…`,
+  gateway `ca90d816…`, wake-proxy `9611a6e2…`, mcp `e9757d44…`),
+  `postgres.instances=3`, control-plane/gateway/operator/mcp replicas=2,
+  PDBs, and topology spread. Installed control-plane replicas=1 for the
+  initial migration, then upgraded to 2 with a no-op migrate.
+- Verified:
+  - CNPG 3/3 instances spread one per node; operator 2 replicas with lease
+    `stratus-operator` (one leader, one standby); PDBs present; `schedule:list
+    --json` reported 43/43 tasks with `on_one_server: true`; `cache` and
+    `cache_locks` tables present.
+  - Leader failover: deleting the leader pod moved the lease to the
+    replacement pod after 47s (30s pod termination grace + 15s lease;
+    `leaseTransitions=2`) and the new leader reconciled a new Cache CR
+    (`ha-probe-cache2` Deployment/Service ready); abrupt force-delete moved
+    leadership in 14s (`leaseTransitions=3`) and reconciled existing caches.
+  - Postgres failover: deleting primary `stratus-postgres-1` promoted
+    `stratus-postgres-2`; `/api/health` 200
+    (`{"status":"ok","database":true,"organizations":1,"version":"0.2.0"}`),
+    org/app/token/org secret and 100 migrations intact; the old pod was
+    recreated (CNPG `terminationGracePeriodSeconds=1800`).
+  - Node failure: stopped k3s on `stratus-ha-node-2`; API stayed 200 via the
+    remaining server/control-plane; taint eviction rescheduled
+    control-plane/gateway/operator pods (5m toleration) and the CNPG operator
+    pod was rescheduled. Deleting primary `stratus-postgres-2` while node2 was
+    down promoted the sole surviving replica `stratus-postgres-1`; API/data/org
+    secret stayed healthy. Restarted node2, cleaned stale terminating pods, and
+    the cluster returned to 3 Ready nodes and CNPG 3/3. Scaled
+    `cnpg-controller-manager` to 2 replicas (lease `db9c8771.cnpg.io`, 2 pods)
+    for operator HA. A replacement control-plane pod whose migrate init
+    container hit the DB outage stayed in `Init:Error` backoff; deleting the
+    pod recovered it in 2s while the existing control-plane pod kept serving.
+  - Cleanup: deleted all three temporary servers, both temporary firewalls,
+    and the temporary rules added to the acceptance firewall; verified only
+    `stratus-acceptance` server/firewall/Primary IPs remain and no
+    volumes/snapshots/networks exist. Acceptance host unchanged and healthy
+    (console/Siren production/preview 200).

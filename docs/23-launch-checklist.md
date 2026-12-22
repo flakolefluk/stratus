@@ -113,8 +113,10 @@
   `sslip.io`/placeholder ACME email to the owner's domain.
 - [x] Upgrade from v0.1 to v0.2 with migrations and rollback notes
   (`scripts/rehearse-upgrade.sh` / `make upgrade-rehearsal`, loop 771;
-  re-run against the published `v0.1.0` chart and digest-pinned images in loop
-  862, recorded in `docs/07` and tightened in `docs/28`).
+  re-run against the published `v0.1.0` chart and digest-pinned images on kind
+  in loop 862 and on a temporary real Hetzner host in loop 865 with
+  `scripts/rehearse-upgrade-host.sh`; recorded in `docs/07` and tightened in
+  `docs/28`).
 - [x] Backup/restore of the control-plane Postgres itself (script + restore drill, loop 761).
 
 ## 3. Identity and access
@@ -137,7 +139,12 @@
 - [x] Staged config, sealed snapshots, doctor rules, previews.
 - [x] Managed Postgres/MySQL/Valkey/queues/buckets/backups/Reverb.
 - [x] Read replicas, PITR, restores, verify, clone, schedules, metrics sidecars.
-- [ ] **blocked — hardware** Multi-node HA: extra nodes + Postgres HA operator.
+- [x] Multi-node HA: validated on a 3-node k3s embedded-etcd cluster with
+  bundled CNPG `postgres.instances=3`, control-plane/gateway/operator/mcp
+  replicas=2, PDBs/topology spread, operator leader election, and Postgres/
+  operator/node failure drills (loop 866). Bundled Valkey stays single-replica
+  and Reverb presence stays pinned to one pod; scale `cnpg-controller-manager`
+  to 2 replicas for Postgres operator HA.
 - [ ] **blocked — DNS creds** DNS-01 against a real provider.
 - [x] Disaster recovery drill on a second cluster with a real registry
   (`scripts/rehearse-disaster-recovery.sh` / `make dr-rehearsal`, loop 774:

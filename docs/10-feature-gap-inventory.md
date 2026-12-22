@@ -1,8 +1,9 @@
 # Feature gap inventory — distance to feature complete
 
-> Snapshot at **loop 863 (2026-12-22)**, status-verified against the tree,
+> Snapshot at **loop 866 (2026-12-22)**, status-verified against the tree,
 > live kind validation, the published `v0.1.0` release, the published-chart
-> v0.1.0 → v0.2 upgrade rehearsal, and the Hetzner real-host acceptance run.
+> v0.1.0 → v0.2 upgrade rehearsals (kind + real host), and the 3-node
+> multi-node/HA validation.
 > `docs/08-current-state.md` is the authoritative handoff and
 > `docs/23-launch-checklist.md` is the release gate checklist.
 >
@@ -16,10 +17,10 @@
 
 | Target | Meaning | Remaining surface | Blocker |
 |---|---|---|---|
-| **v0.1 / M1** | Siren deploys from GitHub to a real VPS | **Released:** `v0.1.0` tagged and published 2026-12-22 (cold install, TLS, Siren, previews, MCP, backups, agent approvals verified live; signed digest-pinned chart/images; kind v0.1 → v0.2 upgrade rehearsal passed) | none; second-host upgrade rehearsal needs a second host; custom-domain DNS-01 optional |
-| **v0.2** | ship it to a stranger | feature scope done; v0.2.0 release commit prepared (`cefcf63`/`0daff6d`, CI green, live upgrade rehearsal passed); tag/Release pending | owner go-ahead for v0.2.0 tag/Release; second host for upgrade/HA validation |
+| **v0.1 / M1** | Siren deploys from GitHub to a real VPS | **Released:** `v0.1.0` tagged and published 2026-12-22 (cold install, TLS, Siren, previews, MCP, backups, agent approvals verified live; signed digest-pinned chart/images; kind + second-host v0.1 → v0.2 upgrade rehearsals passed) | none; custom-domain DNS-01 optional |
+| **v0.2** | ship it to a stranger | feature scope done; release candidate prepared (`cefcf63`/`0daff6d` + HA commit `8a0053a`; CI/Images green; kind + real-host upgrade rehearsals and multi-node/HA validation passed); tag/Release pending | owner go-ahead for v0.2.0 tag/Release |
 | **v0.3** | PHP/Laravel preview + agent fleet | no known code gaps; PHP runtime preview and fleet surface shipped and exercised on kind | fresh-host PHP validation rides v0.2 acceptance |
-| **v1.0** | multi-target parity | multi-node Postgres HA validation, shared Reverb presence, real-cloud metadata denial test, real DNS-01 provider proof | hardware, upstream crate, real host, DNS creds |
+| **v1.0** | multi-target parity | shared Reverb presence, real-cloud metadata denial test, real DNS-01 provider proof | upstream crate, real host, DNS creds |
 
 **Real-host status:** Stratus ran the complete v0.1.0 acceptance on a real
 Hetzner CX23 VPS (`stratus-acceptance`, `49.12.105.22`) with public Let's
@@ -30,11 +31,17 @@ and remote MCP. `v0.1.0` was tagged and published on 2026-12-22 from
 `82a0acf` (Release workflow green, GitHub Release with 7 assets, bundle
 verified offline, GHCR digests match the manifest, `make ghcr-rehearsal`
 passed against the release chart/images), and the published-chart
-v0.1.0 → v0.2 upgrade rehearsal passed on kind (loop 862). The acceptance host
-still runs the verified pre-release acceptance build (`f08b7f2` digest);
-re-installing it from the published v0.1.0 digests is optional, as is public
-DNS-01 on an owner domain (blocked on domain/DNS credentials). Everything
-else in this file is either a bounded follow-up or explicitly blocked.
+v0.1.0 → v0.2 upgrade rehearsal passed on kind (loop 862) and on a temporary
+real Hetzner host (loop 865: published v0.1.0 chart/images → repository 0.2.0
+chart + main images, backup/restore, no-op + pending migration phases and
+rollbacks). Multi-node/HA validation passed on a temporary 3-node
+embedded-etcd k3s cluster (loop 866: CNPG 3 instances, operator leader
+election, Postgres/operator/node failure drills, scheduler single-runner
+locks). The acceptance host still runs the verified pre-release acceptance
+build (`f08b7f2` digest); re-installing it from the published v0.1.0 digests
+is optional, as is public DNS-01 on an owner domain (blocked on domain/DNS
+credentials). Everything else in this file is either a bounded follow-up or
+explicitly blocked.
 
 ---
 
@@ -130,10 +137,10 @@ precedence, health checks/rollback, hooks/webhooks, previews, mounted key files,
 Vault Transit unwrapping, multi-arch images + signed OCI chart, bundled
 Zot/BuildKit install path, control-plane Postgres backup/restore + sealing-key
 rotation drill, per-application approval webhooks, environment compute
-attribution, published v0.1.0 → v0.2 upgrade rehearsal on kind. The v0.2.0
-release itself (version bump, release notes, CHANGELOG, tag, Release workflow)
-is owner-approval-gated; second-host upgrade and multi-node/HA validation are
-blocked on hardware.
+attribution, published v0.1.0 → v0.2 upgrade rehearsals on kind and a real
+host, operator leader election + CNPG 3-instance Postgres HA + 3-node
+multi-node/HA validation. The v0.2.0 release itself (tag, Release workflow,
+bundle verification) is owner-approval-gated.
 
 ### v0.3 — Scale and polish
 Done: autoscaling, scale-to-zero, managed queues + failed jobs, metrics,
@@ -148,10 +155,10 @@ telemetry, ACME chart issuer rendering), bundled MySQL provisioning/metrics/
 backups, bundled CNPG Postgres, SAML/OIDC, Terraform provider resources,
 signing/scanning supply chain, UI and agent fleet.
 
-Remaining: **real multi-node / HA validation and Postgres HA operator**,
-**shared Reverb presence across nodes**, **real cloud metadata denial**,
-**public ACME/DNS-01 provider proof**, and (release-gated) Terraform provider
-release workflow/registry listing. External RDS/Neon/Aurora and ElastiCache
+Remaining: **shared Reverb presence across nodes**, **real cloud metadata
+denial**, **public ACME/DNS-01 provider proof**, and (release-gated) Terraform
+provider release workflow/registry listing. Multi-node/HA with CNPG Postgres
+and operator leader election is done (loop 866). External RDS/Neon/Aurora and ElastiCache
 attach through the generic external database/cache resources; provider-specific
 adapters and a dedicated MySQL operator are not built.
 
@@ -182,9 +189,8 @@ adapters and a dedicated MySQL operator are not built.
 
 | Item | Blocker |
 |---|---|
-| v0.2.0 tag/Release (release commit prepared and verified) | Owner go-ahead |
+| v0.2.0 tag/Release (release candidate prepared and verified) | Owner go-ahead |
 | Public ACME / DNS-01 end-to-end | Needs a real domain + DNS provider credentials |
-| Second-host upgrade rehearsal / multi-node / HA validation | Needs a second host + Postgres HA operator choice |
 | Shared `ReverbCluster` + presence | Upstream `laravel-rust-reverb` has no Redis scaling |
 | Real-cloud isolation + metadata denial | Needs a real cloud node |
 | Terraform provider release/listing | Tag/release gate + registry submission |
@@ -193,15 +199,14 @@ adapters and a dedicated MySQL operator are not built.
 
 ## 6. Suggested order
 
-1. **Owner approval → v0.2.0 release prep** (version bump, release notes,
-   CHANGELOG, tag, Release workflow, verify bundle + `make ghcr-rehearsal`).
-   `v0.1.0` is released and the published-chart upgrade rehearsal passes on
-   kind; a second-host upgrade rehearsal needs a second host.
-2. **Second host + Postgres HA operator** → second-host upgrade rehearsal and
-   multi-node/HA validation.
-3. **Owner domain + DNS credentials** → public DNS-01/custom-domain proof.
-4. **Upstream Reverb presence** (or contribute Redis-backed presence) for
+1. **Owner approval → v0.2.0 tag/Release** (tag the current release candidate
+   including `8a0053a`, run Release workflow, verify bundle + GHCR digests +
+   `make ghcr-rehearsal`). Upgrade rehearsals (kind + real host) and
+   multi-node/HA validation are done.
+2. **Owner domain + DNS credentials** → public DNS-01/custom-domain proof.
+3. **Upstream Reverb presence** (or contribute Redis-backed presence) for
    horizontal WebSockets.
+4. **Real cloud node with egress enforcement** → metadata denial proof.
 5. **Optional follow-ups:** fresh-host PHP validation for the v0.3 preview;
    re-install the Hetzner acceptance host from the published v0.1.0 digests;
    Terraform provider release/listing; npm tar 8.x and Debian fixes to drop the

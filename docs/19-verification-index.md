@@ -504,6 +504,9 @@
 | 861 | v0.1.0 release published (2026-12-22) | 15377 |
 | 862 | Published v0.1.0 -> v0.2 upgrade rehearsal (2026-12-22) | 15414 |
 | 863 | Roadmap and gap-inventory refresh (2026-12-22) | 15447 |
+| 864 | v0.2.0 release preparation (2026-12-22) | 15475 |
+| 865 | Second-host upgrade rehearsal on a real Hetzner host (2026-12-22) | 15490 |
+| 866 | Operator leader election, HA chart plumbing, and multi-node/HA validation (2026-12-22) | 15529 |
 
 The handoff and live state are in `docs/08-current-state.md`; the fleet
 runbook is `docs/14-agent-fleet-operations.md` and the failure-recovery runbook

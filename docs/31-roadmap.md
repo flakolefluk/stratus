@@ -2,8 +2,9 @@
 
 > Status-driven, not date-driven. Each item links to the loop that shipped it
 > where applicable. Blocked items need a decision, credentials, or hardware.
-> Last refreshed at loop 863 (2026-12-22) after the v0.1.0 release and the
-> published v0.1.0 → v0.2 upgrade rehearsal.
+> Last refreshed at loop 866 (2026-12-22) after the v0.1.0 release, the
+> published v0.1.0 → v0.2 upgrade rehearsals (kind + real host), and the
+> multi-node/HA validation.
 
 ## v0.1 — Laravel Rust, self-hosted (released 2026-12-22)
 
@@ -59,13 +60,18 @@ v0.1.0 digests (it still runs the verified pre-release acceptance build). See
   local-image install with `STRATUS_INSTALL_REGISTRY=1`/
   `STRATUS_INSTALL_BUILDKIT=1`; loop 844 external-registry/BuildKit modes and
   installer wiring).
-- Upgrade guide rehearsal: published v0.1.0 → v0.2 passes on kind (loop 862:
-  verified signed chart/images, backup/restore, no-op and pending-migration
-  phases + rollback; `scripts/rehearse-upgrade.sh` defaults to the published
-  v0.1.0 source). Second-host upgrade rehearsal is blocked on a second host.
-- HA: extra nodes, a Postgres HA operator, operator leader election. The chart
-  ships replica/PDB plumbing for control-plane/gateway/operator; multi-node
-  validation is blocked on a second node + Postgres HA operator choice.
+- ~~Upgrade guide rehearsal: published v0.1.0 → v0.2.~~ Done on kind (loop
+  862: signed chart/images, backup/restore, no-op and pending-migration phases
+  + rollback) and on a temporary real Hetzner host (loop 865:
+  `scripts/rehearse-upgrade-host.sh`, published v0.1.0 chart/images → repo
+  0.2.0 chart + main images, bundled CNPG/Valkey, same phases + rollback).
+- ~~HA: extra nodes, Postgres HA operator, operator leader election.~~ Done
+  (loop 866: Lease-based operator leader election with graceful shutdown and
+  chart RBAC/env; `postgres.instances=3` CNPG; control-plane schedule
+  single-runner locks; validated on a 3-node embedded-etcd k3s cluster with
+  CNPG 3 instances, operator/Postgres/node failure drills, PDBs and topology
+  spread; CNPG operator scaled to 2 replicas). Bundled Valkey remains a single
+  replica and Reverb presence stays pinned to one pod.
 - ~~Backups for the control-plane Postgres + sealing key as a documented
   drill.~~ Done (loop 761 `scripts/backup-control-plane.sh` backup/restore
   live drill; loop 767 break-glass admin recovery + sealing key rotation;
@@ -77,11 +83,12 @@ v0.1.0 digests (it still runs the verified pre-release acceptance build). See
   (loop 772: per-environment compute replica-seconds + environment-scoped API
   requests, unattributed boundary, API/CSV/CLI/MCP/dashboard).
 
-**Release status:** the v0.2.0 release commit is prepared (`cefcf63` version
-bump/release notes/CHANGELOG + `0daff6d` test fix; CI green, published-chart
-upgrade rehearsal passed live on kind). Tagging `v0.2.0` / running the Release
-workflow / bundle verification is pending owner go-ahead; second-host
-upgrade/HA validation remains blocked on hardware/decision.
+**Release status:** the v0.2.0 release candidate includes the prepared release
+commit (`cefcf63` version bump/release notes/CHANGELOG + `0daff6d` test fix)
+and the HA/leader-election commit `8a0053a`; CI/Images green, published-chart
+upgrade rehearsals passed on kind and a real host, and multi-node/HA validation
+passed. Tagging `v0.2.0` / running the Release workflow / bundle verification
+is pending owner go-ahead.
 
 ## v0.3 — second runtime and scale
 
@@ -132,17 +139,17 @@ upgrade/HA validation remains blocked on hardware/decision.
 
 - Stable JSON:API/OpenAPI/CLI/MCP surfaces with a deprecation policy.
 - Chart/images versioned together; last two minors upgradable. (v0.1.0 is the
-  first release; the upgrade rehearsal passes on kind, second-host validation
-  is blocked on hardware.)
+  first release; upgrade rehearsals pass on kind and on a real host.)
 - Documented SLOs for control plane and edge.
 - Security review: cosign/SBOM attached, threat model updated (supply-chain
   signing/SBOM attestations, vulnerability gate, threat model, and security
   checklist shipped in loops 694, 829, 840).
 - Billing/invoices integrated if the product requires them (optional today).
 - Multi-region story (registered clusters + per-cluster edges) documented.
-- Remaining blocked validation: multi-node/HA with a Postgres HA operator,
-  shared Reverb presence across nodes (upstream Redis-backed presence),
-  real-cloud metadata denial, and public DNS-01 against a real provider.
+- Remaining blocked validation: shared Reverb presence across nodes (upstream
+  Redis-backed presence), real-cloud metadata denial, and public DNS-01
+  against a real provider. Multi-node/HA with CNPG Postgres and operator
+  leader election is validated (loop 866).
 
 ## Explicitly out of scope
 
@@ -154,7 +161,7 @@ upgrade/HA validation remains blocked on hardware/decision.
 ## How items get picked
 
 1. A blocked v0.1/v0.2 item that unblocks a real install (owner release
-   approval, second host/HA, domain/DNS).
+   approval, domain/DNS).
 2. A correctness/security gap in the agent surface.
 3. Operator ergonomics (inbox, deliveries, usage UI).
 4. New runtimes normally wait for a stranger's install of the prior path;

@@ -1,26 +1,70 @@
 # Current state and session handoff
 
-> Snapshot: **2026-12-22** (loop 864). Local kind + live Hetzner host validation environment.
+> Snapshot: **2026-12-22** (loop 866). Local kind + live Hetzner host validation environment.
 > This file is the source of truth for resuming work after a context
 > compaction or a machine restart.
 >
-> **Compaction handoff:** no in-flight work. `v0.2.0` release commit is
-> prepared and verified (`cefcf63` version bump/notes/CHANGELOG + `0daff6d`
-> test fix; docs `c0219bd`), CI `50965350608` green, and the published
-> v0.1.0 → 0.2.0 upgrade rehearsal passed on kind with the new script.
-> **No `v0.2.0` tag/Release has been created yet** — tag/publish is the next
-> owner-gated step. Remaining v0.2 validation (second-host upgrade,
-> multi-node/HA + Postgres HA operator choice, operator leader election) is
-> blocked on hardware/decision. The Hetzner account still has only one server
-> (`stratus-acceptance`, running); no temporary second server was created.
-> Owner asked about stopping/deleting the acceptance host or creating a
-> temporary second host for the upgrade test: recommendation was to keep the
-> acceptance host for now (overnight cost tiny) and, if a second host is
-> approved, create it temporarily and delete server + Primary IP after the
-> test (hourly billing stops on deletion; avoid snapshots). Local disk
-> ~5.2 GiB free; host root ~6.1 GiB free (84% used, node `DiskPressure=False`);
-> no preview build Jobs. See **v0.2.0 release preparation** and **Next
-> actions** below.
+> **Compaction handoff:** no in-flight work. The `v0.2.0` release candidate
+> includes the prepared release commit (`cefcf63` version bump/notes/CHANGELOG
+> + `0daff6d` test fix) and the HA/leader-election commit `8a0053a`; CI
+> `51039707416` and Images `51039707368` are green on `8a0053a`, and the
+> published v0.1.0 → 0.2.0 upgrade rehearsal passed both on kind and on a
+> temporary real Hetzner host (loop 865). Multi-node/HA validation passed on a
+> temporary 3-node embedded-etcd k3s cluster (loop 866): CNPG 3 instances,
+> operator leader election, Postgres/operator/node failure drills, scheduler
+> single-runner locks. **No `v0.2.0` tag/Release has been created yet** —
+> tag/publish is the next owner-gated step. All temporary servers/firewalls
+> were deleted; the Hetzner account has only `stratus-acceptance` running
+> (original firewall rules restored, no extra Primary IPs/volumes/snapshots/
+> networks). Local disk ~5.6 GiB free; host root ~11 GiB free (71% used, node
+> `DiskPressure=False`); no preview build Jobs. See **Second-host upgrade
+> rehearsal and multi-node/HA validation**, **v0.2.0 release preparation**,
+> and **Next actions** below.
+
+## Second-host upgrade rehearsal and multi-node/HA validation (2026-12-22, loops 865-866)
+
+- **Second-host upgrade rehearsal (loop 865):** added
+  `scripts/rehearse-upgrade-host.sh` (`make upgrade-rehearsal-host`) and ran
+  it on a temporary Hetzner cpx22 (`stratus-upgrade-probe`, fsn1, Ubuntu
+  24.04.5, 2 vCPU/4 GB/80 GB, IPv4 `167.233.19.98`). Published v0.1.0 chart
+  `sha256:3cacd414…` + all five release images verified keyless on the host;
+  fresh install `100 migrations ran.`; org/app/token/org secret seeded; backup
+  113,960 bytes restored into `stratus_restore` (49 public tables, row counts
+  match); phase A `No pending migrations found.` with main `cefcf63` images
+  (`67a81576…` control-plane, `ca90d816…` gateway, `9611a6e2…` wake-proxy) and
+  rollback to v0.1.0 digest with data/keys intact; phase B simulated pending
+  `2027_02_26_000000_add_edge_namespace_to_clusters_table` → `1 migration
+  ran.` and forward-only rollback; release/namespace cleaned up. The temporary
+  host was deleted after the run.
+- **HA code + chart (`8a0053a`):** operator Lease-based leader election
+  (`coordination.k8s.io/v1`, lease `<release>-operator`, `POD_NAME`/
+  `POD_NAMESPACE`, `STRATUS_OPERATOR_LEADER_ELECTION` default on, 15s lease /
+  5s renew / 2s retry, graceful controller shutdown on loss; 8 unit tests);
+  chart lease RBAC/env + `operator.leaderElection` + `postgres.instances` +
+  HA README/chart-check; control-plane 43 schedule tasks use database cache
+  locks (`use_cache("database")` + `on_one_runner` + `without_overlapping`).
+- **Multi-node/HA validation (loop 866):** temporary 3-node k3s
+  v1.37.4+k3s1 embedded-etcd cluster (`stratus-upgrade-probe` 167.233.19.98,
+  `stratus-ha-node-1` 2.28.97.246, `stratus-ha-node-2` 5.75.231.159) running
+  chart 0.2.0 + main images at `8a0053a` (control-plane `904f3dbf…`, operator
+  `1c757f90…`, gateway `ca90d816…`, wake-proxy `9611a6e2…`, mcp `e9757d44…`)
+  with `postgres.instances=3`, control-plane/gateway/operator/mcp replicas=2,
+  PDBs, topology spread, operator leader election. Verified: CNPG 3/3 one per
+  node; operator lease failover 47s graceful / 14s abrupt with reconciliation
+  by the new leader; deleting Postgres primary promoted a standby with
+  API/data/secrets intact; stopping a node kept API 200 and rescheduled
+  workloads, then deleting the primary while the node was down promoted the
+  sole surviving replica; restarting the node restored 3/3 CNPG; scaled CNPG
+  controller-manager to 2 replicas; 43/43 scheduled tasks report
+  `on_one_server: true`. All temporary servers/firewalls deleted and
+  acceptance firewall restored to its original three rules.
+- **Next step remains owner-gated:** tag `v0.2.0` on the current release
+  candidate (include `8a0053a` + docs), run Release workflow, verify bundle +
+  GHCR digests + `make ghcr-rehearsal`. Remaining non-release blockers:
+  public DNS-01 (domain/DNS creds), real-cloud metadata denial (egress-
+  enforcing cloud node), shared Reverb presence (upstream crate), Terraform
+  provider release/listing (tag/registry), vulnerability exceptions
+  (time-gated).
 
 ## v0.2.0 release preparation (2026-12-22, loop 864)
 
@@ -44,12 +88,10 @@
   backup/restore, no-op migrate (`No pending migrations found.`) + rollback,
   simulated pending migration + forward-only rollback; cleanup complete.
 - Commits: `cefcf63` Prepare v0.2.0 release; `0daff6d` test tag fix;
-  `c0219bd` handoff docs. **No `v0.2.0` tag or Release exists yet.** Remaining
-  before/after release: second-host upgrade rehearsal and multi-node/HA
-  validation (blocked on second host + Postgres HA operator choice/operator
-  leader election). Owner can alternatively authorize an in-place/throwaway
-  rehearsal on `stratus-acceptance` (real host, shared cluster; not a clean
-  second host and not HA proof).
+  `c0219bd` handoff docs. **No `v0.2.0` tag or Release exists yet.** Second-host
+  upgrade rehearsal and multi-node/HA validation were completed afterwards in
+  loops 865-866 (`8a0053a` + docs), so only the owner-gated tag/Release
+  remains.
 
 ## Roadmap and gap inventory refresh (2026-12-22, loop 863)
 
@@ -179,13 +221,13 @@ build logs, cancel cleanup, and Siren acceptance. Details in `docs/07`;
   control-plane backup drill, per-app approval webhooks, env compute
   attribution, kind upgrade rehearsal), and remaining items are listed as
   blocked.
-- Remaining for a v0.2.0 release: version bump/release notes/CHANGELOG/CI/tag/
-  release (owner approval) and second-host upgrade/HA validation.
-- Blocked: second host + Postgres HA operator choice (multi-node/HA and
-  second-host upgrade rehearsal), owner domain + DNS creds (DNS-01), real
-  cloud node with egress enforcement (metadata denial), upstream
-  `laravel-rust-reverb` Redis presence, Terraform provider release/listing
-  (release gate + registry submission), vulnerability exceptions (time-gated).
+- Remaining for a v0.2.0 release: tag/Release workflow/bundle verification
+  (owner go-ahead). Version bump/release notes/CHANGELOG/CI are done, and
+  second-host upgrade + multi-node/HA validation are done (loops 865-866).
+- Blocked: owner domain + DNS creds (DNS-01), real cloud node with egress
+  enforcement (metadata denial), upstream `laravel-rust-reverb` Redis
+  presence, Terraform provider release/listing (release gate + registry
+  submission), vulnerability exceptions (time-gated).
 
 **Next actions (unblocked):**
 1. ~~Refresh `docs/31-roadmap.md` to mark completed v0.2 items and record v0.1.0
@@ -193,11 +235,10 @@ build logs, cancel cleanup, and Siren acceptance. Details in `docs/07`;
    `docs/19`).
 2. ~~Run/update `make upgrade-rehearsal` against the published v0.1.0 chart
    (kind)~~ Done loop 862; second-host rehearsal waits on hardware.
-3. v0.2.0 release prep is **done** (`cefcf63` + `0daff6d`, CI green, live
-   upgrade rehearsal passed). Next step: tag `v0.2.0` / run Release workflow /
-   verify bundle + `make ghcr-rehearsal` — pending owner go-ahead. Blocked
-   remaining v0.2 validation: second-host upgrade rehearsal, multi-node/HA +
-   Postgres HA operator choice, operator leader election.
+3. v0.2.0 release candidate is **ready** (`cefcf63`/`0daff6d` + HA commit
+   `8a0053a`; CI/Images green; kind + second-host upgrade rehearsals passed;
+   multi-node/HA validated loop 866). Next step: tag `v0.2.0` / run Release
+   workflow / verify bundle + `make ghcr-rehearsal` — pending owner go-ahead.
 4. Optional: fresh-host PHP validation on Hetzner (v0.3 preview); upstream
    Redis-backed Reverb presence; Siren PR #1 is still open with preview ready
    (`siren:manual-23`) — merge/close when desired (merge triggers the verified
@@ -6083,7 +6124,8 @@ vertical slice.
 2. **Publicly trusted ACME issuer.** The cert-manager bridge ships and was
    verified with a local CA ClusterIssuer; a public ACME issuer still needs a
    real domain/DNS.
-3. **Multi-node / HA validation.** Single-node kind today.
+3. ~~**Multi-node / HA validation.**~~ Done loop 866: 3-node embedded-etcd
+   k3s + CNPG 3 instances + operator leader election + failover drills.
 4. ~~**GitHub Actions billing.**~~ Resolved in loop 826 by making the
    repository public (Apache-2.0): CI and Images workflows run on the free
    public tier and CI passed on `main`.
@@ -6673,7 +6715,8 @@ vertical slice.
    429; GitLab 434/436, Bitbucket 435/436).
 8. **Shared `ReverbCluster` CRD** — blocked until `laravel-rust-reverb` gains
    Redis-backed presence (ADR-0006).
-9. **Multi-node/HA validation** — blocked on a second node (~9 GB).
+9. ~~**Multi-node/HA validation**~~ — done loop 866 (3-node embedded-etcd k3s
+   + CNPG 3 instances + operator leader election + failover drills).
 10. **Deployment/registry decisions** — local OCI publish and cosign signing
    are verified (loops 510/514); a public registry, keyless signing, and the
    first real install still need the hosting decision.
