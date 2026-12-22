@@ -202,7 +202,7 @@ pub fn sync_database_aliases_for_runtime(
         if had_derived_connection {
             env.insert("DB_CONNECTION".to_string(), String::new());
         }
-        env.entry("DB_CONNECTION".to_string()).or_insert_with(String::new);
+        env.entry("DB_CONNECTION".to_string()).or_default();
     }
 
     sync_aliases(env, &previous, &next);

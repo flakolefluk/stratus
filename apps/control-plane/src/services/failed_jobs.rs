@@ -149,13 +149,12 @@ impl FailedJobs {
         let pod = list
             .items
             .into_iter()
-            .filter(|pod| {
+            .find(|pod| {
                 pod.status
                     .as_ref()
                     .and_then(|status| status.phase.as_deref())
                     .is_some_and(|phase| phase == "Running")
             })
-            .next()
             .ok_or_else(|| {
                 format!("no running app pod for `{environment}`; retrying failed jobs needs a running environment")
             })?;
