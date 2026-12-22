@@ -139,6 +139,14 @@
 - [x] Staged config, sealed snapshots, doctor rules, previews.
 - [x] Managed Postgres/MySQL/Valkey/queues/buckets/backups/Reverb.
 - [x] Read replicas, PITR, restores, verify, clone, schedules, metrics sidecars.
+- [x] Fresh-host PHP/Laravel acceptance on published v0.2.0 (loop 868):
+  temporary Hetzner cpx32 with public Let's Encrypt TLS, managed Postgres/
+  Valkey + Horizon, scheduler, FPM + Octane zero-downtime deploys, rollback,
+  scale-to-zero wake (11.82s), previews + DB branch refresh/delete, Reverb env
+  injection, logs/usage. Findings to fix before v0.3 support: build-time
+  `.env` quoting for values with spaces, failed-jobs exec container/`pods/exec`
+  RBAC on Kubernetes 1.37, `helm --wait` on the WaitForFirstConsumer build-cache
+  PVC, and stale `docs/30` statuses.
 - [x] Multi-node HA: validated on a 3-node k3s embedded-etcd cluster with
   bundled CNPG `postgres.instances=3`, control-plane/gateway/operator/mcp
   replicas=2, PDBs/topology spread, operator leader election, and Postgres/

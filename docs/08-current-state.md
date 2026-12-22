@@ -1,26 +1,83 @@
 # Current state and session handoff
 
-> Snapshot: **2026-12-22** (loop 867). Local kind + live Hetzner host validation environment.
+> Snapshot: **2026-12-22** (loop 868). Local kind + live Hetzner host validation environment.
 > This file is the source of truth for resuming work after a context
 > compaction or a machine restart.
 >
 > **Compaction handoff:** no in-flight work. **`v0.2.0` is released** —
 > annotated tag `v0.2.0` on `9157f9d2`, Release workflow `51055278907`
 > success, GitHub Release `https://github.com/flakolefluk/stratus/releases/tag/v0.2.0`
-> with 7 assets. Downloaded bundle verified offline (`verify-release.py`
-> with expected tag/commit); GHCR `0.2.0` chart + five image digests match the
-> manifest; `make ghcr-rehearsal` passed (keyless signatures + SBOM verified,
-> digest-pinned install, `/up` 200, `/api/health` 200 version `0.2.0`).
-> `v0.2.0` includes `cefcf63`/`0daff6d` release prep and HA/leader-election
-> commit `8a0053a`; second-host upgrade rehearsal (loop 865) and multi-node/HA
-> validation (loop 866) passed. All temporary servers/firewalls were deleted;
-> the Hetzner account has only `stratus-acceptance` running (original firewall
-> rules restored, no extra Primary IPs/volumes/snapshots/networks; it still
-> runs the verified pre-release acceptance build `f08b7f2`). Local disk
-> ~5.6 GiB free; host root ~11 GiB free (71% used, node `DiskPressure=False`);
-> no preview build Jobs. See **v0.2.0 release published**, **Second-host
-> upgrade rehearsal and multi-node/HA validation**, and **Next actions**
-> below.
+> with 7 assets; bundle verified offline, GHCR digests match, `make
+> ghcr-rehearsal` passed. **Fresh-host PHP/Laravel acceptance on published
+> v0.2.0 passed** (loop 868) on a temporary Hetzner cpx32 host: keyless chart/
+> image verification, fresh install, public Let's Encrypt TLS, managed
+> Postgres/Valkey + Horizon, scheduler, FPM + Octane deploys with zero-downtime
+> samples, rollback, scale-to-zero wake (11.82s), preview + DB branch refresh/
+> delete, Reverb env injection, logs/usage. Three fresh-host findings to fix
+> before v0.3 support: build-time `.env` values with spaces are unquoted;
+> failed-jobs API exec fails on multi-container managed DB pods / `pods/exec`
+> RBAC on k8s 1.37; `helm --wait` blocks on the tenant `WaitForFirstConsumer`
+> build-cache PVC. All temporary servers/firewalls were deleted; the Hetzner
+> account has only `stratus-acceptance` running (original firewall rules,
+> no extra Primary IPs/volumes/snapshots/networks; it still runs the verified
+> pre-release acceptance build `f08b7f2`). Local disk ~5.2 GiB free; host root
+> ~11 GiB free (71% used, node `DiskPressure=False`); no preview build Jobs.
+> See **Fresh-host PHP/Laravel acceptance**, **v0.2.0 release published**,
+> and **Next actions** below.
+
+## Fresh-host PHP/Laravel acceptance on published v0.2.0 (2026-12-22, loop 868)
+
+- Provisioned temporary Hetzner cpx32 `stratus-php-probe` (fsn1, Ubuntu
+  24.04.5, 4 vCPU/8 GB/160 GB, IPv4 `5.75.231.159`) with temporary firewall;
+  k3s v1.37.4+k3s1, Helm 3.22.2, cosign 3.1.7; verified published v0.2.0 OCI
+  chart `sha256:1b777ff2…` + five release images keyless on the host and
+  installed chart/images pinned by digest with ACME HTTP-01 (`stratus-acme`,
+  traefik). Fresh install: 8 pods Running, console Let's Encrypt TLS
+  (`/up` 200 `ssl_verify_result=0`), auth 401/200, `/api/health` version
+  `0.2.0`, bootstrap admin token created.
+- PHP acceptance: app `php-acceptance` (`php-laravel`, repository
+  `flakolefluk/stratus`, branch `main`, `root_directory=deploy/images/php/fixtures/stock-laravel`),
+  build-plan base `ghcr.io/flakolefluk/stratus/php:8.6-fpm-trixie`, managed
+  Postgres `php-acceptance-db`, managed Valkey `php-acceptance-cache`, Horizon
+  queue `php-acceptance-queue`, environment `production` on
+  `php-acceptance.apps.5-75-231-159.sslip.io` (512Mi, scheduler, auto APP_KEY).
+  Doctor 0 blockers / 1 warning / 3 info; runtime php-laravel 8.6 fpm.
+  - Build finding: `APP_NAME=PHP Acceptance` broke Composer post-autoload
+    (`Failed to parse dotenv file… [PHP Acceptance]`); with `PHPAcceptance`
+    deploy 2 succeeded in 65s (`manual-2`, digest `sha256:a4241765…`).
+  - Public app TLS (Let's Encrypt), `/up` 200, `/` 200, `/fixture` laravel
+    13.48.0 / php 8.6.1 / release `realhost-v1` / db_ok / migrations 4 /
+    config_cached / storage_writable / queue_connection redis / horizon true;
+    deployment + environment log endpoints 200.
+  - Scheduler CronJob on `manual-2` ran; event `scheduler` recorded.
+  - Horizon processed `realhost-job`; `fixture:fail` produced `failed_jobs=1`;
+    failed-jobs API failed with 503 WebSocket upgrade 403 (then 400 after a
+    temporary `pods/exec` get rule; managed DB pods have postgres+exporter
+    containers); retried via command `php artisan queue:retry all` → event
+    `realhost-fail-retried`, failed_jobs 0.
+  - FPM redeploy v2: 62/62 `/up` 200; rollback to release 2 succeeded in 12s;
+    Octane (`OCTANE_WORKERS=7`): doctor workers 7 override, deploy 5 in 80s,
+    85/85 `/up` 200, pod log `octane workers=7 (override)`, release
+    `realhost-octane-v3`.
+  - Scale-to-zero: CR patch scheduler=false/replicas=0/scaleToZero/sleep 5;
+    0 pods; first `/up` 200 in 11.82s, pod ready, `/fixture` intact.
+  - Preview PR #1 (branch main, database_branch): auto-built deployment 6 in
+    24s, ready, Let's Encrypt host `/up` 200, `/fixture` release
+    `preview-pr-1` with main events; preview-only event isolated from
+    production; DB refresh replaced branch and reset events; delete preview
+    204, host 404, derived env/pod gone.
+  - Reverb injection: attached `production-reverb`, 12 `REVERB_*`/`PUSHER_*`
+    env vars on the production pod; stock fixture lacks `laravel/reverb` so
+    the Reverb process pod was not ready; detached cleanly. PHP Reverb E2E
+    remains kind-verified (loops 794/795/820).
+  - Cleanup: app deleted 204 (cascade); temporary server + firewall deleted;
+    only `stratus-acceptance` remains; acceptance host healthy (console/Siren
+    production/preview 200).
+- Next v0.3 work: fix the three findings (quote build-time `.env` values; set
+  failed-jobs exec container + `pods/exec` RBAC; document/fix `helm --wait`
+  with the WaitForFirstConsumer build-cache PVC), refresh stale `docs/30`
+  statuses, then remaining v0.3 scope (cost model refinements, audit/usage
+  export at scale/retention tiers) and v0.3 release prep.
 
 ## v0.2.0 release published (2026-12-22, loop 867)
 
@@ -259,10 +316,13 @@ build logs, cancel cleanup, and Siren acceptance. Details in `docs/07`;
 3. ~~v0.2.0 release~~ **Released 2026-12-22** (tag `v0.2.0` on `9157f9d2`,
    Release workflow `51055278907`, bundle + GHCR digests + `make
    ghcr-rehearsal` verified; loop 867).
-4. Optional: fresh-host PHP validation on Hetzner (v0.3 preview); upstream
-   Redis-backed Reverb presence; Siren PR #1 is still open with preview ready
-   (`siren:manual-23`) — merge/close when desired (merge triggers the verified
-   push deploy).
+4. ~~Fresh-host PHP validation on Hetzner (v0.3 preview)~~ Done loop 868
+   with three findings to fix before v0.3 support (build `.env` quoting,
+   failed-jobs exec container/RBAC, `helm --wait` build-cache PVC). Then
+   remaining v0.3 scope: cost-model refinements, audit/usage export/retention
+   tiers. Upstream Redis-backed Reverb presence; Siren PR #1 is still open
+   with preview ready (`siren:manual-23`) — merge/close when desired (merge
+   triggers the verified push deploy).
 5. When the Hetzner host is no longer needed, delete the server + Primary IPv4
    and revoke Hetzner/GitHub/Stratus tokens.
 

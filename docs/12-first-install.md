@@ -323,6 +323,12 @@ For private images, create the pull secret and set
 `imagePullSecrets` through the environment registry API after the console is up,
 or add the secret to the default ServiceAccount before installing.
 
+On a fresh bundled install, `helm upgrade --install --wait` can block until the
+timeout because the tenant `stratus-build-cache` PVC is
+`WaitForFirstConsumer` and stays `Pending` until the first build Job mounts it.
+Install without `--wait` (as `deploy/install/k3s.sh` does) and wait for the
+Deployments, or pre-bind that PVC before using `--wait`.
+
 ## 8. Verify
 
 ```sh

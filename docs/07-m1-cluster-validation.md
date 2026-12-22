@@ -15609,3 +15609,121 @@ dependency graph and the build-dir ended up in the image layer.
   control-plane with the `release.yml@refs/tags/v0.2.0` identity.
 - The Hetzner acceptance host was not touched; it still runs the verified
   pre-release acceptance build (`f08b7f2` digest) and Siren production/preview.
+
+## Fresh-host PHP/Laravel acceptance on published v0.2.0 (2026-12-22, loop 868)
+
+Provisioned a temporary Hetzner cpx32 `stratus-php-probe` (fsn1, Ubuntu
+24.04.5, 4 vCPU / 8 GB / 160 GB, IPv4 `5.75.231.159`) with a temporary
+firewall (SSH owner IP + public 80/443), installed k3s v1.37.4+k3s1
+(`pod-max-pids=512`, bundled Zot containerd mirror), Helm 3.22.2, and cosign
+3.1.7. Verified the published v0.2.0 OCI chart (`sha256:1b777ff2…`) and all
+five release images keyless on the host with the release-tag identity, then
+installed the chart pinned by digest with all five image digests from the
+v0.2.0 release manifest, ACME HTTP-01 (`stratus-acme`, ingressClass traefik),
+bundled CNPG/Valkey/Zot/BuildKit.
+
+**Fresh v0.2.0 install:** 8 pods Running (`buildkit`, `control-plane`,
+`gateway`, `mcp`, `operator`, `postgres-1`, `registry`, `valkey-0`), console
+`Certificate` Ready with **Let's Encrypt** TLS, public
+`https://console.apps.5-75-231-159.sslip.io/up` 200 (`ssl_verify_result=0`),
+`/api/health` 401 without a token and 200
+`{"status":"ok","database":true,"organizations":0,"version":"0.2.0"}` with
+the bootstrap admin token (`POST /api/tokens` while the token table was
+empty). **Finding:** `helm upgrade --install --wait` timed out after 10m
+(release status `pending-install`) because the tenant
+`default/stratus-build-cache` PVC is `WaitForFirstConsumer` and stays Pending
+until the first build Job mounts it; all workloads were healthy. Re-running
+`helm upgrade` without `--wait` marked the release deployed (revision 2).
+
+**PHP/Laravel acceptance:** created org `php-acceptance`, app
+`php-acceptance` (`runtime=php-laravel`, repository `flakolefluk/stratus`,
+branch `main`, `root_directory=deploy/images/php/fixtures/stock-laravel`).
+Build plan resolved `FROM ghcr.io/flakolefluk/stratus/php:8.6-fpm-trixie`,
+deploy `php artisan migrate --force`, `config_cache=false`. Created managed
+Postgres `php-acceptance-db` (1 GiB), managed Valkey `php-acceptance-cache`
+(256 MB), environment `production` on
+`php-acceptance.apps.5-75-231-159.sslip.io` (512 MiB, scheduler enabled,
+resources `[php-acceptance-db, php-acceptance-cache]`, env `APP_ENV`,
+`APP_DEBUG=false`, `FIXTURE_RELEASE`, `QUEUE_CONNECTION=redis`,
+`CACHE_STORE=redis`, `SESSION_DRIVER=database`, `PHP_VERSION=8.6`,
+`PHP_RUNTIME=fpm`, `LOG_CHANNEL=stderr`, `HORIZON_MAX_PROCESSES=1`, auto
+`APP_KEY`), and Horizon queue `php-acceptance-queue` (`command=["php","artisan","horizon"]`,
+1..2 workers). Doctor: 0 blockers / 1 warning (`local_filesystem`) / 3 info;
+runtime summary `php-laravel`, PHP 8.6, FPM, deploy/health/schedule/queue
+defaults correct.
+
+- **Finding — build-time `.env` quoting:** first deploy failed
+  `build_failed` in 31s: with `APP_NAME=PHP Acceptance` the generated
+  Dockerfile wrote `'APP_NAME=PHP Acceptance'` to `/workspace/.env`, and
+  Composer's post-autoload `php artisan package:discover` failed with
+  `Failed to parse dotenv file. Encountered unexpected whitespace at [PHP
+  Acceptance]`. Workaround: `APP_NAME=PHPAcceptance`; deploy 2 succeeded in
+  65s (`php-acceptance:manual-2`, digest `sha256:a4241765…`). Fix needed:
+  quote/escape build-time `.env` values in the generated PHP Dockerfile.
+- **Public app TLS:** `Certificate` issued by Let's Encrypt in ~27s; public
+  `https://php-acceptance.apps.5-75-231-159.sslip.io/up` 200
+  (`ssl_verify_result=0`), `/` 200, `/fixture` 200:
+  `{"framework":"laravel","laravel":"13.48.0","php":"8.6.1","release":"realhost-v1","app_env":"production","app_debug":false,"config_cached":true,"db_ok":true,"migrations":4,"events":["scheduler"],"failed_jobs":0,"queue_connection":"redis","horizon":true,"storage_writable":true}`.
+  Deployment logs (`GET /api/deployments/2/logs`) and environment logs
+  (`GET /api/environments/production/logs`) returned 200
+  (`php-entrypoint: rendered 27 environment value(s) into /workspace/.env`).
+- **Scheduler:** `scheduleWakeTimes=["* * * * *"]`, `schedule_next_wake_at`
+  set, CronJob `production-scheduler` on image `manual-2`, scheduled Job
+  Complete, event `scheduler` recorded.
+- **Horizon/queue/failed jobs:** `php artisan fixture:queue --name
+  realhost-job` processed (`events` includes `realhost-job`);
+  `fixture:fail --name realhost-fail` produced `failed_jobs=1`.
+  **Finding:** `GET /api/environments/production/failed-jobs` returned 503
+  `failed to upgrade to a WebSocket connection: failed to switch protocol:
+  403 Forbidden`; adding a temporary `get` on `pods/exec` to the control-plane
+  ClusterRole changed it to 400 Bad Request (managed DB pods run two
+  containers `postgres`+`exporter` while `AttachParams` omits the container,
+  and WebSocket exec RBAC needs checking on Kubernetes 1.37). Retried via
+  command `php artisan queue:retry all` → event `realhost-fail-retried`,
+  `failed_jobs=0`. Fix needed: set the exec container and align
+  `pods/exec` RBAC.
+- **Zero-downtime FPM redeploy + rollback:** deploy 3 (`FIXTURE_RELEASE=realhost-v2`)
+  succeeded in 57s with **62/62** `/up` samples 200; `/fixture` reported
+  `release=realhost-v2`. Rollback to release 2 (deployment 4) succeeded in
+  12s; `/fixture` reported `release=realhost-v1`.
+- **Octane:** updated env `PHP_RUNTIME=octane`, `OCTANE_WORKERS=7`; doctor
+  reported `server=octane`, `octane_workers=7` (`override`); deploy 5
+  succeeded in 80s with **85/85** `/up` samples 200; pod log
+  `php-entrypoint: octane workers=7 (override)` / `INFO Server running`;
+  `/fixture` reported `release=realhost-octane-v3`.
+- **Scale-to-zero:** patched the Environment CR (`scheduler=false`,
+  `replicas=0`, `scaleToZero=true`, `sleepTimeoutSeconds=5`; API `replicas`
+  is staged for the next deploy, so used the same direct CR patch as loop
+  801); 0 pods, then the first `/up` returned 200 in **11.82s**, pod ready 1,
+  `/fixture` still Octane; restored.
+- **Preview:** created preview PR #1 (branch `main`, `database_branch=true`,
+  host `pr-1.apps.5-75-231-159.sslip.io`, `FIXTURE_RELEASE=preview-pr-1`):
+  auto-built/deployed deployment 6 in 24s, status `ready`, derived env
+  `php-acceptance-pr-1`, Let's Encrypt host `/up` 200, `/fixture` reported
+  `release=preview-pr-1` with main DB events; a preview-only event stayed in
+  the branch (production did not see it); database refresh created
+  `stratus_pr_1_1797946152039` and dropped the previous branch with events
+  reset; deleting the preview returned 204, host 404, derived env/pod gone,
+  branch drop Job Complete.
+- **Reverb injection:** attached `production-reverb` on
+  `ws.apps.5-75-231-159.sslip.io`; Reverb CR/Deployment/Service created and
+  production pod env had all 12 `REVERB_*`/`PUSHER_*` values. The stock
+  Laravel fixture has no `laravel/reverb` package, so the Reverb process pod
+  was not ready; detached cleanly. PHP Reverb E2E remains verified on kind
+  (loops 794/795/820).
+- **Usage/logs:** `GET /api/usage/environments` returned the production row
+  and boundary metadata; deployment and environment log endpoints returned
+  200.
+
+**Cleanup:** deleted app `php-acceptance` (204; cascade removed environments,
+resources, queue, preview/reverb, secrets; only completed command/branch pods
+remained on the throwaway host), deleted the temporary server and firewall,
+and verified only `stratus-acceptance` server/firewall/Primary IPs remain and
+no volumes/snapshots/networks exist. Acceptance host unchanged and healthy
+(console/Siren production/preview 200).
+
+**Follow-ups from this acceptance (before v0.3 support):** quote/escape
+build-time `.env` values; fix failed-jobs exec container + `pods/exec` RBAC;
+document or fix `helm --wait` with the `WaitForFirstConsumer` build-cache PVC;
+refresh stale `docs/30` support-matrix statuses. Remaining v0.3 scope after
+these fixes: cost-model refinements and audit/usage export/retention tiers.

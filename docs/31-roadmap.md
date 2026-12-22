@@ -2,7 +2,7 @@
 
 > Status-driven, not date-driven. Each item links to the loop that shipped it
 > where applicable. Blocked items need a decision, credentials, or hardware.
-> Last refreshed at loop 867 (2026-12-22) after the v0.1.0 release, the
+> Last refreshed at loop 868 (2026-12-22) after the v0.1.0 release, the
 > published v0.1.0 → v0.2 upgrade rehearsals (kind + real host), and the
 > multi-node/HA validation.
 
@@ -43,9 +43,10 @@ Shipped and verified:
   846-847).
 
 Optional follow-ups (not release blockers): public DNS-01 on an owner domain
-(needs domain + DNS credentials), a fresh-host PHP validation pass for the
-v0.3 preview, and re-installing the Hetzner acceptance host from the published
-v0.1.0 digests (it still runs the verified pre-release acceptance build). See
+(needs domain + DNS credentials), and re-installing the Hetzner acceptance
+host from the published v0.1.0/v0.2.0 digests (it still runs the verified
+pre-release acceptance build). Fresh-host PHP validation was completed in loop
+868 (with findings tracked under v0.3). See
 `docs/23-launch-checklist.md` and `docs/07-m1-cluster-validation.md`.
 
 ## v0.2 — ship it to a stranger
@@ -132,8 +133,20 @@ and multi-node/HA validation passed.
   `scripts/fleet-rehearsal.py`, capacity notes in docs/14; loop 764:
   `scripts/capacity-plan.py` + `docs/35-capacity-plan.md` for per-cluster
   apps/environments/previews sizing).
+- ~~Fresh-host PHP/Laravel acceptance on published v0.2.0.~~ Done loop 868
+  on a temporary Hetzner cpx32 host: keyless chart/image verification, public
+  Let's Encrypt TLS, managed Postgres/Valkey + Horizon, scheduler, FPM +
+  Octane zero-downtime deploys, rollback, scale-to-zero wake (11.82s), preview
+  + DB branch refresh/delete, Reverb env injection, logs/usage. Three findings
+  to fix before v0.3 support: quote/escape build-time `.env` values; set
+  failed-jobs exec container + `pods/exec` RBAC on Kubernetes 1.37;
+  document/fix `helm --wait` with the WaitForFirstConsumer build-cache PVC.
+  Refresh stale `docs/30` support-matrix statuses.
 - Cost model refinements (compute/storage/request pricing, invoices optional).
 - Audit/usage export to customer buckets at scale; retention tiers.
+- v0.3 release prep (version bump 0.3.0, release notes/CHANGELOG, CI, tag/
+  Release — owner go-ahead) after the fresh-host findings and remaining polish
+  items are closed.
 
 ## v1.0 — stable contracts
 

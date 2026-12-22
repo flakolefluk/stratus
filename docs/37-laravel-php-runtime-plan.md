@@ -1,6 +1,11 @@
 # Laravel PHP runtime support — plan
 
-> **Status: in development for v0.3 (second runtime). Owner enabled PHP
+> **Status: fresh-host acceptance on published v0.2.0 passed (loop 868, temporary
+> Hetzner cpx32) with three findings to fix before v0.3 support: build-time
+> `.env` values with spaces are unquoted; failed-jobs API exec fails on
+> multi-container managed DB pods / `pods/exec` RBAC on Kubernetes 1.37;
+> `helm --wait` blocks on the tenant `WaitForFirstConsumer` build-cache PVC.
+> Still in development for v0.3 (second runtime). Owner enabled PHP
 > development on 2026-12-16 ahead of the real-host Rust install (ADR-0011).
 > Phase 0 (runtime abstraction) shipped in loop 780: `php-laravel.yaml`,
 > `RuntimeKind`/`BuildRuntime::LaravelPhp` with a PHP Dockerfile seam,
@@ -679,7 +684,11 @@ runtime spec, assert HTTP 200 + `/up`, logs, env/db/redis/reverb injection,
 migration, worker job, scheduler run, preview deploy, rollback, scale-to-zero
 wake, and capacity-plan accounting. Wire the fixture into CI when Actions
 billing is restored or a local CI target is available. Keep Siren/Laravel Rust
-acceptance untouched.
+acceptance untouched. **Real-host run completed in loop 868** on published
+v0.2.0 (Hetzner cpx32): Let's Encrypt console/app/preview TLS, managed
+Postgres/Valkey + Horizon, scheduler, FPM + Octane zero-downtime deploys,
+rollback, scale-to-zero wake (11.82s), preview + DB branch refresh/delete,
+Reverb env injection, logs/usage; findings and fixes listed at the top.
 
 ## 8. Work breakdown (loop-sized slices)
 
