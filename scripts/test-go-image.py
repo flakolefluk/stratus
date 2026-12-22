@@ -174,7 +174,72 @@ def main() -> int:
     check("scripts/build-go-image.sh" in readme, "Go image README documents local build script")
     check("1.27-trixie" in images_readme and "deploy/images/go" in images_readme, "deploy/images README lists Go image")
 
-    print("ok: go base image matches fixture, runtime spec, workflow, local path, and release plumbing")
+    # Phase 4 committed fixture app snapshot.
+    app = IMAGE_DIR / "fixtures" / "laravel-go-app"
+    go_mod = (app / "go.mod").read_text()
+    check("module app" in go_mod, "Go fixture module name")
+    check("go 1.27" in go_mod, "Go fixture go directive")
+    check("require go.laravel.com v0.5.0" in go_mod, "Go fixture pins go.laravel.com v0.5.0")
+    check((app / "go.sum").is_file(), "Go fixture ships go.sum")
+    main_go = (app / "main.go").read_text()
+    check("laravel.Run(bootstrap.Options())" in main_go, "Go fixture main runs the app")
+    bootstrap = (app / "bootstrap" / "app.go").read_text()
+    check('Health: "/up"' in bootstrap, "Go fixture health route /up")
+    check("postgres.Driver" in bootstrap, "Go fixture production driver is Postgres")
+    check("sqlite.Driver" not in bootstrap, "Go fixture keeps SQLite test-only")
+    check("migrations.All" in bootstrap and "commands.All" in bootstrap, "Go fixture registers migrations/commands")
+    check("commands.Schedule" in bootstrap, "Go fixture registers schedule")
+    routes_web = (app / "routes" / "web.go").read_text()
+    routes_api = (app / "routes" / "api.go").read_text()
+    check('route.Get("/", fixture.Index)' in routes_web, "Go fixture / route")
+    check('route.Get("/fixture", fixture.Show)' in routes_web, "Go fixture /fixture route")
+    check('route.Get("/version", version)' in routes_api, "Go fixture /api/version route")
+    handler = (app / "handlers" / "fixture" / "fixture.go").read_text()
+    check('"framework"' in handler and '"laravel-go"' in handler, "Go fixture /fixture reports framework")
+    for field in [
+        '"laravel"',
+        '"go"',
+        '"release"',
+        '"app_env"',
+        '"app_debug"',
+        '"app_url"',
+        '"queue_connection"',
+        '"cache_store"',
+        '"session_driver"',
+        '"scheduler"',
+        'payload["db_ok"]',
+        'payload["migrations"]',
+        'payload["events"]',
+        'payload["failed_jobs"]',
+    ]:
+        check(field in handler, f"Go fixture /fixture reports {field}")
+    migrations = (app / "database" / "migrations" / "migrations.go").read_text()
+    check("create_cache_table" in migrations and "create_jobs_table" in migrations, "Go fixture framework migrations")
+    check("create_sessions_table" in migrations, "Go fixture sessions migration")
+    check("create_fixture_events_table" in migrations, "Go fixture fixture_events migration")
+    check(
+        "schema.Create(ctx, \"fixture_events\"" in (app / "database" / "migrations" / "2026_12_22_000000_create_fixture_events_table.go").read_text(),
+        "Go fixture creates fixture_events table",
+    )
+    schedule = (app / "commands" / "schedule.go").read_text()
+    check('s.Command("fixture:heartbeat").EveryMinute()' in schedule, "Go fixture schedule registers heartbeat")
+    heartbeat = (app / "commands" / "heartbeat.go").read_text()
+    check('Name() string        { return "fixture:heartbeat" }' in heartbeat, "Go fixture heartbeat command")
+    check("fixture_events" in heartbeat, "Go fixture heartbeat writes fixture_events")
+    tests = (app / "tests" / "tests.go").read_text()
+    check("sqlite::memory:" in tests and "sqlite.Driver" in tests, "Go fixture tests use SQLite")
+    feature = (app / "tests" / "feature" / "fixture_test.go").read_text()
+    check("TestHealthAndIndexRespond" in feature, "Go fixture health/index test")
+    check("TestFixtureReportsDatabaseQueueSchedulerAndEnv" in feature, "Go fixture reports test")
+    check("TestHeartbeatCommandRecordsAnEvent" in feature, "Go fixture heartbeat test")
+    check("TestVersionEndpointReportsGoAndFramework" in feature, "Go fixture version test")
+    fixtures_readme = (app / "README.md").read_text()
+    check("go.laravel.com v0.5.0" in fixtures_readme, "Go fixture README pins framework version")
+    docs_plan = (ROOT / "docs" / "39-laravel-go-runtime-plan.md").read_text()
+    check("deploy/images/go/fixtures/laravel-go-app" in docs_plan, "docs/39 references the Go fixture")
+    check("Phase 4" in docs_plan, "docs/39 records Phase 4")
+
+    print("ok: go base image and fixture match runtime spec, workflow, local path, and release plumbing")
     return 0
 
 

@@ -1,6 +1,6 @@
 # Current state and session handoff
 
-> Snapshot: **2026-12-22** (loop 876). Local kind + live Hetzner host validation environment.
+> Snapshot: **2026-12-22** (loop 877). Local kind + live Hetzner host validation environment.
 > This file is the source of truth for resuming work after a context
 > compaction or a machine restart.
 >
@@ -19,13 +19,43 @@
 > ADR-0013): loop 873 shipped **Phase 0 runtime abstraction**; loop 874 shipped
 > **Phase 1 Go base image**; loop 875 shipped **Phase 2 Go build plan +
 > generated Dockerfile**; loop 876 shipped **Phase 3 Go deploy lifecycle
-> wiring**; next candidate is **Phase 4 Go committed fixture + live
-> build/deploy** (`docs/39`). Blocked: public DNS-01 creds, real-cloud metadata
-> denial, upstream Reverb Redis presence, Terraform provider release/listing,
-> time-gated vulnerability exceptions. See **Laravel Go runtime Phase 3**,
-> **Laravel Go runtime Phase 2**, **Laravel Go runtime Phase 1**,
-> **Laravel Go runtime Phase 0**, **Laravel Go runtime plan (v0.4)**, and
-> **Next actions** below.
+> wiring**; loop 877 shipped **Phase 4 committed Go fixture + live
+> build/deploy/rollback/scale-to-zero wake**; next candidate is **Phase 5 Go
+> queues and workers** (`docs/39`). Blocked: public DNS-01 creds, real-cloud
+> metadata denial, upstream Reverb Redis presence, Terraform provider
+> release/listing, time-gated vulnerability exceptions. See **Laravel Go
+> runtime Phase 4**, **Laravel Go runtime Phase 3**, **Laravel Go runtime
+> Phase 2**, **Laravel Go runtime Phase 1**, **Laravel Go runtime Phase 0**,
+> **Laravel Go runtime plan (v0.4)**, and **Next actions** below.
+
+## Laravel Go runtime Phase 4 fixture + live build/deploy (2026-12-22, loop 877)
+
+- **Fixture:** `deploy/images/go/fixtures/laravel-go-app` pins
+  `go.laravel.com v0.5.0` (go.mod/go.sum), `/up`, `/`, `/fixture` (Go/framework
+  versions, release, env, DB/migrations/events/failed_jobs, queue/cache/session,
+  scheduler), `/api/version`; framework cache/jobs/sessions migrations plus
+  `fixture_events`; `fixture:heartbeat` command scheduled every minute;
+  SQLite-backed tests (SQLite driver appended only in `tests.New`; production
+  bootstrap registers Postgres only so the Go build does not download
+  `modernc.org/sqlite`). `scripts/test-go-image.py` snapshot-checks the fixture;
+  fixtures README and `deploy/images/go/README.md` updated.
+- **Live kind proof:** throwaway `loop877-go` (`laravel-go`, local git daemon
+  commit `af65ef4`) + external Postgres `loop877-db`/Valkey
+  `loop877-cache` + env `loop877-prod`: in-cluster build deployment 415
+  succeeded with default `/usr/local/bin/app migrate --force` (4 migrations,
+  tables present); HTTP/HTTPS `/up` 200; `/fixture` reported framework
+  `laravel-go`, laravel `0.5.0`, go `go1.27.5`, `db_ok=true`, migrations 4,
+  queue/cache `redis`, session `database`; deployment logs 200. Zero-downtime
+  `FIXTURE_RELEASE` v1→v2 deployment 416 (496 v1 200s then 17 v2 200s, zero
+  non-200), rollback to release 415 (53 v2 then 9 v1 200s, zero non-200),
+  scale-to-zero (`sleep_timeout_seconds=30`) to 0 pods then first `/up` 200 in
+  13s. Cleanup 204; DB dropped, Valkey db 6 flushed, Zot loop877 manifests
+  deleted (catalog `[siren, stratus/buildkit, stratus/go, stratus/php,
+  stratus/rust]`), temp files/caches removed; 6 default pods, 0 Jobs/CronJobs,
+  health 200, staging HTTP/HTTPS 200, host disk **5.4 GiB** free `/` (kind node
+  **4.8 GiB** free; first build failed on node disk full, fixed by test-only
+  SQLite + `crictl rmi --prune`). `/tmp/stratus-cli` is absent; build it via
+  watchdog if a loop needs the CLI. Next: Phase 5 queues/workers (`docs/39`).
 
 ## Laravel Go runtime Phase 3 deploy lifecycle wiring (2026-12-22, loop 876)
 
@@ -511,8 +541,9 @@ build logs, cancel cleanup, and Siren acceptance. Details in `docs/07`;
    ~~v0.4 Phase 0 (Laravel Go runtime abstraction)~~ done loop 873;
    ~~v0.4 Phase 1 (Go base image)~~ done loop 874; ~~v0.4 Phase 2 (Go build
    plan + generated Dockerfile)~~ done loop 875; ~~v0.4 Phase 3 (Go deploy
-   lifecycle wiring)~~ done loop 876. Next: v0.4 Phase 4 (committed Go fixture
-   + live build/deploy; `docs/39`).
+   lifecycle wiring)~~ done loop 876; ~~v0.4 Phase 4 (committed Go fixture +
+   live build/deploy/rollback/scale-to-zero wake)~~ done loop 877. Next: v0.4
+   Phase 5 (Go queues and workers; `docs/39`).
    Upstream Redis-backed Reverb presence; Siren PR #1 is still open with
    preview ready (`siren:manual-23`) — merge/close when desired (merge
    triggers the verified push deploy).
@@ -526,7 +557,9 @@ the manifest; `make ghcr-rehearsal` passed; fresh-host v0.2.0 PHP acceptance
 and fix verification recorded in loops 868-869; cost model, scaled exports,
 and retention tiers in loop 870; v0.3.0 release workflow `51100214893` success
 and acceptance host upgraded in loop 871; domain tests 64, control-plane tests
-401, docs-check and chart-check green.
+401, docs-check and chart-check green. Laravel Go fixture tests 4 +
+`test-go-image.py` and live kind build/deploy/rollback/scale-to-zero wake in
+loop 877 (host disk 5.4 GiB free).
 
 ## BuildKit cache reuse fix (2026-12-21, loop 859)
 

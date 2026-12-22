@@ -4,7 +4,8 @@
 > Phase 0 runtime abstraction shipped in loop 873; Phase 1 Go base image
 > shipped in loop 874; Phase 2 (build plan + generated Dockerfile) shipped in
 > loop 875; Phase 3 (deploy lifecycle wiring) shipped in loop 876; Phase 4
-> (committed fixture + live build/deploy) is next.
+> (committed fixture + live build/deploy) shipped in loop 877; Phase 5
+> (queues and workers) is next.
 > Laravel Go is beta: this plan targets Go 1.27+, module `go.laravel.com`,
 > starter `github.com/laravel/go` (0.x), framework `github.com/laravel/go-framework`
 > (latest tag `v0.5.0`, 2026-12-22). Pin fixtures and docs to tested versions;
@@ -108,7 +109,7 @@ live kind verification where applicable. Estimated total: **~16–24 loops**.
 | 1 | **Go base image** | **Shipped loop 874:** `deploy/images/go/Dockerfile` multi-stage (`golang:1.27-trixie` builder with NodeSource Node 26 + npm 12.2.3; `debian:trixie-slim` runtime with ca-certificates/tzdata/git, copied Go + Node toolchain, non-root 1000:1000, `/workspace` with `public`/`storage`, `GOTOOLCHAIN=local`, `CGO_ENABLED=0`); `scripts/build-go-image.sh` local/Zot/kind path; Images `go-base`/`go:1.27` matrix + SBOM/signing/Trivy; release manifest base-image key `go` in `assemble-release.sh`/`verify-release.py`/dry-run/control-plane pin parser; `scripts/test-go-image.py` snapshot checks. Built, smoked, pushed to local Zot and run in kind using the Zot tag. | 1–2 |
 | 2 | **Build plan + Dockerfile** | **Shipped loop 875:** multi-stage Laravel Go Dockerfile (`AS build`: `COPY --chown=1000:1000`, gated `npm ci`/`npm run build`, `CGO_ENABLED=0 go build -o app .`, cache mounts `/go/pkg/mod`, `/tmp/go-build`, `/home/app/.npm` with `uid=1000,gid=1000`, optional `npm_token` BuildKit secret, temporary non-secret Vite build `.env` removed before commit; `AS runtime`: copies only binary -> `/usr/local/bin/app`, `public/`, `storage/`); control-plane Go plans filter build env and declare `npm_token`; deploy/preview scheduling supply build env for Go; `STRATUS_BUILD_BASE_IMAGE_GO` + manifest pin; Go Dockerfile snapshots and build-plan tests; live build-plan + real docker build verified. | 2–3 |
 | 3 | **Deploy lifecycle wiring** | **Shipped loop 876:** `runtime_env_defaults` (`APP_ENV`/`APP_DEBUG`/`APP_URL` + Go `APP_BASE_PATH=/workspace`, `SERVER_HOST=0.0.0.0`, `SERVER_PORT=8080`, safe empty `DB_CONNECTION`) used by environment creation, previews, and deploy rollout; generated `APP_KEY` at creation + missing-`APP_KEY` 422 deploy preflight/doctor blocker (`./app key:generate --show`, honors pending env and `envFrom` secrets); managed/external/preview URL + `DB_*`/`REDIS_*` aliases and explicit `QUEUE_CONNECTION`/`CACHE_STORE`/`SESSION_DRIVER`/`BROADCAST_CONNECTION` passthrough verified; doctor runtime summary; tests. | 2 |
-| 4 | **Committed fixture + live build/deploy** | `deploy/images/go/fixtures/laravel-go-app` (minimal `go.laravel.com` app with `go.mod`/`go.sum`, `/up`, `/`, `/fixture` reporting Go/framework/DB/migrations/queue/scheduler/env; migrations; tests); in-cluster git build, default migrate, `/up` HTTP/HTTPS 200, logs, zero-downtime v1→v2 redeploy, rollback, scale-to-zero wake; cleanup. | 2–3 |
+| 4 | **Committed fixture + live build/deploy** | **Shipped loop 877:** `deploy/images/go/fixtures/laravel-go-app` (minimal `go.laravel.com v0.5.0` app with `go.mod`/`go.sum`, `/up`, `/`, `/fixture` reporting Go/framework/DB/migrations/events/failed-jobs/queue/cache/session/scheduler/env, SQLite-backed tests, framework + `fixture_events` migrations, `fixture:heartbeat` command and schedule); in-cluster git build, default `/usr/local/bin/app migrate --force`, `/up` HTTP/HTTPS 200, `/fixture` live DB/queue/cache reporting, logs, zero-downtime v1→v2 redeploy, rollback, scale-to-zero wake (13s); cleanup. | 2–3 |
 | 5 | **Queues and workers** | Default `/usr/local/bin/app queue:work --queue={queues}`; database/redis/sqs support; worker pod sizing/security/90s grace; `queue:restart` on deploy/rollback; failed-jobs list/retry via control-plane exec (verify container selection with Go pod); fixture queued job + failed job + retry; live with managed Valkey and Postgres. | 2 |
 | 6 | **Scheduler and wake capture** | Default `/usr/local/bin/app schedule:run`; runtime-aware `schedule:run`/`schedule:list`/`schedule:work` commands; deploy-time `schedule:list --json` parser → `scheduleWakeTimes` (verify JSON schema; fallback parser if needed); operator sleeping-env wake at due UTC cron; fixture scheduled task and sleeping-env wake; `OnOneRunner`/`WithoutOverlapping` + `UseCache("database")` doctor guidance. | 2 |
 | 7 | **Doctor rules + runtime summary** | Go-specific checks: missing/unsupported Go version, `APP_KEY`, `APP_DEBUG=true`, `SERVER_HOST` not `0.0.0.0`, `QUEUE_CONNECTION=database` with multiple replicas, `CACHE_STORE=memory` with scheduler locks, `FILESYSTEM_DISK=local` with uploads, `BROADCAST_CONNECTION=log` with Reverb attached, missing `go.laravel.com` dependency, package/lockfile build guidance; effective runtime summary on API/dashboard/CLI/MCP; negative fixtures; tests. | 1–2 |
@@ -134,16 +135,26 @@ live kind verification where applicable. Estimated total: **~16–24 loops**.
 4. ~~**Phase 3:** deploy lifecycle wiring — runtime env defaults (`APP_BASE_PATH`,
    `SERVER_*`, `APP_ENV`, `APP_DEBUG`), `APP_KEY` generation + missing-key 422
    preflight, resource env aliases, doctor summary~~ Done loop 876.
-5. **Phase 4 (next):** committed Laravel Go fixture + live in-cluster
-   git build/deploy, default migrate, `/up` HTTP/HTTPS, logs, zero-downtime
-   redeploy/rollback, and scale-to-zero wake.
+5. ~~**Phase 4:** committed Laravel Go fixture + live in-cluster git
+   build/deploy, default migrate, `/up` HTTP/HTTPS, logs, zero-downtime
+   redeploy/rollback, and scale-to-zero wake~~ Done loop 877.
+6. **Phase 5 (next):** queues and workers — default
+   `/usr/local/bin/app queue:work --queue={queues}`, database/redis/sqs
+   support, worker pod sizing/security/90s grace, `queue:restart` on
+   deploy/rollback, failed-jobs list/retry via control-plane exec, fixture
+   queued job + failed job + retry; live with managed Valkey and Postgres.
 
 ## 6. Decisions and risks
 
-- **Go module/tag drift:** the starter currently pins `go.laravel.com v0.4.0`
-   while the framework repo latest tag is `v0.5.0`. Fixtures pin an explicit
-  version and `go.sum`; tests assert the pinned version; document how to bump
-  the fixture. Do not auto-upgrade user apps.
+- **Go module/tag drift:** the committed fixture pins `go.laravel.com v0.5.0`
+  with `go.sum` (the current `laravel/go` `0.x` starter also pins v0.5.0);
+  `scripts/test-go-image.py` asserts the pin. To bump it, change `go.mod`, run
+  `go mod tidy` in the fixture directory, update the snapshot test, and run
+  `go test ./...`. Document breaking changes; do not auto-upgrade user apps.
+- **SQLite test-only dependency:** the fixture's production `bootstrap.Options`
+  registers only `postgres.Driver`; `tests.New` appends `sqlite.Driver` for
+  in-memory tests. Keep it that way so production builds do not download or
+  compile the large `modernc.org/sqlite` module and images stay small.
 - **Runtime id:** `laravel-go` matches `laravel-rust`; keep `php-laravel`
   unchanged for compatibility. Document the id in runtime specs/OpenAPI.
 - **Base image toolchain:** Go 1.27+ and Node 24/26; confirm Vite Plus (`vp`)

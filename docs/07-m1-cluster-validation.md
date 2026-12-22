@@ -16028,3 +16028,62 @@ Shipped `docs/39` Phase 3:
   - Cleanup: `DELETE /api/applications/loop876-go` **204**; app/env/secrets/CRs
     removed, apps `[siren]`, 6 Running pods, 0 Jobs/CronJobs, health 200,
     staging HTTP/HTTPS 200, disk **2.5 GiB** free on `/`.
+
+## Laravel Go runtime Phase 4 — fixture, live build/deploy, rollback, wake (loop 877)
+
+Shipped `docs/39` Phase 4:
+
+- **Committed fixture:** `deploy/images/go/fixtures/laravel-go-app` pins
+  `go.laravel.com v0.5.0` with `go.sum`; `GET /up`, `GET /` (release text),
+  `GET /fixture` (JSON: Go/framework versions, release, app env/debug/URL,
+  queue/cache/session config, scheduler description, DB ok, migrations,
+  fixture events, failed jobs), `GET /api/version`; framework migrations for
+  cache/jobs/sessions plus `fixture_events`; `fixture:heartbeat` command
+  scheduled every minute; SQLite-backed feature tests (`tests.New` appends
+  `sqlite.Driver` only in tests; production bootstrap registers Postgres only).
+  `scripts/test-go-image.py` snapshot-checks the fixture, routes, migrations,
+  schedule, tests, and docs; `deploy/images/go/README.md` and fixture README
+  document it.
+- **Live kind verification:** throwaway app `loop877-go` (`laravel-go`,
+  `git://host.docker.internal:9418/laravel-go-fixture.git`, commit `af65ef4`)
+  with external `loop877-db` (Postgres `loop877_go` on `stratus-postgres`) and
+  `loop877-cache` (Valkey db 6), environment `loop877-prod`
+  (`loop877.siren.local`, `FIXTURE_RELEASE=v1`, `QUEUE_CONNECTION=redis`,
+  `CACHE_STORE=redis`, `SESSION_DRIVER=database`, `memory_limit=256Mi`):
+  - In-cluster build deployed `host.docker.internal:5050/loop877-go:manual-415`
+    (deployment **415** succeeded, default deploy command
+    `/usr/local/bin/app migrate --force` ran 4 migrations: cache, cache_locks,
+    jobs/failed_jobs/job_batches/job_batch_jobs, sessions, migrations,
+    fixture_events); pod logged `Server running at http://[::]:8080`,
+    `/api/deployments/415/logs` 200 with build log.
+  - Gateway HTTP and HTTPS `/up` 200; `/` `laravel-go fixture release=v1`;
+    `/fixture` 200 `{framework: laravel-go, laravel: 0.5.0, go: go1.27.5,
+    release: v1, app_env: production, app_debug: false,
+    app_url: https://loop877.siren.local, queue_connection: redis,
+    cache_store: redis, session_driver: database, scheduler:
+    fixture:heartbeat every minute, db_ok: true, migrations: 4, events: [],
+    failed_jobs: 0}`; `/api/version` `{go: go1.27.5, laravel: 0.5.0}`.
+  - Zero-downtime v1→v2: staged `FIXTURE_RELEASE=v2` -> deployment **416**
+    succeeded; continuous gateway poll recorded 496 `release=v1` 200 responses
+    then 17 `release=v2` 200 responses with zero non-200 responses; `/fixture`
+    reported `release=v2`, `db_ok=true`, migrations 4.
+  - Rollback: `POST /api/environments/loop877-prod/rollback {"release":415}`
+    queued deployment **417** (image `manual-415`), succeeded; poll recorded 53
+    `release=v2` then 9 `release=v1` 200 responses with zero non-200; `/fixture`
+    healthy.
+  - Scale-to-zero: PATCH `scale_to_zero=true`, `sleep_timeout_seconds=30`;
+    operator scaled Deployment to 0 replicas/pods after idle; first `/up`
+    returned 200 in **13s**, pod Ready, `/fixture` healthy (`release=v1`,
+    `db_ok=true`).
+  - Cleanup: `DELETE /api/applications/loop877-go` **204** (CR/env/secrets
+    removed), `loop877_go` database dropped, Valkey db 6 flushed, Zot
+    `loop877-go` manifests deleted (catalog back to `[siren, stratus/buildkit,
+    stratus/go, stratus/php, stratus/rust]`), node fixture images removed, git
+    daemon stopped, temp dirs/module caches removed; 6 default pods, 0
+    Jobs/CronJobs, health 200, staging HTTP/HTTPS 200. Node disk recovered from
+    full during the first failed build (SQLite test dependency was moved
+    test-only; `crictl rmi --prune` reclaimed ~2 GiB); host disk **5.4 GiB**
+    free on `/`, kind node **4.8 GiB** free.
+- **Tests:** fixture `go test ./...` (4 feature tests) and `go vet`; control
+  plane unchanged (410); `scripts/test-go-image.py`, docs-check. Next: Phase 5
+  queues and workers (`docs/39`).

@@ -57,3 +57,13 @@ Runtime defaults baked into the image: `APP_ENV=production`, `APP_DEBUG=false`,
 `CGO_ENABLED=0`. The image runs as `1000:1000` with writable
 `/workspace/public`, `/workspace/storage`, and `/tmp/go-build`; `STOPSIGNAL`
 is `SIGTERM` so the binary can drain on shutdown.
+
+## Fixture app
+
+`fixtures/laravel-go-app` is the committed minimal `go.laravel.com v0.5.0`
+fixture used for live kind acceptance (Phase 4 of `docs/39`): `/up`, `/`,
+`/fixture`, `/api/version`, framework and `fixture_events` migrations, and the
+`fixture:heartbeat` schedule. It has no `package.json`, so generated builds
+skip Node. Run its tests with `go test ./...` from the fixture directory (tests
+use SQLite in memory; production registers Postgres only), or check the
+repository-level snapshot with `python3 scripts/test-go-image.py`.
