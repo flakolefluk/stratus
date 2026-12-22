@@ -1,16 +1,44 @@
 # Current state and session handoff
 
-> Snapshot: **2026-12-22** (loop 862). Local kind + live Hetzner host validation environment.
+> Snapshot: **2026-12-22** (loop 863). Local kind + live Hetzner host validation environment.
 > This file is the source of truth for resuming work after a context
 > compaction or a machine restart.
 >
 > **Compaction handoff:** no in-flight work. `v0.1.0` is published and verified;
-> the v0.1.0 → v0.2 upgrade rehearsal now runs against the published OCI chart
-> and digest-pinned images (loop 862). `main` is clean after loop 862. Local
-> disk ~5.2 GiB free; host root ~6.3 GiB free; no preview build Jobs; node
-> `DiskPressure=False`. Next unblocked candidate: refresh `docs/31-roadmap.md`
-> v0.2 checklist and record v0.1.0 as released; v0.2.0 release itself is
-> owner-approval-gated. See **Next actions** and **v0.2 status** below.
+> the v0.1.0 → v0.2 upgrade rehearsal runs against the published OCI chart and
+> digest-pinned images (loop 862); `docs/31-roadmap.md` and
+> `docs/10-feature-gap-inventory.md` are refreshed to record `v0.1.0` as
+> released and the current v0.2 checklist (loop 863). `main` is clean after
+> loop 863. Local disk ~5.2 GiB free; host root ~6.3 GiB free; no preview
+> build Jobs; node `DiskPressure=False`. No unblocked candidate remains: the
+> v0.2.0 release itself is owner-approval-gated; second-host upgrade/HA,
+> domain/DNS, real-cloud metadata denial, upstream Reverb presence, and
+> Terraform provider release are blocked. See **Next actions** and **v0.2
+> status** below.
+
+## Roadmap and gap inventory refresh (2026-12-22, loop 863)
+
+- Docs-only loop: refreshed `docs/31-roadmap.md` for the released `v0.1.0`,
+  the published-chart upgrade rehearsal, real-host acceptance, supply chain,
+  and optional follow-ups; marked completed v0.2 items (multi-arch images +
+  digest pinning, bundled Zot/BuildKit install path, control-plane Postgres
+  backup/restore + sealing-key rotation drill, per-application approval
+  webhooks, environment compute attribution, kind upgrade rehearsal) and
+  recorded HA + second-host rehearsal as blocked and v0.2.0 release prep as
+  owner-approval-gated.
+- Aligned `docs/10-feature-gap-inventory.md` to loop 863 (v0.1.0 released,
+  tag/Release row done with evidence, blocked table and suggested order
+  updated), added the loop 863 docs/07 record and `docs/19` index rows for
+  loops 856-863.
+- Files: `docs/31-roadmap.md`, `docs/10-feature-gap-inventory.md`,
+  `docs/07-m1-cluster-validation.md`, `docs/19-verification-index.md`,
+  `docs/08-current-state.md`. No source or service changes. Verification:
+  `make docs-check` green; live state unchanged (6 default pods, 0 Jobs,
+  0 CronJobs, `/up` 200, `/api/health` 401/200 `{"status":"ok",
+  "database":true,"organizations":1,"version":"0.1.0"}`, staging HTTP/HTTPS
+  200, disk ~5.2 GiB free on `/`). Next candidate: none unblocked — wait for
+  owner decisions/hardware (v0.2.0 release approval, second host + Postgres HA
+  operator, domain/DNS, real cloud node, upstream Reverb presence).
 
 ## Upgrade rehearsal against published v0.1.0 (2026-12-22, loop 862)
 
@@ -110,12 +138,14 @@ build logs, cancel cleanup, and Siren acceptance. Details in `docs/07`;
 - Feature scope (`docs/01`, `docs/10`) is complete and verified: workers/queues,
   scheduler, Postgres/Valkey, env/secrets, S3, health/rollback, hooks/webhooks,
   previews, backup/restore; `docs/10` says **no remaining gap**.
-- `docs/31-roadmap.md` (“ship it to a stranger”) is partly stale: multi-arch
-  images, Zot/BuildKit install path, control-plane backup drill, per-app
-  approval webhooks, and env compute attribution are all done.
+- `docs/31-roadmap.md` and `docs/10-feature-gap-inventory.md` are refreshed to
+  loop 863: v0.1.0 is recorded as released, completed v0.2 items are marked
+  done (multi-arch images/digest pinning, Zot/BuildKit install path,
+  control-plane backup drill, per-app approval webhooks, env compute
+  attribution, kind upgrade rehearsal), and remaining items are listed as
+  blocked.
 - Remaining for a v0.2.0 release: version bump/release notes/CHANGELOG/CI/tag/
-  release (owner approval), kind upgrade rehearsal against the published
-  v0.1.0 chart, and second-host upgrade/HA validation.
+  release (owner approval) and second-host upgrade/HA validation.
 - Blocked: second host + Postgres HA operator choice (multi-node/HA and
   second-host upgrade rehearsal), owner domain + DNS creds (DNS-01), real
   cloud node with egress enforcement (metadata denial), upstream
@@ -123,13 +153,14 @@ build logs, cancel cleanup, and Siren acceptance. Details in `docs/07`;
   (release gate + registry submission), vulnerability exceptions (time-gated).
 
 **Next actions (unblocked):**
-1. Refresh `docs/31-roadmap.md` to mark completed v0.2 items and record v0.1.0
-   as released; optional `docs/10`/`docs/31` alignment.
+1. ~~Refresh `docs/31-roadmap.md` to mark completed v0.2 items and record v0.1.0
+   as released; align `docs/10`~~ Done loop 863 (also indexed loops 856-863 in
+   `docs/19`).
 2. ~~Run/update `make upgrade-rehearsal` against the published v0.1.0 chart
    (kind)~~ Done loop 862; second-host rehearsal waits on hardware.
 3. v0.2.0 release prep (bump chart/images to 0.2.0, release notes/CHANGELOG,
    CI, tag, Release workflow, verify bundle + `make ghcr-rehearsal`) once the
-   owner approves.
+   owner approves — **blocked on owner approval**.
 4. Optional: fresh-host PHP validation on Hetzner (v0.3 preview); upstream
    Redis-backed Reverb presence; Siren PR #1 is still open with preview ready
    (`siren:manual-23`) — merge/close when desired (merge triggers the verified

@@ -496,6 +496,14 @@
 | 853 | Local dev trixie alignment, smoke fixture restore, docs/10 refresh (2026-12-20) | 14828 |
 | 854 | Fresh Ubuntu 24.04 VM cold-install rehearsal and fresh-host fixes (2026-12-20) | 14853 |
 | 855 | Real-host cold install on Hetzner CX23 + public ACME (2026-12-21) | 14924 |
+| 856 | Real-host Siren acceptance and fresh-host findings (2026-12-21) | 15077 |
+| 857 | Native PR preview builds and deploy-on-push (2026-12-21) | 15218 |
+| 858 | Automated GitHub webhook setup + PR preview comments (2026-12-21) | 15269 |
+| 859 | BuildKit cache reuse and quota fix (2026-12-21) | 15315 |
+| 860 | GitHub push -> production deploy live verification (2026-12-22) | 15353 |
+| 861 | v0.1.0 release published (2026-12-22) | 15377 |
+| 862 | Published v0.1.0 -> v0.2 upgrade rehearsal (2026-12-22) | 15414 |
+| 863 | Roadmap and gap-inventory refresh (2026-12-22) | 15447 |
 
 The handoff and live state are in `docs/08-current-state.md`; the fleet
 runbook is `docs/14-agent-fleet-operations.md` and the failure-recovery runbook

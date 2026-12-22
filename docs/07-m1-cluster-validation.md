@@ -15443,3 +15443,31 @@ dependency graph and the build-dir ended up in the image layer.
   values, retagging, rollback output, cleanup, signature-skip mode, local
   source mode, and invalid source rejection; wired into `scripts/ci-local.sh`
   and `.github/workflows/ci.yml`. Docs 20/23/28 updated.
+
+## Roadmap and gap-inventory refresh (2026-12-22, loop 863)
+
+- **Docs-only loop.** Refreshed `docs/31-roadmap.md` after the `v0.1.0`
+  release and the published-chart upgrade rehearsal: v0.1 now records the
+  2026-12-22 release (tag, Release workflow, GitHub Release assets, offline
+  bundle verification, GHCR digest match, `make ghcr-rehearsal`), real-host
+  acceptance, supply chain, and optional follow-ups; v0.2 marks multi-arch
+  images/digest pinning, bundled Zot/BuildKit install path, control-plane
+  Postgres backup/restore + sealing-key rotation drill, per-application
+  approval webhooks, environment compute attribution, and the kind upgrade
+  rehearsal done, and records HA + second-host upgrade rehearsal as blocked
+  and the v0.2.0 release as owner-approval-gated.
+- Aligned `docs/10-feature-gap-inventory.md` to loop 863: `v0.1.0` marked
+  released, real-host status and resolved list updated, the tag/Release row
+  marked done with release evidence, v0.2 scope updated, the blocked table now
+  lists the v0.2.0 release and second-host/HA blockers instead of the
+  completed v0.1.0 tag, and the suggested order starts with v0.2.0 release
+  prep.
+- Verification: `make docs-check` passed (`test-docs-site.py` 5 tests OK;
+  `docs-site.py --check` reports the current page/link counts and
+  deterministic archive). No source, service, or cluster changes. Live stack
+  unchanged: 6 default pods, 0 Jobs, `/up` 200, `/api/health` 401/200
+  (`{"status":"ok","database":true,"organizations":1,"version":"0.1.0"}`),
+  staging HTTP/HTTPS 200, disk ~5.2 GiB free on `/`. Next candidate: none
+  unblocked beyond owner/environment-gated work (`v0.2.0` release approval,
+  second host/HA, domain/DNS, upstream Reverb presence, fresh-host PHP
+  validation).

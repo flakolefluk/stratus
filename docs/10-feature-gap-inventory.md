@@ -1,8 +1,10 @@
 # Feature gap inventory — distance to feature complete
 
-> Snapshot at **loop 859 (2026-12-22)**, status-verified against the tree,
-> live kind validation, and the Hetzner real-host acceptance run. `docs/08-current-state.md` is the authoritative handoff
-> and `docs/23-launch-checklist.md` is the release gate checklist.
+> Snapshot at **loop 863 (2026-12-22)**, status-verified against the tree,
+> live kind validation, the published `v0.1.0` release, the published-chart
+> v0.1.0 → v0.2 upgrade rehearsal, and the Hetzner real-host acceptance run.
+> `docs/08-current-state.md` is the authoritative handoff and
+> `docs/23-launch-checklist.md` is the release gate checklist.
 >
 > - **Done** — shipped, tested, verified (kind unless noted).
 > - **Partial** — works, but a named contract or behavior is missing.
@@ -14,20 +16,25 @@
 
 | Target | Meaning | Remaining surface | Blocker |
 |---|---|---|---|
-| **v0.1 / M1** | Siren deploys from GitHub to a real VPS | owner-tagged `v0.1.0` (cold install, TLS, Siren, previews, MCP, backups, agent approvals all verified live) | owner approval; custom-domain DNS-01 optional |
-| **v0.3** | PHP/Laravel preview + agent fleet | no known code gaps; PHP runtime preview and fleet surface shipped and exercised on kind | fresh-host PHP validation rides v0.1 |
+| **v0.1 / M1** | Siren deploys from GitHub to a real VPS | **Released:** `v0.1.0` tagged and published 2026-12-22 (cold install, TLS, Siren, previews, MCP, backups, agent approvals verified live; signed digest-pinned chart/images; kind v0.1 → v0.2 upgrade rehearsal passed) | none; second-host upgrade rehearsal needs a second host; custom-domain DNS-01 optional |
+| **v0.2** | ship it to a stranger | feature scope done; v0.2.0 release prep (version bump/notes/CHANGELOG/tag/Release) pending | owner approval for v0.2.0 release; second host for upgrade/HA validation |
+| **v0.3** | PHP/Laravel preview + agent fleet | no known code gaps; PHP runtime preview and fleet surface shipped and exercised on kind | fresh-host PHP validation rides v0.2 acceptance |
 | **v1.0** | multi-target parity | multi-node Postgres HA validation, shared Reverb presence, real-cloud metadata denial test, real DNS-01 provider proof | hardware, upstream crate, real host, DNS creds |
 
-**Real-host status:** Stratus runs on a real Hetzner CX23 VPS
-(`stratus-acceptance`, `49.12.105.22`) with public Let's Encrypt TLS, Siren
-production, managed Postgres/Valkey/queue/Reverb, native PR preview builds
-with automatic GitHub webhooks and PR comments, BuildKit cache reuse (~2 min
-warm builds), backups/restore, agent approvals/webhooks, and remote MCP.
-Loops 855-859 verified the full cold-install acceptance and fixed the
-fresh-host/preview/cache issues. The remaining v0.1 gate is owner approval to
-freeze and publish `v0.1.0`; optional public DNS-01 on the owner's domain is
-still blocked on domain/DNS credentials. Everything else in this file is
-either a bounded follow-up or explicitly blocked.
+**Real-host status:** Stratus ran the complete v0.1.0 acceptance on a real
+Hetzner CX23 VPS (`stratus-acceptance`, `49.12.105.22`) with public Let's
+Encrypt TLS, Siren production, managed Postgres/Valkey/queue/Reverb, native
+PR preview builds with automatic GitHub webhooks and PR comments, BuildKit
+cache reuse (~2 min warm builds), backups/restore, agent approvals/webhooks,
+and remote MCP. `v0.1.0` was tagged and published on 2026-12-22 from
+`82a0acf` (Release workflow green, GitHub Release with 7 assets, bundle
+verified offline, GHCR digests match the manifest, `make ghcr-rehearsal`
+passed against the release chart/images), and the published-chart
+v0.1.0 → v0.2 upgrade rehearsal passed on kind (loop 862). The acceptance host
+still runs the verified pre-release acceptance build (`f08b7f2` digest);
+re-installing it from the published v0.1.0 digests is optional, as is public
+DNS-01 on an owner domain (blocked on domain/DNS credentials). Everything
+else in this file is either a bounded follow-up or explicitly blocked.
 
 ---
 
@@ -38,9 +45,9 @@ on a 2 vCPU / 4 GB VPS in < 10 min".
 
 | # | Gap | Status | Evidence / next action |
 |---|---|---|---|
-| 1 | **Real-host cold install** | **Done** | Loop 855 installed on Hetzner CX23 (`49.12.105.22`) in 82s with published GHCR digests and a public **Let's Encrypt** console certificate via ACME HTTP-01; loop 856 verified auth, operator/RBAC, scheduler, cert backfill, backups/restore, Reverb, previews, agent approvals, MCP, live logs, and Siren; loops 857-859 added native PR previews/deploy-on-push, automatic GitHub webhooks/comments, and BuildKit cache reuse (~2 min warm builds). Details in `docs/07`; `docs/23` gates ticked except the release tag. |
+| 1 | **Real-host cold install** | **Done** | Loop 855 installed on Hetzner CX23 (`49.12.105.22`) in 82s with published GHCR digests and a public **Let's Encrypt** console certificate via ACME HTTP-01; loops 856-861 verified auth, operator/RBAC, scheduler, cert backfill, backups/restore, Reverb, previews, agent approvals, MCP, live logs, PR previews/comments, deploy-on-push, and BuildKit cache reuse. Details in `docs/07`; `docs/23` gates ticked including the release tag. |
 | 2 | **Public TLS + DNS** | **Blocked — domain/DNS** | Internal CA (`stratus-ca`), ACME HTTP-01 on `sslip.io` with Let's Encrypt, and chart-managed cert-manager issuer (ACME with DNS-01 rendering) are verified; public DNS-01 on the owner's domain needs domain + provider credentials. Live probe: custom-domain HTTP→HTTPS, `forceHttps`, apex/`www.` SANs, cert rotation. |
-| 3 | **First `v0.1.0` tag / GitHub Release** | **Blocked — owner approval** | Publishing, native amd64/arm64 builds, keyless signing, SBOM attestation, scanning, chart OCI prereleases, release dry-run and release verifier are shipped (loops 826-838, 849, 851). No tags or Releases exist; tag only after owner approves after cold-install acceptance. |
+| 3 | **First `v0.1.0` tag / GitHub Release** | **Done** | Tagged and published 2026-12-22 from commit `82a0acf` (annotated `v0.1.0`, Release workflow `50945452319` green, GitHub Release `v0.1.0` with 7 assets). Downloaded bundle verified offline (`verify-release.py`: manifest, `SHA256SUMS`, SBOM 779 components, secret scan clean over 762 files); GHCR `0.1.0` digests match the manifest; `make ghcr-rehearsal` verified the signed chart + five images keyless and installed them pinned by digest. Published-chart v0.1.0 → v0.2 upgrade rehearsal passed on kind (loop 862). |
 | 4 | **Fresh-host remote MCP E2E** | **Done** | Chart-managed `stratus/mcp` Deployment/Service at console ingress `/mcp` verified on the Hetzner host (loop 856): initialize, tool catalog, bearer/scope/budget/client-pin, approval flow with human-only decide and single-use retry, usage attribution; profiles read/deploy/admin exercised. |
 | 5 | **Real-cluster isolation + cloud metadata denial** | **Blocked — real cloud node** | gVisor/Kata classes, digest-pinned image policy, egress policy on Calico, and RuntimeClass plumbing for build/command/scheduler/app pods are verified on kind. Real cloud metadata endpoint denial must be tested on a cloud node with egress enforcement. |
 
@@ -49,7 +56,9 @@ amd64/arm64 runners with registry build cache and trixie base images (loops
 826, 849, 851); dependency/image vulnerability gate with 24 documented
 exceptions (loops 840, 851); legacy runtime and bookworm base GHCR tags retired
 by guarded cleanup (loops 841, 850, 852); form-first UI redesigned and
-owner-approved for v0.1 (loops 846-847); agent-first interface, remote MCP,
+owner-approved for v0.1 (loops 846-847); `v0.1.0` tagged and published with a
+verified release bundle and keyless-signed chart/images (loops 861); published
+v0.1.0 → v0.2 upgrade rehearsal on kind (loop 862); agent-first interface, remote MCP,
 profiles, budgets, approvals, webhook delivery, usage attribution and fleet
 tools shipped (loops 634-758); PHP/Laravel runtime preview through Phase 9
 (loops 780-819); DR drill on a second cluster with a real registry (loop 774).
@@ -118,7 +127,13 @@ intended scope.
 ### v0.2 — Real environment
 Done: workers/queues, scale-to-zero, scheduler, Postgres + Valkey, env
 precedence, health checks/rollback, hooks/webhooks, previews, mounted key files,
-Vault Transit unwrapping. No remaining gap.
+Vault Transit unwrapping, multi-arch images + signed OCI chart, bundled
+Zot/BuildKit install path, control-plane Postgres backup/restore + sealing-key
+rotation drill, per-application approval webhooks, environment compute
+attribution, published v0.1.0 → v0.2 upgrade rehearsal on kind. The v0.2.0
+release itself (version bump, release notes, CHANGELOG, tag, Release workflow)
+is owner-approval-gated; second-host upgrade and multi-node/HA validation are
+blocked on hardware.
 
 ### v0.3 — Scale and polish
 Done: autoscaling, scale-to-zero, managed queues + failed jobs, metrics,
@@ -167,9 +182,9 @@ adapters and a dedicated MySQL operator are not built.
 
 | Item | Blocker |
 |---|---|
+| v0.2.0 release (version bump/notes/CHANGELOG/tag/Release) | Owner approval |
 | Public ACME / DNS-01 end-to-end | Needs a real domain + DNS provider credentials |
-| First `v0.1.0` tag / GitHub Release | Owner approval after cold-install acceptance |
-| Multi-node / HA validation | Needs a second node (~9 GB) and Postgres HA operator choice |
+| Second-host upgrade rehearsal / multi-node / HA validation | Needs a second host + Postgres HA operator choice |
 | Shared `ReverbCluster` + presence | Upstream `laravel-rust-reverb` has no Redis scaling |
 | Real-cloud isolation + metadata denial | Needs a real cloud node |
 | Terraform provider release/listing | Tag/release gate + registry submission |
@@ -178,17 +193,20 @@ adapters and a dedicated MySQL operator are not built.
 
 ## 6. Suggested order
 
-1. **Owner approval → `v0.1.0` tag and Release** (tag workflow verifies and
-   publishes the release bundle). Cold install, ACME HTTP-01, Siren deploy,
-   previews, backup/restore, fresh-host MCP, and agent approvals are already
-   verified on the Hetzner host.
-2. **Second node + Postgres HA operator** → multi-node/HA validation.
+1. **Owner approval → v0.2.0 release prep** (version bump, release notes,
+   CHANGELOG, tag, Release workflow, verify bundle + `make ghcr-rehearsal`).
+   `v0.1.0` is released and the published-chart upgrade rehearsal passes on
+   kind; a second-host upgrade rehearsal needs a second host.
+2. **Second host + Postgres HA operator** → second-host upgrade rehearsal and
+   multi-node/HA validation.
 3. **Owner domain + DNS credentials** → public DNS-01/custom-domain proof.
 4. **Upstream Reverb presence** (or contribute Redis-backed presence) for
    horizontal WebSockets.
-5. **Optional follow-ups:** Terraform provider release/listing; npm tar 8.x and
-   Debian fixes to drop the remaining 24 vulnerability exceptions; additional
-   external database/cache adapters.
+5. **Optional follow-ups:** fresh-host PHP validation for the v0.3 preview;
+   re-install the Hetzner acceptance host from the published v0.1.0 digests;
+   Terraform provider release/listing; npm tar 8.x and Debian fixes to drop the
+   remaining 24 vulnerability exceptions; additional external database/cache
+   adapters.
 
 ---
 

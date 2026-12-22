@@ -2,42 +2,84 @@
 
 > Status-driven, not date-driven. Each item links to the loop that shipped it
 > where applicable. Blocked items need a decision, credentials, or hardware.
+> Last refreshed at loop 863 (2026-12-22) after the v0.1.0 release and the
+> published v0.1.0 → v0.2 upgrade rehearsal.
 
-## v0.1 — Laravel Rust, self-hosted (current)
+## v0.1 — Laravel Rust, self-hosted (released 2026-12-22)
+
+**Stratus v0.1.0** was tagged and published on 2026-12-22 from `82a0acf`
+(annotated tag `v0.1.0`, Release workflow green, GitHub Release with release
+manifest/checksums/bundle, keyless-verified signed multi-arch images and OCI
+chart). The downloaded bundle passed `scripts/verify-release.py`; GHCR `0.1.0`
+digests match the manifest; `make ghcr-rehearsal` passed against the release
+chart/images; and the published v0.1.0 → v0.2 upgrade rehearsal passed on kind
+(loop 862). See `docs/18-release-notes.md`.
 
 Shipped and verified:
 
 - Control plane, operator, gateway, resource manager, CLI, MCP, dashboard.
-- Zero-downtime deploys, rollback/retry/cancel/restart, canaries, previews.
-- Managed Postgres/MySQL/Valkey/queues/buckets/Reverb, backups/restores.
+- Zero-downtime deploys, rollback/retry/cancel/restart, canaries, previews
+  (native GitHub PR preview builds, deploy-on-push, automatic webhooks, PR
+  comments, database branches).
+- Managed Postgres/MySQL/Valkey/queues/buckets/Reverb, backups/restores,
+  metrics sidecars.
 - Domains/TLS (local CA + ACME chart issuer), routes, auth, cache, rate limits.
-- Audit + webhooks, usage/quotas/alerts/digests, retention.
+- Audit + webhooks, usage/quotas/alerts/digests, retention, environment-level
+  compute attribution.
 - Agent-first: scopes, budgets, pins, approvals, usage/cost, MCP profiles,
-  remote MCP, fleet resources/prompts, signed no-login links.
+  remote MCP, fleet resources/prompts, signed no-login links, chart-managed
+  MCP at console `/mcp`.
 - Multi-cluster routing, per-cluster gateways, local-image install smoke test.
+- Real-host acceptance on a Hetzner CX23 VPS: one-command k3s install, public
+  Let's Encrypt TLS, Siren production with managed resources, backups/restore,
+  previews and PR comments, BuildKit cache reuse, remote MCP, agent approvals,
+  live build logs, doctor 0 blockers / 0 warnings (loops 855-861).
+- Supply chain: multi-arch runtime/base images, keyless cosign signatures,
+  CycloneDX SBOM attestations, Trivy vulnerability gate, signed OCI chart,
+  digest-pinned release manifest/bundle and offline verifier (loops 826-840,
+  849, 851).
+- Form-first UI redesign, owner-approved for v0.1 on 2026-12-18 (loops
+  846-847).
 
-Still needed for v0.1 launch: a real host + domain, DNS-01 with real
-credentials, a fresh-host acceptance run (published multi-arch images, OCI
-chart publishing, and keyless cosign signing shipped in loops 826/827), and
-fresh-install remote MCP deployment plus end-to-end agent-first verification.
-The form-first UI redesign was owner-approved for v0.1 on 2026-12-18 (loops
-846-847). See `docs/23-launch-checklist.md`.
+Optional follow-ups (not release blockers): public DNS-01 on an owner domain
+(needs domain + DNS credentials), a fresh-host PHP validation pass for the
+v0.3 preview, and re-installing the Hetzner acceptance host from the published
+v0.1.0 digests (it still runs the verified pre-release acceptance build). See
+`docs/23-launch-checklist.md` and `docs/07-m1-cluster-validation.md`.
 
 ## v0.2 — ship it to a stranger
 
 - ~~Publish multi-arch images (ghcr or self-hosted Zot) and pin digests.~~
   Done (loop 826 GHCR multi-arch images + digest pinning docs; loop 827 OCI
-  chart publishing and keyless cosign signing/verification).
-- Zot/BuildKit in the install path (no local binary loading).
-- Upgrade guide rehearsal from v0.1 to v0.2 on a second host.
-- HA: extra nodes, a Postgres HA operator, control-plane replicas behind a
-  service, operator leader election, gateway replicas.
-- Backups for the control-plane Postgres + sealing key as a documented drill.
-- Per-application webhook URLs for approvals (per-delivery retry UI shipped
-  in loop 735).
+  chart publishing and keyless cosign signing/verification; loop 849 native
+  amd64/arm64 runners + GHCR build cache; loop 843 manifest-driven base-image
+  digest pinning).
+- ~~Zot/BuildKit in the install path (no local binary loading).~~ Done (loops
+  737-738 chart-bundled Zot registry + rootless BuildKit verified in the
+  local-image install with `STRATUS_INSTALL_REGISTRY=1`/
+  `STRATUS_INSTALL_BUILDKIT=1`; loop 844 external-registry/BuildKit modes and
+  installer wiring).
+- Upgrade guide rehearsal: published v0.1.0 → v0.2 passes on kind (loop 862:
+  verified signed chart/images, backup/restore, no-op and pending-migration
+  phases + rollback; `scripts/rehearse-upgrade.sh` defaults to the published
+  v0.1.0 source). Second-host upgrade rehearsal is blocked on a second host.
+- HA: extra nodes, a Postgres HA operator, operator leader election. The chart
+  ships replica/PDB plumbing for control-plane/gateway/operator; multi-node
+  validation is blocked on a second node + Postgres HA operator choice.
+- ~~Backups for the control-plane Postgres + sealing key as a documented
+  drill.~~ Done (loop 761 `scripts/backup-control-plane.sh` backup/restore
+  live drill; loop 767 break-glass admin recovery + sealing key rotation;
+  procedure in `docs/36-operations-runbook.md`).
+- ~~Per-application webhook URLs for approvals (per-delivery retry UI shipped
+  in loop 735).~~ Done (loop 736 application approval webhook URL + sealed
+  secret across API/CLI/dashboard/MCP; loop 739 Terraform fields).
 - ~~Environment-level compute attribution (today API requests only).~~ Done
   (loop 772: per-environment compute replica-seconds + environment-scoped API
   requests, unattributed boundary, API/CSV/CLI/MCP/dashboard).
+
+**Release status:** the v0.2.0 release itself (version bump, release notes,
+CHANGELOG, CI, tag, Release workflow, bundle verification) is owner-approval-
+gated.
 
 ## v0.3 — second runtime and scale
 
@@ -69,8 +111,13 @@ The form-first UI redesign was owner-approved for v0.1 on 2026-12-18 (loops
   image-provenance fix for git-built envs loop 811, Composer-only and
   script/lockfile-aware Node build steps loops 812/813, missing-`APP_KEY`
   422 deploy preflight loops 814/815 honoring `envFrom` secrets and pending
-  staged env changes).
-- Runtime catalog and per-runtime doctor rules.
+  staged env changes, PHP runtime docs surfaces refresh loop 816, PHP 8.5
+  fixture regressions loops 817/819, Reverb repo-fact doctor proof loop 820,
+  custom-domain TLS/HTTPS routing and `forceHttps` loops 821/822). Shipped and
+  verified on kind; fresh-host PHP validation rides the v0.2 acceptance pass.
+- ~~Runtime catalog and per-runtime doctor rules.~~ Done (`packages/runtime-specs/`
+  for Laravel Rust + Laravel PHP; per-runtime doctor rules and effective runtime
+  summary in loop 789; PHP negative fixtures in loop 797).
 - ~~Fleet load test (many tokens, concurrent requests, approval storms,
   budget exhaustion) and capacity guidance.~~ Done (loop 763:
   `scripts/fleet-rehearsal.py`, capacity notes in docs/14; loop 764:
@@ -82,11 +129,18 @@ The form-first UI redesign was owner-approved for v0.1 on 2026-12-18 (loops
 ## v1.0 — stable contracts
 
 - Stable JSON:API/OpenAPI/CLI/MCP surfaces with a deprecation policy.
-- Chart/images versioned together; last two minors upgradable.
+- Chart/images versioned together; last two minors upgradable. (v0.1.0 is the
+  first release; the upgrade rehearsal passes on kind, second-host validation
+  is blocked on hardware.)
 - Documented SLOs for control plane and edge.
-- Security review: cosign/SBOM attached, threat model updated.
+- Security review: cosign/SBOM attached, threat model updated (supply-chain
+  signing/SBOM attestations, vulnerability gate, threat model, and security
+  checklist shipped in loops 694, 829, 840).
 - Billing/invoices integrated if the product requires them (optional today).
 - Multi-region story (registered clusters + per-cluster edges) documented.
+- Remaining blocked validation: multi-node/HA with a Postgres HA operator,
+  shared Reverb presence across nodes (upstream Redis-backed presence),
+  real-cloud metadata denial, and public DNS-01 against a real provider.
 
 ## Explicitly out of scope
 
@@ -97,7 +151,8 @@ The form-first UI redesign was owner-approved for v0.1 on 2026-12-18 (loops
 
 ## How items get picked
 
-1. A blocked v0.1 item that unblocks a real install (images/host/DNS).
+1. A blocked v0.1/v0.2 item that unblocks a real install (owner release
+   approval, second host/HA, domain/DNS).
 2. A correctness/security gap in the agent surface.
 3. Operator ergonomics (inbox, deliveries, usage UI).
 4. New runtimes normally wait for a stranger's install of the prior path;
