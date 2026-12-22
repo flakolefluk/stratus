@@ -192,14 +192,12 @@ where
         run.apply(DeployEvent::HealthPassed)?;
         persist(self.store, self.deployment_id, &run).await?;
 
-        if stratus_domain::RuntimeKind::parse(self.runtime)
-            .is_some_and(|runtime| {
-                matches!(
-                    runtime,
-                    stratus_domain::RuntimeKind::LaravelPhp | stratus_domain::RuntimeKind::LaravelGo
-                )
-            })
-        {
+        if stratus_domain::RuntimeKind::parse(self.runtime).is_some_and(|runtime| {
+            matches!(
+                runtime,
+                stratus_domain::RuntimeKind::LaravelPhp | stratus_domain::RuntimeKind::LaravelGo
+            )
+        }) {
             match self.target.capture_schedule(&build.image).await {
                 Ok(Some(expressions)) => {
                     tracing::info!(

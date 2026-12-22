@@ -1286,11 +1286,9 @@ mod tests {
                 "trust_proxies"
             ]
         );
-        assert!(
-            checks.iter().any(|check| check.id == "queue_schedule_guidance"
-                && check.message.contains("/usr/local/bin/app schedule:run")
-                && check.message.contains("UseCache(\"database\")"))
-        );
+        assert!(checks.iter().any(|check| check.id == "queue_schedule_guidance"
+            && check.message.contains("/usr/local/bin/app schedule:run")
+            && check.message.contains("UseCache(\"database\")")));
         assert!(
             checks
                 .iter()

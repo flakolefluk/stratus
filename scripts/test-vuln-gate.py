@@ -138,6 +138,7 @@ def main() -> int:
         "deploy/images/rust/Dockerfile",
         "deploy/images/php/Dockerfile",
         "deploy/images/php/Dockerfile.octane",
+        "deploy/images/go/Dockerfile",
         "deploy/images/local/control-plane.Dockerfile",
         "deploy/images/local/gateway.Dockerfile",
         "deploy/images/local/operator.Dockerfile",
@@ -147,40 +148,40 @@ def main() -> int:
         text = (ROOT / relative).read_text()
         check("apt-get upgrade -y --no-install-recommends" in text, f"{relative} should upgrade Debian packages")
         check("trixie" in text and "bookworm" not in text, f"{relative} should use Debian trixie")
-    for relative in ("deploy/images/rust/Dockerfile", "deploy/images/php/Dockerfile", "deploy/images/php/Dockerfile.octane"):
+    for relative in ("deploy/images/rust/Dockerfile", "deploy/images/php/Dockerfile", "deploy/images/php/Dockerfile.octane", "deploy/images/go/Dockerfile"):
         text = (ROOT / relative).read_text()
         check("npm install -g npm@12.2.3" in text, f"{relative} should upgrade bundled npm")
 
     # Workflow wiring: every image job scans its pushed digest with Trivy and
     # enforces the policy; CI scans the repository dependencies the same way.
-    check(images.count(TRIVY_ACTION) == 3, "Images should scan the image matrix, Rust and PHP base images")
+    check(images.count(TRIVY_ACTION) == 4, "Images should scan the image matrix, Rust, PHP and Go base images")
     check(release.count(TRIVY_ACTION) == 1, "Release images should scan each published runtime image")
     check(ci.count(TRIVY_ACTION) == 1, "CI should scan repository dependencies with Trivy")
-    check(images.count('id: sign') == 3, "Images image jobs should expose the pushed digest from the sign step")
+    check(images.count('id: sign') == 4, "Images image jobs should expose the pushed digest from the sign step")
     check(release.count('id: sign') == 1, "Release image jobs should expose the pushed digest from the sign step")
     check(
-        images.count("steps.sign.outputs.digest") == 3,
+        images.count("steps.sign.outputs.digest") == 4,
         "Images should scan images by digest, not a mutable tag",
     )
     check(
         release.count("steps.sign.outputs.digest") == 1,
         "Release should scan images by digest, not a mutable tag",
     )
-    check(images.count("scan-type: image") == 3, "Images should scan container images")
+    check(images.count("scan-type: image") == 4, "Images should scan container images")
     check(release.count("scan-type: image") == 1, "Release should scan container images")
     check("scan-type: fs" in ci and "scan-ref: ." in ci, "CI should scan repository filesystem dependencies")
     check("mkdir -p dist" in ci, "CI should create dist before the Trivy output step")
-    check(images.count("scanners: vuln") == 3, "Images scans should only run vulnerability scanners")
+    check(images.count("scanners: vuln") == 4, "Images scans should only run vulnerability scanners")
     check(release.count("scanners: vuln") == 1, "Release scans should only run vulnerability scanners")
     check(ci.count("scanners: vuln") == 1, "CI scans should only run vulnerability scanners")
-    check(images.count('exit-code: "0"') == 3, "Images should defer failure to the vulnerability gate")
+    check(images.count('exit-code: "0"') == 4, "Images should defer failure to the vulnerability gate")
     check(release.count('exit-code: "0"') == 1, "Release should defer failure to the vulnerability gate")
     check(ci.count('exit-code: "0"') == 1, "CI should defer failure to the vulnerability gate")
-    check(images.count("ignore-unfixed: false") == 3, "Images should report unfixed findings to the policy gate")
+    check(images.count("ignore-unfixed: false") == 4, "Images should report unfixed findings to the policy gate")
     check(release.count("ignore-unfixed: false") == 1, "Release should report unfixed findings to the policy gate")
     check(ci.count("ignore-unfixed: false") == 1, "CI should report unfixed findings to the policy gate")
     check(
-        images.count("python3 scripts/vuln-gate.py --report dist/trivy-") == 3,
+        images.count("python3 scripts/vuln-gate.py --report dist/trivy-") == 4,
         "every Images vulnerability scan should be followed by the policy gate",
     )
     check(
@@ -192,7 +193,7 @@ def main() -> int:
         "CI should enforce the policy on the filesystem scan",
     )
     check(
-        images.count("--output dist/vuln-gate-") == 3
+        images.count("--output dist/vuln-gate-") == 4
         and release.count("--output dist/vuln-gate-") == 1,
         "scan jobs should persist gate summaries next to the scan report",
     )
