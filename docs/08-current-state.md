@@ -1,6 +1,6 @@
 # Current state and session handoff
 
-> Snapshot: **2026-12-22** (loop 872). Local kind + live Hetzner host validation environment.
+> Snapshot: **2026-12-22** (loop 873). Local kind + live Hetzner host validation environment.
 > This file is the source of truth for resuming work after a context
 > compaction or a machine restart.
 >
@@ -10,20 +10,46 @@
 > upgraded `stratus-acceptance` from published v0.2.0 to published v0.3.0
 > chart/images (Helm revision 16, migration applied, data/deployments/images/
 > webhook secret preserved; backup `/root/stratus-backup-20261222T154710Z.sql`).
-> `main` is clean (loop 871 release prep `3dd9e839` + Rust client regen
-> `43803db8`, plus docs follow-ups). Loop 870 shipped cost-model refinements,
-> audit/usage export at scale + retention tiers, and refreshed the acceptance
-> host to published v0.2.0. Fresh-host PHP/Laravel acceptance passed (loop
+> `main` is clean. Loop 870 shipped cost-model refinements, audit/usage export
+> at scale + retention tiers. Fresh-host PHP/Laravel acceptance passed (loop
 > 868) and findings were fixed (loop 869). All temporary servers/firewalls
 > were deleted; only `stratus-acceptance` remains (now v0.3.0, console/Siren
 > 200, `/api/health` version `0.3.0`). Local disk ~5 GiB free; host root ~13
-> GiB free. **v0.4 is now defined: Laravel Go runtime**
-> (`docs/39-laravel-go-runtime-plan.md`, ADR-0013; development enabled
-> 2026-12-22); start at Phase 0 runtime abstraction. Blocked: public DNS-01
-> creds, real-cloud metadata denial, upstream Reverb Redis presence,
-> Terraform provider release/listing, time-gated vulnerability exceptions.
-> See **Laravel Go runtime plan (v0.4)**, **v0.3.0 release and acceptance
-> host upgrade**, and **Next actions** below.
+> GiB free. **v0.4 is Laravel Go runtime** (`docs/39-laravel-go-runtime-plan.md`,
+> ADR-0013): loop 873 shipped **Phase 0 runtime abstraction**; next is
+> **Phase 1 Go base image**. Blocked: public DNS-01 creds, real-cloud metadata
+> denial, upstream Reverb Redis presence, Terraform provider release/listing,
+> time-gated vulnerability exceptions. See **Laravel Go runtime Phase 0**,
+> **Laravel Go runtime plan (v0.4)**, and **Next actions** below.
+
+## Laravel Go runtime Phase 0 (2026-12-22, loop 873)
+
+- **Runtime value/spec:** `RuntimeKind::LaravelGo` (`laravel-go`) in
+  `crates/domain/src/runtime.rs`; `packages/runtime-specs/laravel-go.yaml`
+  (Go 1.27, Node 24/26, Go base image, `/up`, migrate, queue/schedule/reverb
+  contracts, `base_image_manifest_key: go`).
+- **Build-plan seam:** `BuildRuntime::LaravelGo` + `BuildSpec::laravel_go`
+  with an initial single-stage Go Dockerfile (`ghcr.io/flakolefluk/stratus/go:1.27-trixie`,
+  npm cache, `CGO_ENABLED=0 go build -o /usr/local/bin/app .`, runtime env),
+  `plan_for_runtime` dispatch, `STRATUS_BUILD_BASE_IMAGE_GO` override,
+  release-manifest key `go` (manifest entry in Phase 1).
+- **Detection/validation:** GitHub detection reads `go.mod` and recognizes
+  `go.laravel.com` (or legacy `github.com/laravel/go-framework`) as
+  `laravel-go`; plain Go returns `go.mod does not require go.laravel.com`.
+  Create/update/import accept `laravel-go`; unknown runtimes 422 listing all
+  three.
+- **Doctor/surfaces:** `diagnose_for("laravel-go", ...)` initial Go rules;
+  runtime summary/defaults use `/usr/local/bin/app` for deploy, queue,
+  scheduler, reverb; OpenAPI enums, CLI/MCP inputs, and dashboard labels/select
+  include Laravel Go.
+- **Verification:** domain tests 66, control-plane 407, CLI 6, MCP 7,
+  `cargo fmt --check`, `npm run types:check` + `npm run build`,
+  docs-check/chart-check. Rebuilt control plane via watchdog on SSD (2m18s),
+  restarted detached, ran 2 pending dev migrations (`2027_03_20`, `2027_03_21`).
+  Live kind probes on deleted throwaway `loop873-go`: create/update round-trip,
+  build-plan Go base/Dockerfile, 422 invalid runtime, export/import preview
+  `laravel-go` accepted + unknown 422, doctor runtime summary + Go checks;
+  cleanup 204; disk ~5.0 GiB free `/`. Details in `docs/07`.
 
 ## Laravel Go runtime plan (v0.4) (2026-12-22, loop 872)
 
@@ -34,8 +60,8 @@
   fixture, queues, scheduler/wake capture, doctor, previews, Reverb, stock
   starter + fresh-host acceptance, release prep).
 - Updated `docs/31` (v0.4 roadmap), `docs/10` (v0.4 row/order), `docs/30`
-  (Laravel Go planned v0.4), README roadmap, and this handoff. No runtime code
-  shipped yet; Phase 0 is the next loop candidate.
+  (Laravel Go planned v0.4), README roadmap, and this handoff. Phase 0
+  runtime abstraction shipped in loop 873.
 
 ## v0.3.0 release and acceptance host upgrade (2026-12-22, loop 871)
 
@@ -395,8 +421,9 @@ build logs, cancel cleanup, and Siren acceptance. Details in `docs/07`;
 4. ~~Fresh-host PHP validation on Hetzner (v0.3 preview)~~ Done loop 868;
    findings fixed loop 869; ~~cost-model refinements and audit/usage
    export/retention tiers~~ done loop 870; ~~v0.3.0 release and acceptance host
-   upgrade~~ done loop 871; ~~v0.4 Laravel Go plan~~ done loop 872. Next: v0.4
-   Phase 0 (Laravel Go runtime abstraction; `docs/39`).
+   upgrade~~ done loop 871; ~~v0.4 Laravel Go plan~~ done loop 872;
+   ~~v0.4 Phase 0 (Laravel Go runtime abstraction)~~ done loop 873. Next: v0.4
+   Phase 1 (Go base image; `docs/39`).
    Upstream Redis-backed Reverb presence; Siren PR #1 is still open with
    preview ready (`siren:manual-23`) — merge/close when desired (merge
    triggers the verified push deploy).
@@ -1072,7 +1099,7 @@ fixed FQDN. Task list to finish/fix:
 - **Tooling:** `kind` v0.33.0 is installed in `~/.local/bin` (a real second
   cluster is now easy); Helm is available. A second cluster needs its own
   operator process with that cluster's kubeconfig and the shared sealing key.
-- **Tests:** domain **64**, **378** control-plane + 36 operator, **5** generated Rust client,
+- **Tests:** domain **66**, **407** control-plane + 36 operator, **5** generated Rust client,
   gateway 50 (33 lib + 17 bin), Siren 93, secrets 10, 9 Go provider unit tests + 2 acceptance, php-image 1,
   release-publishing 1, release verifier 9, ghcr cleanup 1, 291 MCP tools, CLI 6, fleet rehearsal 2, secret-scan/release-artifacts 7,
   docs-site 5; Rust client 243 models / 362 methods; 363 REST

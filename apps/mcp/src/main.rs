@@ -2369,7 +2369,7 @@ fn tools() -> Value {
                     "preview_database_branch": { "type": "boolean", "description": "Branch the base database for each new preview" },
                     "buildkit_addr": { "type": "string", "description": "Remote BuildKit address for this application's builds" },
                     "cluster": { "type": "string", "description": "Registered cluster to deploy into; empty string returns to local" },
-                    "runtime": { "type": "string", "enum": ["laravel-rust", "php-laravel"], "description": "Runtime identifier" }
+                    "runtime": { "type": "string", "enum": ["laravel-rust", "php-laravel", "laravel-go"], "description": "Runtime identifier" }
                 },
                 "required": ["application"]
             }

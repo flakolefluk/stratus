@@ -1,0 +1,101 @@
+# Laravel Go runtime spec (v0.4)
+# Third runtime: Go 1.27+ with go.laravel.com, optional Node/Vite frontend build.
+# See docs/39-laravel-go-runtime-plan.md (Phase 0 runtime abstraction).
+name: laravel-go
+language: go
+status: v0.4
+
+detect:
+  files:
+    - go.mod
+  go_requires:
+    - go.laravel.com
+    - github.com/laravel/go-framework # legacy beta module path
+  framework: laravel-go
+
+versions:
+  go:
+    supported: ["1.27"]
+    minimum: "1.27"
+    default: "1.27"
+    source: go.mod go directive / app setting
+  node: ["24", "26"]
+
+base_image: "ghcr.io/flakolefluk/stratus/go:{go_version}-trixie"
+# Optional release-manifest digest pin: set STRATUS_BASE_IMAGE_MANIFEST to a
+# release-manifest.json and builds render `FROM <base_image>@sha256:<digest>`
+# using release.base_images.go. STRATUS_BUILD_BASE_IMAGE_GO still overrides the
+# full reference for local/private registries.
+base_image_manifest_key: go
+workdir: /workspace
+port: 8080
+user: "1000:1000"
+
+build:
+  default: |
+    if [ -f package.json ]; then if [ -f package-lock.json ]; then npm ci; fi; if node -e "const s=require('./package.json').scripts||{}; process.exit(s.build ? 0 : 1)"; then npm run build; fi; fi
+    CGO_ENABLED=0 go build -o /usr/local/bin/app .
+  caches:
+    - /root/go/pkg/mod
+    - /root/.cache/go-build
+    - /root/.npm
+  output: /usr/local/bin/app
+  env:
+    CGO_ENABLED: "0"
+  timeout_seconds: 1800
+
+deploy:
+  default: "/usr/local/bin/app migrate --force"
+  timeout_seconds: 900
+  once_per_deploy: true
+
+start:
+  default: "/usr/local/bin/app"
+  env:
+    APP_ENV: production
+    APP_DEBUG: "false"
+    SERVER_HOST: "0.0.0.0"
+    SERVER_PORT: "8080"
+    APP_BASE_PATH: "/workspace"
+
+health:
+  startup:
+    path: /up
+    interval_seconds: 2
+    tries: 60
+    timeout_seconds: 2
+  readiness:
+    path: /up
+    interval_seconds: 5
+    tries: 6
+    timeout_seconds: 2
+  liveness:
+    path: /up
+    interval_seconds: 10
+    tries: 3
+    timeout_seconds: 2
+
+queue:
+  default_command: "/usr/local/bin/app queue:work --queue={queues}"
+  supports:
+    - database
+    - redis
+    - sqs
+  notes:
+    - "Durable workers stay awake; call queue:restart after deploy/rollback."
+    - "Finish the current job on SIGTERM; 90s minimum grace."
+
+scheduler:
+  commands:
+    run: "/usr/local/bin/app schedule:run"
+    work: "/usr/local/bin/app schedule:work"
+    list: "/usr/local/bin/app schedule:list --json"
+  notes:
+    - "Capture schedule:list --json at deploy time for sleeping-environment wake times."
+    - "Use shared database cache locks for OnOneRunner/WithoutOverlapping across replicas."
+    - "Sub-minute tasks keep schedule:run alive and cannot wake a sleeping environment."
+
+reverb:
+  command: "/usr/local/bin/app reverb:start"
+  notes:
+    - "Built-in Pusher-protocol Reverb is single-process; shared presence across replicas stays upstream-blocked."

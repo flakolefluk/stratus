@@ -141,8 +141,12 @@ export default function ApplicationShow({
                 <div className="ui-page-header-copy">
                     <div className="flex flex-wrap items-center gap-2">
                         <p className="ui-eyebrow">Application</p>
-                        <Badge tone={application.runtime === 'php-laravel' ? 'accent' : 'neutral'}>
-                            {application.runtime === 'php-laravel' ? 'PHP Laravel' : 'Laravel Rust'}
+                        <Badge tone={application.runtime === 'laravel-rust' ? 'neutral' : 'accent'}>
+                            {application.runtime === 'php-laravel'
+                                ? 'PHP Laravel'
+                                : application.runtime === 'laravel-go'
+                                  ? 'Laravel Go'
+                                  : 'Laravel Rust'}
                         </Badge>
                         <span className="inline-flex items-center gap-1.5 text-[11px] text-[var(--ink-muted)]">
                             <Icon name="branch" className="h-3.5 w-3.5 text-[var(--ink-faint)]" />
@@ -225,6 +229,7 @@ export default function ApplicationShow({
                                         <Select name="runtime" defaultValue={application.runtime}>
                                             <option value="laravel-rust">laravel-rust</option>
                                             <option value="php-laravel">php-laravel</option>
+                                            <option value="laravel-go">laravel-go</option>
                                         </Select>
                                     </Field>
                                     <Field label="Preview databases">

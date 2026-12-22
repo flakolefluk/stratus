@@ -42,6 +42,10 @@ pub enum BuildRuntime {
         node_version: String,
         server: PhpServer,
     },
+    LaravelGo {
+        go_version: String,
+        node_version: String,
+    },
 }
 
 impl BuildRuntime {
@@ -64,10 +68,17 @@ impl BuildRuntime {
         }
     }
 
+    pub fn laravel_go() -> Self {
+        Self::LaravelGo {
+            go_version: "1.27".to_string(),
+            node_version: "26".to_string(),
+        }
+    }
+
     pub fn php_server(&self) -> Option<PhpServer> {
         match self {
             Self::LaravelPhp { server, .. } => Some(*server),
-            Self::LaravelRust { .. } => None,
+            Self::LaravelRust { .. } | Self::LaravelGo { .. } => None,
         }
     }
 
@@ -84,6 +95,9 @@ impl BuildRuntime {
                     server.as_str()
                 )
             }
+            Self::LaravelGo { go_version, .. } => {
+                format!("ghcr.io/flakolefluk/stratus/go:{go_version}-trixie")
+            }
         }
     }
 
@@ -91,6 +105,7 @@ impl BuildRuntime {
         match self {
             Self::LaravelRust { node_version, .. } => node_version,
             Self::LaravelPhp { node_version, .. } => node_version,
+            Self::LaravelGo { node_version, .. } => node_version,
         }
     }
 }
@@ -278,11 +293,33 @@ impl BuildSpec {
         }
     }
 
+    /// The default Laravel Go plan (Go 1.27, single binary `app`).
+    pub fn laravel_go() -> Self {
+        Self {
+            runtime: BuildRuntime::laravel_go(),
+            workdir: "/workspace".to_string(),
+            binary: "app".to_string(),
+            root_directory: None,
+            port: 8080,
+            build_commands: vec![
+                "if [ -f package.json ]; then if [ -f package-lock.json ]; then npm ci; fi; if node -e \"const s=require('./package.json').scripts||{}; process.exit(s.build ? 0 : 1)\"; then npm run build; fi; fi".to_string(),
+                "CGO_ENABLED=0 go build -o /usr/local/bin/app .".to_string(),
+            ],
+            cargo_cache: false,
+            composer_cache: false,
+            npm_cache: true,
+            build_secrets: Vec::new(),
+            build_env: BTreeMap::new(),
+            config_cache: false,
+        }
+    }
+
     /// Select the default plan for a runtime identifier.
     pub fn for_runtime(runtime: crate::RuntimeKind, binary: impl Into<String>) -> Self {
         match runtime {
             crate::RuntimeKind::LaravelRust => Self::laravel_rust(binary),
             crate::RuntimeKind::LaravelPhp => Self::laravel_php("8.6"),
+            crate::RuntimeKind::LaravelGo => Self::laravel_go(),
         }
     }
 
@@ -291,7 +328,7 @@ impl BuildSpec {
             BuildRuntime::LaravelRust { .. } => {
                 format!("{}/target/release/{}", self.workdir, self.binary)
             }
-            BuildRuntime::LaravelPhp { .. } => self.install_path(),
+            BuildRuntime::LaravelPhp { .. } | BuildRuntime::LaravelGo { .. } => self.install_path(),
         }
     }
 
@@ -303,7 +340,9 @@ impl BuildSpec {
     /// The default command run once before the new image takes traffic.
     pub fn deploy_command(&self) -> String {
         match &self.runtime {
-            BuildRuntime::LaravelRust { .. } => format!("{} migrate --force", self.install_path()),
+            BuildRuntime::LaravelRust { .. } | BuildRuntime::LaravelGo { .. } => {
+                format!("{} migrate --force", self.install_path())
+            }
             BuildRuntime::LaravelPhp { .. } => "php artisan migrate --force".to_string(),
         }
     }
@@ -312,7 +351,7 @@ impl BuildSpec {
     pub fn start_command(&self) -> String {
         match &self.runtime {
             BuildRuntime::LaravelRust { .. } => self.install_path(),
-            BuildRuntime::LaravelPhp { .. } => self.install_path(),
+            BuildRuntime::LaravelPhp { .. } | BuildRuntime::LaravelGo { .. } => self.install_path(),
         }
     }
 }
@@ -331,6 +370,7 @@ pub fn render_dockerfile_with_base(spec: &BuildSpec, base_image: &str) -> String
     match &spec.runtime {
         BuildRuntime::LaravelRust { .. } => render_rust_dockerfile(spec, base_image),
         BuildRuntime::LaravelPhp { .. } => render_php_dockerfile(spec, base_image),
+        BuildRuntime::LaravelGo { .. } => render_go_dockerfile(spec, base_image),
     }
 }
 
@@ -481,6 +521,41 @@ fn render_php_dockerfile(spec: &BuildSpec, base_image: &str) -> String {
     dockerfile
 }
 
+fn render_go_dockerfile(spec: &BuildSpec, base_image: &str) -> String {
+    let mut dockerfile = String::new();
+
+    dockerfile.push_str(&format!("FROM {base_image}\n"));
+    dockerfile.push_str(&format!("WORKDIR {}\n", spec.workdir));
+    dockerfile.push_str(&format!(
+        "COPY {} {}\n",
+        spec.root_directory.as_deref().unwrap_or("."),
+        spec.workdir
+    ));
+
+    let mut mounts = Vec::new();
+    if spec.npm_cache {
+        mounts.push("--mount=type=cache,target=/root/.npm".to_string());
+    }
+
+    let commands = spec.build_commands.join(" && ");
+    dockerfile.push_str("RUN");
+    for mount in mounts {
+        dockerfile.push_str(&format!(" \\\n    {mount}"));
+    }
+    dockerfile.push_str(&format!(" \\\n    {commands} || exit 1\n"));
+
+    dockerfile.push_str("ENV APP_ENV=production\n");
+    dockerfile.push_str("ENV APP_DEBUG=false\n");
+    dockerfile.push_str("ENV SERVER_HOST=0.0.0.0\n");
+    dockerfile.push_str(&format!("ENV SERVER_PORT={}\n", spec.port));
+    dockerfile.push_str(&format!("ENV APP_BASE_PATH={}\n", spec.workdir));
+    dockerfile.push_str("USER 1000:1000\n");
+    dockerfile.push_str(&format!("EXPOSE {}\n", spec.port));
+    dockerfile.push_str(&format!("CMD [\"{}\"]\n", spec.start_command()));
+
+    dockerfile
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -606,6 +681,44 @@ mod tests {
         assert!(render_dockerfile(&php).contains("ghcr.io/flakolefluk/stratus/php:8.6-fpm-trixie"));
         assert_eq!(rust.binary, "siren");
         assert!(render_dockerfile(&rust).contains("cargo build --release"));
+    }
+
+    #[test]
+    fn laravel_go_plan_has_the_expected_commands() {
+        let spec = BuildSpec::laravel_go();
+
+        assert_eq!(spec.runtime.base_image(), "ghcr.io/flakolefluk/stratus/go:1.27-trixie");
+        assert_eq!(spec.binary, "app");
+        assert_eq!(spec.binary_path(), "/usr/local/bin/app");
+        assert_eq!(spec.deploy_command(), "/usr/local/bin/app migrate --force");
+        assert_eq!(spec.start_command(), "/usr/local/bin/app");
+        assert!(!spec.cargo_cache);
+        assert!(!spec.composer_cache);
+        assert!(spec.npm_cache);
+        assert_eq!(
+            spec.build_commands,
+            [
+                "if [ -f package.json ]; then if [ -f package-lock.json ]; then npm ci; fi; if node -e \"const s=require('./package.json').scripts||{}; process.exit(s.build ? 0 : 1)\"; then npm run build; fi; fi",
+                "CGO_ENABLED=0 go build -o /usr/local/bin/app ."
+            ]
+        );
+    }
+
+    #[test]
+    fn runtime_selection_dispatches_to_go_without_changing_rust() {
+        let go = BuildSpec::for_runtime(crate::RuntimeKind::LaravelGo, "ignored");
+        let dockerfile = render_dockerfile(&go);
+
+        assert!(dockerfile.starts_with("FROM ghcr.io/flakolefluk/stratus/go:1.27-trixie\n"));
+        assert!(dockerfile.contains("--mount=type=cache,target=/root/.npm"));
+        assert!(!dockerfile.contains("cargo build"));
+        assert!(dockerfile.contains("CGO_ENABLED=0 go build -o /usr/local/bin/app ."));
+        assert!(dockerfile.contains("ENV APP_ENV=production"));
+        assert!(dockerfile.contains("ENV SERVER_HOST=0.0.0.0"));
+        assert!(dockerfile.contains("ENV SERVER_PORT=8080"));
+        assert!(dockerfile.contains("ENV APP_BASE_PATH=/workspace"));
+        assert!(dockerfile.contains("USER 1000:1000"));
+        assert!(dockerfile.contains("CMD [\"/usr/local/bin/app\"]"));
     }
 
     #[test]

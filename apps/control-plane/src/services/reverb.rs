@@ -203,11 +203,13 @@ pub fn reverb_binary(spec: &Value, application: &str) -> String {
 
 /// Command that starts the managed Reverb server for a runtime.
 ///
-/// Laravel PHP runs `php artisan reverb:start`; Laravel Rust runs the
-/// application binary (`<binary> reverb:start`).
+/// Laravel PHP runs `php artisan reverb:start`; Laravel Go runs
+/// `/usr/local/bin/app reverb:start`; Laravel Rust runs the application binary
+/// (`<binary> reverb:start`).
 pub fn reverb_command(runtime: &str, spec: &Value, application: &str) -> Vec<String> {
     match RuntimeKind::parse(runtime) {
         Some(RuntimeKind::LaravelPhp) => vec!["php".to_string(), "artisan".to_string(), "reverb:start".to_string()],
+        Some(RuntimeKind::LaravelGo) => vec!["/usr/local/bin/app".to_string(), "reverb:start".to_string()],
         _ => vec![reverb_binary(spec, application), "reverb:start".to_string()],
     }
 }

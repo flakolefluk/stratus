@@ -15851,3 +15851,48 @@ these fixes: cost-model refinements and audit/usage export/retention tiers.
 - Refreshed `docs/31` (v0.4 roadmap), `docs/10` (v0.4 row/order), `docs/30`
   (Laravel Go planned v0.4), README roadmap, and `docs/08` handoff. No code
   shipped; Phase 0 is the next candidate.
+
+## Laravel Go runtime Phase 0 abstraction (2026-12-22, loop 873)
+
+- **Runtime value and spec:** added `RuntimeKind::LaravelGo` (`laravel-go`) to
+  `crates/domain/src/runtime.rs` (parse/ALL/unsupported message) and
+  `packages/runtime-specs/laravel-go.yaml` (Go 1.27, Node 24/26, Go base image,
+  `/up`, migrate, queue/schedule/reverb contracts, `base_image_manifest_key: go`).
+- **Build-plan seam:** `BuildRuntime::LaravelGo` + `BuildSpec::laravel_go` with
+  an initial single-stage Go Dockerfile (`ghcr.io/flakolefluk/stratus/go:1.27-trixie`,
+  npm cache, `CGO_ENABLED=0 go build -o /usr/local/bin/app .`, runtime env
+  `APP_ENV`/`APP_DEBUG`/`SERVER_HOST`/`SERVER_PORT`/`APP_BASE_PATH`), runtime
+  build-plan dispatch, `STRATUS_BUILD_BASE_IMAGE_GO` local/private override, and
+  release-manifest key `go` (manifest entries arrive in Phase 1).
+- **Detection and validation:** GitHub detection fetches `go.mod` and accepts
+  `go.laravel.com` (and legacy `github.com/laravel/go-framework`) as
+  `laravel-go`; plain Go stays unsupported with `go.mod does not require
+  go.laravel.com`. Create/update/import manifests accept `laravel-go` and
+  reject unknown runtimes with 422 listing all three runtimes.
+- **Doctor and surfaces:** `diagnose_for("laravel-go", facts)` runs initial Go
+  rules (debug, missing `APP_KEY` with `./app key:generate --show`, sqlite,
+  server host, replica-local cache/session/queue/filesystem, secret-in-spec,
+  Reverb log guidance, queue/schedule guidance, trusted proxies). Runtime
+  summary/defaults use `/usr/local/bin/app` for deploy, queue, scheduler, and
+  Reverb; OpenAPI enums, CLI/MCP runtime inputs, and dashboard runtime
+  labels/select include Laravel Go.
+- **Verification:** `cargo fmt --check`; domain tests **66**; control-plane
+  tests **407** (including Go runtime, build-plan, detection, doctor, and
+  runtime summary tests); CLI 6, MCP 7; `npm run types:check` and
+  `npm run build`; docs-check/chart-check. Rebuilt the control-plane release
+  binary via `scripts/build-watchdog.py` on
+  `/Volumes/PortableSSD/stratus-release-target` (2m18s), restarted detached,
+  and applied two pending dev-DB migrations (`2027_03_20` previews,
+  `2027_03_21` organization retention tier). Live kind API probes on throwaway
+  `loop873-go` (deleted 204): create returned `runtime=laravel-go`; build-plan
+  returned `binary=app`, `binary_path=/usr/local/bin/app`,
+  `base_image=ghcr.io/flakolefluk/stratus/go:1.27-trixie`,
+  `deploy_command=/usr/local/bin/app migrate --force`, Go Dockerfile; invalid
+  runtime `node` returned 422 listing `laravel-rust, php-laravel, laravel-go`;
+  update round-trip php-laravel -> laravel-go 200; export runtime
+  `laravel-go`; import preview with laravel-go manifest 200 and unknown
+  runtime 422; environment doctor returned `runtime=laravel-go`,
+  `/usr/local/bin/app` schedule/queue/deploy commands and Go checks
+  (`local_filesystem`, `queue_schedule_guidance`, `trust_proxies`). Cleanup:
+  app deleted 204, default stack healthy (health 200, staging HTTP/HTTPS 200),
+  disk ~5.0 GiB free on `/`.

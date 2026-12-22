@@ -292,6 +292,7 @@ impl GithubClient {
     /// Detect the runtime from the repository root or a configured subdirectory.
     pub async fn detect(&self, repository: &str, root_directory: Option<&str>) -> Result<Value, String> {
         let (listing_path, composer_path) = contents_paths(repository, root_directory, "composer.json");
+        let (_, go_mod_path) = contents_paths(repository, root_directory, "go.mod");
         let entries = self.get(&listing_path).await?;
         let files = entries
             .as_array()
@@ -308,8 +309,18 @@ impl GithubClient {
         } else {
             None
         };
+        let go_mod = if files.iter().any(|file| file == "go.mod") {
+            self.get_text(&go_mod_path).await.ok()
+        } else {
+            None
+        };
 
-        Ok(detection_with_composer(repository, &files, composer.as_deref()))
+        Ok(detection_with_manifests(
+            repository,
+            &files,
+            composer.as_deref(),
+            go_mod.as_deref(),
+        ))
     }
 
     /// Fetch the root file listing and `composer.json` for doctor checks.
@@ -525,7 +536,7 @@ mod tests {
 
 /// Map root files to a runtime. Supported runtimes need the framework marker.
 pub fn detection(repository: &str, files: &[String]) -> Value {
-    detection_with_composer(repository, files, None)
+    detection_with_manifests(repository, files, None, None)
 }
 
 /// Map root files plus the root `composer.json` text to a runtime.
@@ -533,10 +544,24 @@ pub fn detection(repository: &str, files: &[String]) -> Value {
 /// Laravel PHP requires `composer.json` to require `laravel/framework` in
 /// `require` or `require-dev`; non-Laravel PHP stays unsupported for now.
 pub fn detection_with_composer(repository: &str, files: &[String], composer_manifest: Option<&str>) -> Value {
+    detection_with_manifests(repository, files, composer_manifest, None)
+}
+
+/// Map root files plus root `composer.json` / `go.mod` text to a runtime.
+///
+/// Laravel Go requires `go.mod` to require `go.laravel.com` (or the legacy
+/// `github.com/laravel/go-framework` module); plain Go stays unsupported.
+pub fn detection_with_manifests(
+    repository: &str,
+    files: &[String],
+    composer_manifest: Option<&str>,
+    go_mod: Option<&str>,
+) -> Value {
     let has = |name: &str| files.iter().any(|file| file == name);
     let laravel = composer_manifest
         .and_then(|text| serde_json::from_str::<Value>(text).ok())
         .is_some_and(|manifest| requires_laravel_framework(&manifest));
+    let laravel_go = go_mod.is_some_and(requires_laravel_go);
     let (framework, supported, reason) = if has("Cargo.toml") {
         ("laravel-rust", true, None)
     } else if has("composer.json") {
@@ -546,7 +571,11 @@ pub fn detection_with_composer(repository: &str, files: &[String], composer_mani
             ("php", false, Some("composer.json does not require laravel/framework"))
         }
     } else if has("go.mod") {
-        ("go", false, Some("Go is not a supported runtime yet"))
+        if laravel_go {
+            ("laravel-go", true, None)
+        } else {
+            ("go", false, Some("go.mod does not require go.laravel.com"))
+        }
     } else if has("Gemfile") {
         ("ruby", false, Some("Ruby is not a supported runtime yet"))
     } else if has("pyproject.toml") || has("requirements.txt") {
@@ -587,9 +616,26 @@ fn requires_laravel_framework(manifest: &Value) -> bool {
     })
 }
 
+/// Whether a `go.mod` requires the Laravel Go module.
+///
+/// Accepts the new `go.laravel.com` module and the legacy
+/// `github.com/laravel/go-framework` path while the beta transitions.
+fn requires_laravel_go(go_mod: &str) -> bool {
+    go_mod.lines().any(|line| {
+        let line = line.split("//").next().unwrap_or_default();
+        line.split(|character: char| character.is_whitespace() || character == '(' || character == ')')
+            .any(|token| {
+                token == "go.laravel.com"
+                    || token.starts_with("go.laravel.com/")
+                    || token == "github.com/laravel/go-framework"
+                    || token.starts_with("github.com/laravel/go-framework/")
+            })
+    })
+}
+
 #[cfg(test)]
 mod detection_tests {
-    use super::{detection, detection_with_composer};
+    use super::{detection, detection_with_composer, detection_with_manifests};
     use serde_json::json;
 
     fn files(names: &[&str]) -> Vec<String> {
@@ -647,6 +693,35 @@ mod detection_tests {
         let dev_require = r#"{"require":{"php":"^8.2"},"require-dev":{"laravel/framework":"^12.0"}}"#;
         let result = detection_with_composer("acme/laravel-dev", &files(&["composer.json"]), Some(dev_require));
         assert_eq!(result["supported"], json!(true));
+    }
+
+    #[test]
+    fn detects_laravel_go_from_go_mod() {
+        let go_mod = "module app\n\ngo 1.27\n\nrequire (\n\tgo.laravel.com v0.4.0\n)\n";
+        let result = detection_with_manifests("acme/go", &files(&["go.mod", "main.go"]), None, Some(go_mod));
+
+        assert_eq!(result["framework"], json!("laravel-go"));
+        assert_eq!(result["supported"], json!(true));
+        assert!(result.get("unsupported_reason").is_none());
+
+        let legacy = "module app\n\ngo 1.27\n\nrequire github.com/laravel/go-framework v0.5.0\n";
+        let result = detection_with_manifests("acme/go-legacy", &files(&["go.mod"]), None, Some(legacy));
+        assert_eq!(result["framework"], json!("laravel-go"));
+        assert_eq!(result["supported"], json!(true));
+
+        let plain_go = "module example.test/plain\n\ngo 1.27\n\nrequire github.com/gin-gonic/gin v1.10.0\n";
+        let result = detection_with_manifests("acme/plain-go", &files(&["go.mod"]), None, Some(plain_go));
+        assert_eq!(result["framework"], json!("go"));
+        assert_eq!(result["supported"], json!(false));
+        assert!(
+            result["unsupported_reason"]
+                .as_str()
+                .is_some_and(|reason| reason.contains("go.laravel.com"))
+        );
+
+        let missing_manifest = detection("acme/no-manifest", &files(&["go.mod"]));
+        assert_eq!(missing_manifest["framework"], json!("go"));
+        assert_eq!(missing_manifest["supported"], json!(false));
     }
 }
 

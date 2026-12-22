@@ -1,7 +1,7 @@
 //! Runtime-aware default commands for environments and queues.
 //!
 //! Rust apps use their compiled binary (`./app` fallback); Laravel PHP apps use
-//! the image's `php artisan` entrypoint.
+//! the image's `php artisan` entrypoint; Laravel Go apps use `/usr/local/bin/app`.
 
 use std::collections::BTreeMap;
 
@@ -126,6 +126,25 @@ pub fn runtime_summary(
                 worker_sizing: "Queue workers inherit environment CPU/memory limits with a 90 s termination grace; durable workers stay awake.".to_string(),
             }
         }
+        RuntimeKind::LaravelGo => {
+            let deploy_command = deploy_explicit
+                .map(ToString::to_string)
+                .or_else(|| (!prebuilt).then(|| "/usr/local/bin/app migrate --force".to_string()));
+            RuntimeSummary {
+                runtime: kind.as_str().to_string(),
+                php_version: None,
+                server: None,
+                octane_workers: None,
+                octane_workers_source: None,
+                schedule_command,
+                queue_command: "/usr/local/bin/app queue:work --queue=<name>".to_string(),
+                deploy_command,
+                health_path,
+                health_initial_delay_seconds,
+                health_period_seconds,
+                worker_sizing: "Queue workers inherit environment CPU/memory limits with a 90 s termination grace; durable workers stay awake.".to_string(),
+            }
+        }
     }
 }
 
@@ -162,6 +181,7 @@ pub fn scheduler_command(runtime: &str) -> Option<Vec<String>> {
             "artisan".to_string(),
             "schedule:run".to_string(),
         ]),
+        Some(RuntimeKind::LaravelGo) => Some(vec!["/usr/local/bin/app".to_string(), "schedule:run".to_string()]),
         _ => None,
     }
 }
@@ -176,6 +196,11 @@ pub fn queue_command(runtime: &str, queue_name: &str) -> Option<Vec<String>> {
             "queue:work".to_string(),
             format!("--queue={queue_name}"),
         ]),
+        Some(RuntimeKind::LaravelGo) => Some(vec![
+            "/usr/local/bin/app".to_string(),
+            "queue:work".to_string(),
+            format!("--queue={queue_name}"),
+        ]),
         _ => None,
     }
 }
@@ -184,6 +209,9 @@ pub fn queue_command(runtime: &str, queue_name: &str) -> Option<Vec<String>> {
 pub fn schedule_list_command(runtime: &str, spec: &Value, application: &str) -> String {
     if RuntimeKind::parse(runtime) == Some(RuntimeKind::LaravelPhp) {
         return "php artisan schedule:list".to_string();
+    }
+    if RuntimeKind::parse(runtime) == Some(RuntimeKind::LaravelGo) {
+        return "/usr/local/bin/app schedule:list".to_string();
     }
     let binary = spec
         .get("schedulerCommand")
@@ -237,6 +265,43 @@ mod tests {
         );
         assert_eq!(scheduler_command("laravel-rust"), None);
         assert_eq!(queue_command("laravel-rust", "default"), None);
+    }
+
+    #[test]
+    fn go_uses_the_app_binary_defaults() {
+        assert_eq!(
+            scheduler_command("laravel-go"),
+            Some(vec!["/usr/local/bin/app".to_string(), "schedule:run".to_string()])
+        );
+        assert_eq!(
+            queue_command("laravel-go", "default"),
+            Some(vec![
+                "/usr/local/bin/app".to_string(),
+                "queue:work".to_string(),
+                "--queue=default".to_string()
+            ])
+        );
+        assert_eq!(
+            schedule_list_command("laravel-go", &json!({}), "goapp"),
+            "/usr/local/bin/app schedule:list"
+        );
+        assert_eq!(
+            scheduler_run_command("laravel-go", &json!({})),
+            "/usr/local/bin/app schedule:run"
+        );
+
+        let variables = BTreeMap::new();
+        let summary = runtime_summary("laravel-go", "goapp", &json!({}), &variables, false);
+        assert_eq!(summary.runtime, "laravel-go");
+        assert_eq!(summary.php_version, None);
+        assert_eq!(summary.server, None);
+        assert_eq!(summary.schedule_command, "/usr/local/bin/app schedule:run");
+        assert_eq!(summary.queue_command, "/usr/local/bin/app queue:work --queue=<name>");
+        assert_eq!(
+            summary.deploy_command.as_deref(),
+            Some("/usr/local/bin/app migrate --force")
+        );
+        assert_eq!(summary.health_path, "/up");
     }
 
     #[test]

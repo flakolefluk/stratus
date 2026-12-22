@@ -456,7 +456,7 @@ enum Command {
         /// Registered cluster to deploy into (default: local).
         #[arg(long)]
         cluster: Option<String>,
-        /// Runtime identifier: laravel-rust (default) or php-laravel.
+        /// Runtime identifier: laravel-rust (default), php-laravel, or laravel-go.
         #[arg(long)]
         runtime: Option<String>,
         #[arg(long)]
@@ -1327,7 +1327,7 @@ enum Command {
         /// Registered cluster to deploy into; empty string returns to local.
         #[arg(long)]
         cluster: Option<String>,
-        /// Runtime identifier: laravel-rust or php-laravel.
+        /// Runtime identifier: laravel-rust, php-laravel, or laravel-go.
         #[arg(long)]
         runtime: Option<String>,
     },

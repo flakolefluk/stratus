@@ -159,7 +159,7 @@ on `43803db8`, Release workflow `51100214893` success, GitHub Release with 7
 assets; bundle verified offline, GHCR digests match; acceptance host upgraded
 to revision 16 with data preserved).
 
-## v0.4 — Laravel Go runtime (planned, development enabled 2026-12-22)
+## v0.4 — Laravel Go runtime (in development, enabled 2026-12-22)
 
 **Goal:** add Laravel Go (`go.laravel.com`, Go 1.27+) as the third supported
 runtime with the same Stratus contract as Laravel Rust/PHP: isolated build,
@@ -169,7 +169,8 @@ logs/usage, doctor, API/CLI/MCP/dashboard, and a fresh-host acceptance on a
 published release.
 
 - **Plan:** `docs/39-laravel-go-runtime-plan.md` (loop-sized phases 0–11;
-  start at Phase 0 runtime abstraction). Decision: `docs/adr/0013-laravel-go-runtime-order.md`.
+  Phase 0 runtime abstraction shipped loop 873, Phase 1 base image next).
+  Decision: `docs/adr/0013-laravel-go-runtime-order.md`.
 - **Scope:** `laravel-go` runtime spec/detection/validation, `deploy/images/go`
   Go 1.27 + Node 24/26 base image, generated Go build Dockerfile, runtime
   defaults, committed Laravel Go fixture, queues, scheduler + wake capture,

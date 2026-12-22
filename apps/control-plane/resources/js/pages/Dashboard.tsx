@@ -37,6 +37,9 @@ function runtimeLabel(runtime: string): string {
     if (runtime === 'php-laravel') {
         return 'PHP Laravel';
     }
+    if (runtime === 'laravel-go') {
+        return 'Laravel Go';
+    }
     return runtime.replace(/-/g, ' ');
 }
 

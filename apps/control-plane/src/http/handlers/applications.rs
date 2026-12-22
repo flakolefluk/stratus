@@ -38,7 +38,7 @@ pub struct StoreApplication {
     /// Registered cluster to deploy this application into (empty = local).
     #[validate(max_length(120))]
     cluster: Option<String>,
-    /// Runtime identifier: `laravel-rust` (default) or `php-laravel`.
+    /// Runtime identifier: `laravel-rust` (default), `php-laravel`, or `laravel-go`.
     #[validate(max_length(64))]
     runtime: Option<String>,
 }
@@ -736,7 +736,7 @@ pub struct UpdateApplication {
     /// Registered cluster to deploy this application into (empty = local).
     #[validate(max_length(120))]
     cluster: Sometimes<Option<String>>,
-    /// Runtime identifier: `laravel-rust` or `php-laravel`.
+    /// Runtime identifier: `laravel-rust`, `php-laravel`, or `laravel-go`.
     #[validate(max_length(64))]
     runtime: Sometimes<Option<String>>,
 }
@@ -2880,9 +2880,11 @@ mod tests {
     fn runtime_validation_accepts_known_and_rejects_unknown() {
         assert_eq!(validate_runtime("laravel-rust").unwrap(), "laravel-rust");
         assert_eq!(validate_runtime(" php-laravel ").unwrap(), "php-laravel");
+        assert_eq!(validate_runtime("laravel-go").unwrap(), "laravel-go");
         let error = validate_runtime("node").unwrap_err();
         assert!(error.contains("unsupported runtime"));
         assert!(error.contains("php-laravel"));
+        assert!(error.contains("laravel-go"));
     }
 
     #[test]
@@ -2891,6 +2893,10 @@ mod tests {
         assert_eq!(
             validate_manifest_runtime(&json!({ "runtime": "php-laravel" })).unwrap(),
             "php-laravel"
+        );
+        assert_eq!(
+            validate_manifest_runtime(&json!({ "runtime": "laravel-go" })).unwrap(),
+            "laravel-go"
         );
         assert_eq!(
             validate_manifest_runtime(&json!({ "runtime": "" })).unwrap(),

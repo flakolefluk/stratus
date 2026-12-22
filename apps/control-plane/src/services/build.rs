@@ -113,6 +113,7 @@ pub fn base_image_override(runtime: &str, lookup: impl Fn(&str) -> Option<String
     };
     match RuntimeKind::parse(runtime) {
         Some(RuntimeKind::LaravelPhp) => value("STRATUS_BUILD_BASE_IMAGE_PHP"),
+        Some(RuntimeKind::LaravelGo) => value("STRATUS_BUILD_BASE_IMAGE_GO"),
         _ => value("STRATUS_BUILD_BASE_IMAGE"),
     }
 }
@@ -138,6 +139,7 @@ pub fn base_image_manifest_key(runtime: &BuildRuntime) -> String {
         BuildRuntime::LaravelPhp {
             php_version, server, ..
         } => format!("php-{php_version}-{}", server.as_str()),
+        BuildRuntime::LaravelGo { .. } => "go".to_string(),
     }
 }
 
@@ -269,6 +271,7 @@ pub fn validate_base_image_manifest(
             let server = resolve_php_runtime(runtime.as_str(), variables)?;
             BuildRuntime::laravel_php_with(php_version, server)
         }
+        RuntimeKind::LaravelGo => BuildRuntime::laravel_go(),
     };
     pinned_base_image_for(&spec_runtime, path).map(|_| ())
 }
@@ -806,6 +809,29 @@ mod tests {
     }
 
     #[test]
+    fn plan_dispatches_laravel_go_to_the_go_dockerfile() {
+        let plan = plan_for_runtime(
+            "laravel-go",
+            "acme-go",
+            "abc123",
+            "acme-go",
+            "stratus-registry:5000",
+            None,
+            None,
+        );
+
+        assert_eq!(plan.binary, "app");
+        assert_eq!(plan.binary_path, "/usr/local/bin/app");
+        assert_eq!(plan.deploy_command, "/usr/local/bin/app migrate --force");
+        assert!(
+            plan.dockerfile
+                .contains("FROM ghcr.io/flakolefluk/stratus/go:1.27-trixie")
+        );
+        assert!(plan.dockerfile.contains("CGO_ENABLED=0 go build -o /usr/local/bin/app ."));
+        assert!(!plan.dockerfile.contains("cargo build"));
+    }
+
+    #[test]
     fn plan_defaults_unknown_runtimes_to_laravel_rust() {
         let plan = plan_for_runtime(
             "unknown",
@@ -846,12 +872,17 @@ mod tests {
         let lookup = |key: &str| match key {
             "STRATUS_BUILD_BASE_IMAGE" => Some("host.docker.internal:5050/stratus/rust:1.100-trixie".to_string()),
             "STRATUS_BUILD_BASE_IMAGE_PHP" => Some("host.docker.internal:5050/stratus/php:8.5-fpm-trixie".to_string()),
+            "STRATUS_BUILD_BASE_IMAGE_GO" => Some("host.docker.internal:5050/stratus/go:1.27-trixie".to_string()),
             _ => None,
         };
 
         assert_eq!(
             base_image_override("php-laravel", lookup).as_deref(),
             Some("host.docker.internal:5050/stratus/php:8.5-fpm-trixie")
+        );
+        assert_eq!(
+            base_image_override("laravel-go", lookup).as_deref(),
+            Some("host.docker.internal:5050/stratus/go:1.27-trixie")
         );
         assert_eq!(
             base_image_override("laravel-rust", lookup).as_deref(),
@@ -864,8 +895,10 @@ mod tests {
 
         let only_generic = |key: &str| (key == "STRATUS_BUILD_BASE_IMAGE").then(|| "generic".to_string());
         assert_eq!(base_image_override("php-laravel", only_generic), None);
+        assert_eq!(base_image_override("laravel-go", only_generic), None);
         let blank = |_: &str| Some("   ".to_string());
         assert_eq!(base_image_override("php-laravel", blank), None);
+        assert_eq!(base_image_override("laravel-go", blank), None);
     }
 
     #[test]
