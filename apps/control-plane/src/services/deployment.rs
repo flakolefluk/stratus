@@ -3,7 +3,7 @@
 //! `DatabaseDeploymentStore` persists status transitions; `OperatorDeployTarget`
 //! updates the `Environment` CR and waits for the operator's Deployment.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::time::Duration;
 
 use k8s_openapi::api::apps::v1::{Deployment as K8sDeployment, DeploymentStatus};
@@ -334,6 +334,52 @@ fn deploy_command(explicit: Option<&str>, plan: &BuildPlan, prebuilt: bool) -> O
     }
 }
 
+/// Add missing runtime defaults to a command Job's env list. Explicit values
+/// (including staged overrides) win; a staged removal falls back to the
+/// platform default so Go never inherits PHP's `DB_CONNECTION=pgsql` from a
+/// resource secret.
+fn apply_runtime_env_defaults_to_vars(env: &mut Vec<EnvVar>, runtime: &str, host: &str) {
+    if host.is_empty() {
+        return;
+    }
+    for (key, value) in crate::services::environments::runtime_env_defaults(runtime, host) {
+        if !env.iter().any(|variable| variable.name == key) {
+            env.push(EnvVar {
+                name: key,
+                value: Some(value),
+                ..Default::default()
+            });
+        }
+    }
+}
+
+/// Restore runtime defaults that a staged env patch removes (or that an older
+/// environment never received) into the rollout's env patch.
+fn merge_runtime_env_defaults_into_patch(
+    applied: &serde_json::Map<String, serde_json::Value>,
+    pending: &mut serde_json::Map<String, serde_json::Value>,
+    runtime: &str,
+    host: &str,
+) {
+    if host.is_empty() {
+        return;
+    }
+    let mut effective: BTreeSet<String> = applied.keys().cloned().collect();
+    for (key, value) in pending.iter() {
+        if value.is_null() {
+            effective.remove(key);
+        } else {
+            effective.insert(key.clone());
+        }
+    }
+    for (key, value) in crate::services::environments::runtime_env_defaults(runtime, host) {
+        if !effective.contains(&key) {
+            pending.insert(key.clone(), json!(value));
+            effective.insert(key);
+        }
+    }
+}
+
 /// Registry pull secret names configured on an environment spec.
 fn pull_secrets_from(spec: &serde_json::Value) -> Option<Vec<String>> {
     let names = crate::services::environments::image_pull_secrets_from_spec(spec);
@@ -429,6 +475,21 @@ impl DeployTarget for OperatorDeployTarget {
                 }
             }
         }
+
+        let primary_host = self
+            .pending
+            .get("hosts")
+            .and_then(serde_json::Value::as_array)
+            .or_else(|| {
+                environment
+                    .data
+                    .pointer("/spec/hosts")
+                    .and_then(serde_json::Value::as_array)
+            })
+            .and_then(|hosts| hosts.first())
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or_default();
+        apply_runtime_env_defaults_to_vars(&mut env, &self.runtime, primary_host);
 
         let mut env_from = Vec::new();
         if let Some(organization) = environment
@@ -623,17 +684,12 @@ impl DeployTarget for OperatorDeployTarget {
                 .and_then(serde_json::Value::as_object)
                 .cloned()
                 .unwrap_or_default();
-            let pending_env = spec
+            let mut env = spec
                 .get("env")
                 .and_then(serde_json::Value::as_object)
                 .cloned()
                 .unwrap_or_default();
-            let mut env = pending_env;
-            for (key, value) in crate::services::environments::runtime_env_defaults(&self.runtime, primary_host) {
-                if !applied_env.contains_key(&key) && !env.contains_key(&key) {
-                    env.insert(key, json!(value));
-                }
-            }
+            merge_runtime_env_defaults_into_patch(&applied_env, &mut env, &self.runtime, primary_host);
             if !env.is_empty() {
                 spec.insert("env".to_string(), serde_json::Value::Object(env));
             }
@@ -1212,8 +1268,8 @@ impl DeployTarget for OperatorDeployTarget {
 #[cfg(test)]
 mod tests {
     use super::{
-        deploy_command, duration_bucket, duration_summary, local_pull_secrets, pull_secrets_from, rollout_failed,
-        staged_or_applied,
+        apply_runtime_env_defaults_to_vars, deploy_command, duration_bucket, duration_summary, local_pull_secrets,
+        merge_runtime_env_defaults_into_patch, pull_secrets_from, rollout_failed, staged_or_applied,
     };
     use crate::services::build::plan_for;
     use k8s_openapi::api::apps::v1::{DeploymentCondition, DeploymentStatus};
@@ -1361,5 +1417,78 @@ mod tests {
             ..Default::default()
         };
         assert!(!rollout_failed(&healthy, since));
+    }
+
+    #[test]
+    fn runtime_defaults_restore_staged_go_db_connection_removal() {
+        let applied = serde_json::json!({
+            "APP_ENV": "production",
+            "APP_BASE_PATH": "/workspace",
+            "DB_CONNECTION": "",
+            "SERVER_HOST": "0.0.0.0",
+            "SERVER_PORT": "8080"
+        })
+        .as_object()
+        .cloned()
+        .unwrap();
+        let mut pending = serde_json::json!({
+            "DB_CONNECTION": null,
+            "APP_BASE_PATH": null,
+            "FIXTURE_RELEASE": "v2"
+        })
+        .as_object()
+        .cloned()
+        .unwrap();
+
+        merge_runtime_env_defaults_into_patch(&applied, &mut pending, "laravel-go", "go.example.test");
+
+        assert_eq!(pending.get("DB_CONNECTION"), Some(&serde_json::json!("")));
+        assert_eq!(pending.get("APP_BASE_PATH"), Some(&serde_json::json!("/workspace")));
+        assert_eq!(pending.get("FIXTURE_RELEASE"), Some(&serde_json::json!("v2")));
+        assert!(!pending.contains_key("APP_ENV"));
+    }
+
+    #[test]
+    fn runtime_defaults_do_not_override_go_or_php_explicit_values() {
+        let applied = serde_json::json!({ "DB_CONNECTION": "" }).as_object().cloned().unwrap();
+        let mut pending = serde_json::json!({ "DB_CONNECTION": "reporting" })
+            .as_object()
+            .cloned()
+            .unwrap();
+        merge_runtime_env_defaults_into_patch(&applied, &mut pending, "laravel-go", "go.example.test");
+        assert_eq!(pending.get("DB_CONNECTION"), Some(&serde_json::json!("reporting")));
+
+        let applied = serde_json::json!({ "APP_ENV": "production" })
+            .as_object()
+            .cloned()
+            .unwrap();
+        let mut pending = serde_json::json!({ "DB_CONNECTION": "pgsql" })
+            .as_object()
+            .cloned()
+            .unwrap();
+        merge_runtime_env_defaults_into_patch(&applied, &mut pending, "php-laravel", "php.example.test");
+        assert_eq!(pending.get("DB_CONNECTION"), Some(&serde_json::json!("pgsql")));
+        assert!(!pending.contains_key("APP_BASE_PATH"));
+    }
+
+    #[test]
+    fn command_env_restores_missing_runtime_defaults() {
+        use k8s_openapi::api::core::v1::EnvVar;
+
+        let mut env = vec![EnvVar {
+            name: "FIXTURE_RELEASE".to_string(),
+            value: Some("v2".to_string()),
+            ..Default::default()
+        }];
+        apply_runtime_env_defaults_to_vars(&mut env, "laravel-go", "go.example.test");
+
+        let value = |key: &str| {
+            env.iter()
+                .find(|variable| variable.name == key)
+                .and_then(|variable| variable.value.clone())
+        };
+        assert_eq!(value("DB_CONNECTION").as_deref(), Some(""));
+        assert_eq!(value("SERVER_HOST").as_deref(), Some("0.0.0.0"));
+        assert_eq!(value("FIXTURE_RELEASE").as_deref(), Some("v2"));
     }
 }
