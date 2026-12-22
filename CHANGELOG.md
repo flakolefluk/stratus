@@ -5,6 +5,7 @@
 
 ## 2026-12-22
 
+- Record second-host upgrade rehearsal and multi-node/HA validation (9157f9d2)
 - Add operator leader election, HA chart plumbing, and single-runner scheduler (8a0053ae)
 - Prepare compaction handoff for v0.2.0 release readiness (8d391eb1)
 - Record v0.2.0 release preparation and remaining validation (c0219bdb)
@@ -440,4 +441,3 @@
 - Publish the chart to an OCI registry (07b965cd)
 - Document the expanded typed models (8768f990)
 - Type organization, user, member, and invitation responses (2c5e95f2)
-- Record the maintenance-trigger gating (810bc1fd)

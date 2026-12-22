@@ -15579,3 +15579,33 @@ dependency graph and the build-dir ended up in the image layer.
     `stratus-acceptance` server/firewall/Primary IPs remain and no
     volumes/snapshots/networks exist. Acceptance host unchanged and healthy
     (console/Siren production/preview 200).
+
+## v0.2.0 release published (2026-12-22, loop 867)
+
+- Tagged `v0.2.0` (annotated) on `9157f9d2bde111e7e24082b2d9793656213ad245`
+  and pushed; Release workflow run **51055278907** completed success
+  (validate tag, five multi-arch image builds/publishes, signed chart
+  publish, GitHub Release).
+- GitHub Release `https://github.com/flakolefluk/stratus/releases/tag/v0.2.0`
+  published with 7 assets (`Stratus 0.2.0`, not draft/prerelease).
+- Downloaded the release bundle to `/tmp/stratus-release-v0.2.0` and ran
+  `scripts/verify-release.py --expect-version 0.2.0 --expect-tag v0.2.0
+  --expect-commit 9157f9d2…`: manifest, `SHA256SUMS`, and bundle validated
+  (SBOM 779 components, secret scan clean over 765 files, 6 bundle files).
+- GHCR `0.2.0` tags match the manifest digests:
+  - control-plane `sha256:c5ae33d0dfe5f153ce95adab112be20374ea117a47cd3c49d877d537a61f1b18`
+  - operator `sha256:b8d865d8cbd7f2b4d840863e63479c382125b6ae1599be51a762b7a45ec2c843`
+  - gateway `sha256:a2aa432b90386e277daeb1b4bef26b30d4e6ebbc1fc241494444c0a60e26d4a7`
+  - wake-proxy `sha256:eec23c5a4fab7436cb24fdef495a219c901651ffef417430d4738eb56eca82ca`
+  - mcp `sha256:316c909f1a461f9b11c7d684f1538c504e68ade15516e1d73061dc2b4e9501cf`
+  - chart `sha256:1b777ff22c598db21cc87d061baa2196c266c2d85b40ae596daf170fc3c5fe3f`
+- `make ghcr-rehearsal` passed for chart 0.2.0 and images 0.2.0: chart and
+  all five image keyless signatures verified with the release-tag identity,
+  digest-pinned chart installed in throwaway kind namespace, every pod image
+  digest-pinned, operator/wake-proxy smoke pods started, console `/up` 200,
+  `/api/health` 200 `{"status":"ok","database":true,"organizations":0,
+  "version":"0.2.0"}`, gateway 404 for unknown host, cleanup removed release/
+  namespace/database. SBOM attestations verified keyless for chart and
+  control-plane with the `release.yml@refs/tags/v0.2.0` identity.
+- The Hetzner acceptance host was not touched; it still runs the verified
+  pre-release acceptance build (`f08b7f2` digest) and Siren production/preview.

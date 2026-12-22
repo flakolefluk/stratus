@@ -1,25 +1,48 @@
 # Current state and session handoff
 
-> Snapshot: **2026-12-22** (loop 866). Local kind + live Hetzner host validation environment.
+> Snapshot: **2026-12-22** (loop 867). Local kind + live Hetzner host validation environment.
 > This file is the source of truth for resuming work after a context
 > compaction or a machine restart.
 >
-> **Compaction handoff:** no in-flight work. The `v0.2.0` release candidate
-> includes the prepared release commit (`cefcf63` version bump/notes/CHANGELOG
-> + `0daff6d` test fix) and the HA/leader-election commit `8a0053a`; CI
-> `51039707416` and Images `51039707368` are green on `8a0053a`, and the
-> published v0.1.0 → 0.2.0 upgrade rehearsal passed both on kind and on a
-> temporary real Hetzner host (loop 865). Multi-node/HA validation passed on a
-> temporary 3-node embedded-etcd k3s cluster (loop 866): CNPG 3 instances,
-> operator leader election, Postgres/operator/node failure drills, scheduler
-> single-runner locks. **No `v0.2.0` tag/Release has been created yet** —
-> tag/publish is the next owner-gated step. All temporary servers/firewalls
-> were deleted; the Hetzner account has only `stratus-acceptance` running
-> (original firewall rules restored, no extra Primary IPs/volumes/snapshots/
-> networks). Local disk ~5.6 GiB free; host root ~11 GiB free (71% used, node
-> `DiskPressure=False`); no preview build Jobs. See **Second-host upgrade
-> rehearsal and multi-node/HA validation**, **v0.2.0 release preparation**,
-> and **Next actions** below.
+> **Compaction handoff:** no in-flight work. **`v0.2.0` is released** —
+> annotated tag `v0.2.0` on `9157f9d2`, Release workflow `51055278907`
+> success, GitHub Release `https://github.com/flakolefluk/stratus/releases/tag/v0.2.0`
+> with 7 assets. Downloaded bundle verified offline (`verify-release.py`
+> with expected tag/commit); GHCR `0.2.0` chart + five image digests match the
+> manifest; `make ghcr-rehearsal` passed (keyless signatures + SBOM verified,
+> digest-pinned install, `/up` 200, `/api/health` 200 version `0.2.0`).
+> `v0.2.0` includes `cefcf63`/`0daff6d` release prep and HA/leader-election
+> commit `8a0053a`; second-host upgrade rehearsal (loop 865) and multi-node/HA
+> validation (loop 866) passed. All temporary servers/firewalls were deleted;
+> the Hetzner account has only `stratus-acceptance` running (original firewall
+> rules restored, no extra Primary IPs/volumes/snapshots/networks; it still
+> runs the verified pre-release acceptance build `f08b7f2`). Local disk
+> ~5.6 GiB free; host root ~11 GiB free (71% used, node `DiskPressure=False`);
+> no preview build Jobs. See **v0.2.0 release published**, **Second-host
+> upgrade rehearsal and multi-node/HA validation**, and **Next actions**
+> below.
+
+## v0.2.0 release published (2026-12-22, loop 867)
+
+- Annotated tag `v0.2.0` created on `9157f9d2bde111e7e24082b2d9793656213ad245`
+  and pushed; Release workflow run `51055278907` success (validate tag, five
+  multi-arch image publishes, signed chart publish, GitHub Release).
+- GitHub Release `https://github.com/flakolefluk/stratus/releases/tag/v0.2.0`
+  (`Stratus 0.2.0`, 7 assets, not draft/prerelease). Bundle downloaded to
+  `/tmp/stratus-release-v0.2.0`; `scripts/verify-release.py --expect-version
+  0.2.0 --expect-tag v0.2.0 --expect-commit 9157f9d2…` passed (SBOM 779
+  components, secret scan clean over 765 files, 6 bundle files).
+- GHCR `0.2.0` digests match manifest: control-plane `c5ae33d0…`, operator
+  `b8d865d8…`, gateway `a2aa432b…`, wake-proxy `eec23c5a…`, mcp `316c909f…`,
+  chart `1b777ff2…`. Keyless signatures verified; SBOM attestations verified
+  for chart and control-plane with `release.yml@refs/tags/v0.2.0`.
+- `make ghcr-rehearsal` passed for chart/images `0.2.0`: digest-pinned chart
+  installed in throwaway kind namespace, all pod images digest-pinned,
+  operator/wake-proxy smoke pods started, console `/up` 200, `/api/health`
+  200 `{"status":"ok","database":true,"organizations":0,"version":"0.2.0"}`,
+  gateway 404 for unknown host, cleanup removed release/namespace/database.
+- Acceptance host untouched (still running `f08b7f2` build, Siren
+  production/preview 200); no temporary servers remain.
 
 ## Second-host upgrade rehearsal and multi-node/HA validation (2026-12-22, loops 865-866)
 
@@ -58,13 +81,11 @@
   controller-manager to 2 replicas; 43/43 scheduled tasks report
   `on_one_server: true`. All temporary servers/firewalls deleted and
   acceptance firewall restored to its original three rules.
-- **Next step remains owner-gated:** tag `v0.2.0` on the current release
-  candidate (include `8a0053a` + docs), run Release workflow, verify bundle +
-  GHCR digests + `make ghcr-rehearsal`. Remaining non-release blockers:
-  public DNS-01 (domain/DNS creds), real-cloud metadata denial (egress-
-  enforcing cloud node), shared Reverb presence (upstream crate), Terraform
-  provider release/listing (tag/registry), vulnerability exceptions
-  (time-gated).
+- **Released in loop 867:** `v0.2.0` tag/Release published and verified.
+  Remaining non-release blockers: public DNS-01 (domain/DNS creds), real-cloud
+  metadata denial (egress-enforcing cloud node), shared Reverb presence
+  (upstream crate), Terraform provider release/listing (tag/registry),
+  vulnerability exceptions (time-gated).
 
 ## v0.2.0 release preparation (2026-12-22, loop 864)
 
@@ -235,10 +256,9 @@ build logs, cancel cleanup, and Siren acceptance. Details in `docs/07`;
    `docs/19`).
 2. ~~Run/update `make upgrade-rehearsal` against the published v0.1.0 chart
    (kind)~~ Done loop 862; second-host rehearsal waits on hardware.
-3. v0.2.0 release candidate is **ready** (`cefcf63`/`0daff6d` + HA commit
-   `8a0053a`; CI/Images green; kind + second-host upgrade rehearsals passed;
-   multi-node/HA validated loop 866). Next step: tag `v0.2.0` / run Release
-   workflow / verify bundle + `make ghcr-rehearsal` — pending owner go-ahead.
+3. ~~v0.2.0 release~~ **Released 2026-12-22** (tag `v0.2.0` on `9157f9d2`,
+   Release workflow `51055278907`, bundle + GHCR digests + `make
+   ghcr-rehearsal` verified; loop 867).
 4. Optional: fresh-host PHP validation on Hetzner (v0.3 preview); upstream
    Redis-backed Reverb presence; Siren PR #1 is still open with preview ready
    (`siren:manual-23`) — merge/close when desired (merge triggers the verified

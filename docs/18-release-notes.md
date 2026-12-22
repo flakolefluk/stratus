@@ -2,8 +2,9 @@
 
 ## v0.2.0 — 2026-12-22
 
-**Stratus v0.2.0 — Real environment** is the second tagged release. It
-consolidates the v0.2 scope (workers/queues, scheduler, managed
+**Stratus v0.2.0 — Real environment** is the second tagged release
+(published 2026-12-22, tag `v0.2.0` on `9157f9d2`). It consolidates the v0.2
+scope (workers/queues, scheduler, managed
 Postgres/Valkey, env/secrets, S3, health/rollback, deploy hooks/webhooks,
 native previews, backups/restore, signed multi-arch images/chart, bundled
 Zot/BuildKit) into the release line and verifies the published

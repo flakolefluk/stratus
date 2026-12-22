@@ -1,6 +1,6 @@
 # Feature gap inventory — distance to feature complete
 
-> Snapshot at **loop 866 (2026-12-22)**, status-verified against the tree,
+> Snapshot at **loop 867 (2026-12-22)**, status-verified against the tree,
 > live kind validation, the published `v0.1.0` release, the published-chart
 > v0.1.0 → v0.2 upgrade rehearsals (kind + real host), and the 3-node
 > multi-node/HA validation.
@@ -18,7 +18,7 @@
 | Target | Meaning | Remaining surface | Blocker |
 |---|---|---|---|
 | **v0.1 / M1** | Siren deploys from GitHub to a real VPS | **Released:** `v0.1.0` tagged and published 2026-12-22 (cold install, TLS, Siren, previews, MCP, backups, agent approvals verified live; signed digest-pinned chart/images; kind + second-host v0.1 → v0.2 upgrade rehearsals passed) | none; custom-domain DNS-01 optional |
-| **v0.2** | ship it to a stranger | feature scope done; release candidate prepared (`cefcf63`/`0daff6d` + HA commit `8a0053a`; CI/Images green; kind + real-host upgrade rehearsals and multi-node/HA validation passed); tag/Release pending | owner go-ahead for v0.2.0 tag/Release |
+| **v0.2** | ship it to a stranger | **Released:** `v0.2.0` tagged and published 2026-12-22 (release prep + HA/leader-election commit; kind + real-host upgrade rehearsals and multi-node/HA validation passed; bundle verified, GHCR digests match, `make ghcr-rehearsal` passed) | none |
 | **v0.3** | PHP/Laravel preview + agent fleet | no known code gaps; PHP runtime preview and fleet surface shipped and exercised on kind | fresh-host PHP validation rides v0.2 acceptance |
 | **v1.0** | multi-target parity | shared Reverb presence, real-cloud metadata denial test, real DNS-01 provider proof | upstream crate, real host, DNS creds |
 
@@ -139,8 +139,10 @@ Zot/BuildKit install path, control-plane Postgres backup/restore + sealing-key
 rotation drill, per-application approval webhooks, environment compute
 attribution, published v0.1.0 → v0.2 upgrade rehearsals on kind and a real
 host, operator leader election + CNPG 3-instance Postgres HA + 3-node
-multi-node/HA validation. The v0.2.0 release itself (tag, Release workflow,
-bundle verification) is owner-approval-gated.
+multi-node/HA validation. `v0.2.0` was tagged and published on 2026-12-22
+from `9157f9d2` (Release workflow `51055278907` green, GitHub Release with 7
+assets, bundle verified offline, GHCR digests match, `make ghcr-rehearsal`
+passed).
 
 ### v0.3 — Scale and polish
 Done: autoscaling, scale-to-zero, managed queues + failed jobs, metrics,
@@ -189,7 +191,6 @@ adapters and a dedicated MySQL operator are not built.
 
 | Item | Blocker |
 |---|---|
-| v0.2.0 tag/Release (release candidate prepared and verified) | Owner go-ahead |
 | Public ACME / DNS-01 end-to-end | Needs a real domain + DNS provider credentials |
 | Shared `ReverbCluster` + presence | Upstream `laravel-rust-reverb` has no Redis scaling |
 | Real-cloud isolation + metadata denial | Needs a real cloud node |
@@ -199,19 +200,18 @@ adapters and a dedicated MySQL operator are not built.
 
 ## 6. Suggested order
 
-1. **Owner approval → v0.2.0 tag/Release** (tag the current release candidate
-   including `8a0053a`, run Release workflow, verify bundle + GHCR digests +
-   `make ghcr-rehearsal`). Upgrade rehearsals (kind + real host) and
-   multi-node/HA validation are done.
+1. ~~Owner approval → v0.2.0 tag/Release~~ Done loop 867 (tag `v0.2.0` on
+   `9157f9d2`, Release workflow `51055278907`, bundle + GHCR digests +
+   `make ghcr-rehearsal` verified).
 2. **Owner domain + DNS credentials** → public DNS-01/custom-domain proof.
 3. **Upstream Reverb presence** (or contribute Redis-backed presence) for
    horizontal WebSockets.
 4. **Real cloud node with egress enforcement** → metadata denial proof.
 5. **Optional follow-ups:** fresh-host PHP validation for the v0.3 preview;
-   re-install the Hetzner acceptance host from the published v0.1.0 digests;
-   Terraform provider release/listing; npm tar 8.x and Debian fixes to drop the
-   remaining 24 vulnerability exceptions; additional external database/cache
-   adapters.
+   re-install the Hetzner acceptance host from the published v0.1.0/v0.2.0
+   digests; Terraform provider release/listing; npm tar 8.x and Debian fixes to
+   drop the remaining 24 vulnerability exceptions; additional external
+   database/cache adapters.
 
 ---
 

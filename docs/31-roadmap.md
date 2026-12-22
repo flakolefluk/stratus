@@ -2,7 +2,7 @@
 
 > Status-driven, not date-driven. Each item links to the loop that shipped it
 > where applicable. Blocked items need a decision, credentials, or hardware.
-> Last refreshed at loop 866 (2026-12-22) after the v0.1.0 release, the
+> Last refreshed at loop 867 (2026-12-22) after the v0.1.0 release, the
 > published v0.1.0 → v0.2 upgrade rehearsals (kind + real host), and the
 > multi-node/HA validation.
 
@@ -83,12 +83,12 @@ v0.1.0 digests (it still runs the verified pre-release acceptance build). See
   (loop 772: per-environment compute replica-seconds + environment-scoped API
   requests, unattributed boundary, API/CSV/CLI/MCP/dashboard).
 
-**Release status:** the v0.2.0 release candidate includes the prepared release
-commit (`cefcf63` version bump/release notes/CHANGELOG + `0daff6d` test fix)
-and the HA/leader-election commit `8a0053a`; CI/Images green, published-chart
-upgrade rehearsals passed on kind and a real host, and multi-node/HA validation
-passed. Tagging `v0.2.0` / running the Release workflow / bundle verification
-is pending owner go-ahead.
+**Release status:** **`v0.2.0` released 2026-12-22** (annotated tag `v0.2.0`
+on `9157f9d2`, Release workflow `51055278907` success, GitHub Release with 7
+assets; bundle verified offline, GHCR digests match the manifest, and
+`make ghcr-rehearsal` passed). Includes `cefcf63`/`0daff6d` release prep and
+the HA/leader-election commit `8a0053a`; upgrade rehearsals (kind + real host)
+and multi-node/HA validation passed.
 
 ## v0.3 — second runtime and scale
 
