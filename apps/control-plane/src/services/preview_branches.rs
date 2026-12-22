@@ -228,6 +228,19 @@ impl PreviewBranches {
     }
 }
 
+/// Point a preview environment at a branch database, refreshing the derived
+/// `DB_*` aliases with runtime-aware rules (Laravel Go keeps `DB_CONNECTION`
+/// empty so it uses the embedded `DATABASE_URL`).
+pub fn apply_branch_database(
+    env: &mut BTreeMap<String, String>,
+    runtime: &str,
+    previous_url: Option<&str>,
+    new_url: &str,
+) {
+    env.insert("DATABASE_URL".to_string(), new_url.to_string());
+    stratus_domain::sync_database_aliases_for_runtime(runtime, env, previous_url, new_url);
+}
+
 /// Read the base environment's explicit variables and attached secret sources
 /// in the same precedence order the operator injects them into pods.
 pub async fn base_database_url(
@@ -275,5 +288,20 @@ mod tests {
         let long = "a".repeat(80);
         assert!(branch_database(&long, 9).len() <= 63);
         assert!(branch_database(&long, 9).ends_with("_pr_9"));
+    }
+
+    #[test]
+    fn branch_database_env_is_runtime_aware() {
+        let branch = "postgres://stratus:secret@db.default.svc.cluster.local:5432/app_pr_4";
+
+        let mut go = BTreeMap::from([("DB_CONNECTION".to_string(), String::new())]);
+        apply_branch_database(&mut go, "laravel-go", None, branch);
+        assert_eq!(go.get("DATABASE_URL").map(String::as_str), Some(branch));
+        assert_eq!(go.get("DB_CONNECTION").map(String::as_str), Some(""));
+        assert_eq!(go.get("DB_DATABASE").map(String::as_str), Some("app_pr_4"));
+
+        let mut php = BTreeMap::new();
+        apply_branch_database(&mut php, "php-laravel", None, branch);
+        assert_eq!(php.get("DB_CONNECTION").map(String::as_str), Some("pgsql"));
     }
 }

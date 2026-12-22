@@ -16262,3 +16262,50 @@ Shipped `docs/39` Phase 7:
   fixtures), `cargo fmt --check`, `scripts/test-go-image.py`,
   `npm run types:check` + `npm run build`, `make docs-check`. Next: Phase 8
   previews and database branches (`docs/39`).
+
+## Laravel Go runtime Phase 8 — previews and database branches (loop 881)
+
+- **Runtime-aware branch env:** added `sync_database_aliases_for_runtime` and
+  `preview_branches::apply_branch_database` (used by preview create and DB
+  refresh) so Laravel Go keeps `DB_CONNECTION` empty while pointing at the
+  branch `DATABASE_URL` + `DB_*` aliases (prevents the PHP `pgsql` connection
+  value from failing Go's named-connection lookup; explicit app overrides are
+  preserved). PHP/Rust behavior unchanged.
+- **Fixture:** `GET /fixture/record?event=<name>` inserts a fixture event
+  directly for preview branch isolation checks; test + snapshot check added.
+- **Live kind proof:** throwaway `loop881-go` (`laravel-go`, local git daemon
+  with `main` `8078a90` and `preview-branch` `f7ed73a`), external Postgres
+  `loop881_go` attached as `loop881-db`, environment `loop881-prod`
+  (`loop881.siren.local`, 256Mi, `FIXTURE_RELEASE=main-v1`), deploy 422
+  succeeded; `POST /api/applications/loop881-go/previews` PR 1
+  (`database_branch=true`, `environment=loop881-prod`, host
+  `pr-1.loop881.siren.local`):
+  - branch Job copied `loop881_go` -> `loop881_go_pr_1`; Preview CR/derived
+    Environment env had `DB_CONNECTION=""`, branch `DATABASE_URL`/`DB_DATABASE`,
+    `DB_*` aliases, resources `["loop881-db"]`; inherited secret
+    `loop881-go-pr-1-secrets` carried `APP_KEY` annotation `["APP_KEY"]`.
+  - preview deploy 423 succeeded from `preview-branch`; `/up` 200, `/` showed
+    `release=preview-pr-1 branch=preview`, `/fixture` `db_ok=true`,
+    migrations 4, events `["main-seed"]` copied from main.
+  - `/fixture/record?event=preview-only` wrote only the branch (preview
+    `["main-seed","preview-only"]`, main `["main-seed"]`).
+  - `POST /api/previews/86/database/refresh` created
+    `loop881_go_pr_1_1797962779782` from main (`main-seed`, `main-seed-2`),
+    dropped the old branch, updated Preview/derived env; pod rolled and
+    `/fixture` showed `db_ok=true`, `["main-seed","main-seed-2"]`.
+  - `DELETE /api/previews/86` 204: drop Job removed the branch DB, Preview +
+    derived Environment/secret gone, host 404, previews `[]`.
+  - Signed GitHub webhook flow (`pull_request` opened PR 2, no preview image
+    override, `preview_database_branch=true`): preview 87 built natively from
+    `preview-branch` (deployment 424), branch `loop881_go_pr_2`, host
+    `pr-2.siren.local` `/up` 200 with inherited `release=main-v1`,
+    `branch=preview`, copied events; `closed` webhook deleted preview/branch.
+  - Cleanup: app 204, `loop881_go` dropped, no loop881 CRs/Jobs/PVCs/secrets,
+    Zot `loop881-go` manifests deleted (catalog `[siren, stratus/buildkit,
+    stratus/go, stratus/php, stratus/rust]`), node images pruned, git daemon
+    stopped, temp files removed; 6 default pods, 0 Jobs/CronJobs, health 200,
+    staging HTTP/HTTPS 200, disk **5.0 GiB** free `/`.
+- **Tests:** domain **73** (+3 preview alias runtime tests), control-plane
+  **419** (+1 branch env), Go fixture `go test ./...` 8, `test-go-image.py`,
+  `cargo fmt --check`. Control plane rebuilt via watchdog on SSD (75.5 s),
+  restarted detached. Next: Phase 9 Reverb/WebSockets (`docs/39`).

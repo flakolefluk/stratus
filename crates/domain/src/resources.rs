@@ -179,6 +179,35 @@ pub fn sync_database_aliases(env: &mut BTreeMap<String, String>, previous_url: O
     sync_aliases(env, &previous, &next);
 }
 
+/// Runtime-aware variant of [`sync_database_aliases`].
+///
+/// Laravel Go reads `DB_CONNECTION` as a named connection lookup, while the
+/// shared Laravel aliases emit the PHP connection name (`pgsql`/`mysql`).
+/// Keep it empty (unless the app set it explicitly) so Go stays on the
+/// embedded `DATABASE_URL` connection.
+pub fn sync_database_aliases_for_runtime(
+    runtime: &str,
+    env: &mut BTreeMap<String, String>,
+    previous_url: Option<&str>,
+    new_url: &str,
+) {
+    let previous = previous_url.map(database_env_aliases).unwrap_or_default();
+    let mut next = database_env_aliases(new_url);
+
+    if crate::RuntimeKind::parse(runtime) == Some(crate::RuntimeKind::LaravelGo) {
+        next.remove("DB_CONNECTION");
+        let had_derived_connection = previous
+            .get("DB_CONNECTION")
+            .is_some_and(|value| env.get("DB_CONNECTION") == Some(value));
+        if had_derived_connection {
+            env.insert("DB_CONNECTION".to_string(), String::new());
+        }
+        env.entry("DB_CONNECTION".to_string()).or_insert_with(String::new);
+    }
+
+    sync_aliases(env, &previous, &next);
+}
+
 /// Refresh derived `REDIS_*` aliases after a `REDIS_URL` changes.
 pub fn sync_redis_aliases(env: &mut BTreeMap<String, String>, previous_url: Option<&str>, new_url: &str) {
     let previous = previous_url.map(redis_env_aliases).unwrap_or_default();
@@ -259,5 +288,48 @@ mod tests {
         sync_database_aliases(&mut env, Some(old_url), new_url);
         assert_eq!(env.get("DB_DATABASE").map(String::as_str), Some("siren_branch_1"));
         assert_eq!(env.get("DB_HOST").map(String::as_str), Some("custom-db.example.test"));
+    }
+
+    #[test]
+    fn go_preview_aliases_keep_db_connection_empty() {
+        let old_url = "postgres://stratus:first@old.default.svc.cluster.local:5432/app_pr_1";
+        let new_url = "postgres://stratus:second@new.default.svc.cluster.local:5432/app_pr_1_next";
+        let mut env = BTreeMap::from([("DB_CONNECTION".to_string(), String::new())]);
+
+        sync_database_aliases_for_runtime("laravel-go", &mut env, None, old_url);
+        assert_eq!(env.get("DB_CONNECTION").map(String::as_str), Some(""));
+        assert_eq!(env.get("DB_DATABASE").map(String::as_str), Some("app_pr_1"));
+
+        sync_database_aliases_for_runtime("laravel-go", &mut env, Some(old_url), new_url);
+        assert_eq!(env.get("DB_CONNECTION").map(String::as_str), Some(""));
+        assert_eq!(env.get("DB_DATABASE").map(String::as_str), Some("app_pr_1_next"));
+        assert_eq!(env.get("DB_PASSWORD").map(String::as_str), Some("second"));
+    }
+
+    #[test]
+    fn go_preview_resets_derived_php_connection_and_keeps_explicit_named_connection() {
+        let old_url = "postgres://stratus:first@old.default.svc.cluster.local:5432/app_pr_1";
+        let new_url = "postgres://stratus:second@new.default.svc.cluster.local:5432/app_pr_1_next";
+
+        let mut env = BTreeMap::from([("DB_CONNECTION".to_string(), "pgsql".to_string())]);
+        sync_database_aliases_for_runtime("laravel-go", &mut env, Some(old_url), new_url);
+        assert_eq!(env.get("DB_CONNECTION").map(String::as_str), Some(""));
+        assert_eq!(
+            env.get("DB_HOST").map(String::as_str),
+            Some("new.default.svc.cluster.local")
+        );
+
+        let mut explicit = BTreeMap::from([("DB_CONNECTION".to_string(), "reporting".to_string())]);
+        sync_database_aliases_for_runtime("laravel-go", &mut explicit, Some(old_url), new_url);
+        assert_eq!(explicit.get("DB_CONNECTION").map(String::as_str), Some("reporting"));
+    }
+
+    #[test]
+    fn php_preview_aliases_still_use_pgsql_connection() {
+        let url = "postgres://stratus:secret@db.default.svc.cluster.local:5432/app_pr_2";
+        let mut env = BTreeMap::new();
+        sync_database_aliases_for_runtime("php-laravel", &mut env, None, url);
+        assert_eq!(env.get("DB_CONNECTION").map(String::as_str), Some("pgsql"));
+        assert_eq!(env.get("DB_DATABASE").map(String::as_str), Some("app_pr_2"));
     }
 }

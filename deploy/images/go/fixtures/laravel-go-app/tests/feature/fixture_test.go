@@ -58,6 +58,17 @@ func TestScheduleRunRunsHeartbeat(t *testing.T) {
 		AssertJSONPath("events", []any{"heartbeat"})
 }
 
+func TestRecordEventWritesDirectly(t *testing.T) {
+	client := tests.New(t)
+
+	client.Get("/fixture/record?event=direct-unit").
+		AssertOK().
+		AssertJSONPath("recorded", "direct-unit")
+	client.GetJSON("/fixture").
+		AssertOK().
+		AssertJSONPath("events", []any{"direct-unit"})
+}
+
 func TestQueueJobRecordsAnEvent(t *testing.T) {
 	client := tests.New(t)
 

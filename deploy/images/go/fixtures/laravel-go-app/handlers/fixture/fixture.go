@@ -4,6 +4,7 @@ import (
 	"os"
 	"runtime"
 	"strconv"
+	"time"
 
 	laravel "go.laravel.com"
 	"go.laravel.com/config"
@@ -102,6 +103,27 @@ func DispatchQueue(r *web.Request) *web.Response {
 		return response
 	}
 	return web.JSON(map[string]any{"dispatched": id, "event": event})
+}
+
+// RecordEvent inserts a fixture event directly, used to prove preview database
+// branch isolation without waiting for a queue worker.
+func RecordEvent(r *web.Request) *web.Response {
+	event := r.FormValue("event")
+	if event == "" {
+		event = "fixture-event"
+	}
+	now := time.Now().UTC()
+	err := db.Table("fixture_events").Insert(r, db.Values{
+		"event":      event,
+		"created_at": now,
+		"updated_at": now,
+	})
+	if err != nil {
+		response := web.JSON(map[string]any{"error": err.Error()})
+		response.Status = 500
+		return response
+	}
+	return web.JSON(map[string]any{"recorded": event})
 }
 
 // DispatchFail queues a fixture job that fails once, then succeeds on retry.

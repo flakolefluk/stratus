@@ -9,7 +9,9 @@ use crate::services::access::{self, Access};
 use crate::services::audit;
 use crate::services::environments::EnvironmentTarget;
 use crate::services::notifications;
-use crate::services::preview_branches::{BranchUrl, branch_database, branch_database_generation, is_branch_database};
+use crate::services::preview_branches::{
+    BranchUrl, apply_branch_database, branch_database, branch_database_generation, is_branch_database,
+};
 use crate::services::quotas;
 use hmac::{Hmac, KeyInit, Mac};
 use sha2::Sha256;
@@ -296,8 +298,7 @@ async fn create_preview_with_source(
             .map_err(ResponseError::Cluster)?;
 
         let url = parsed.with_database(&database);
-        env.insert("DATABASE_URL".to_string(), url.clone());
-        stratus_domain::sync_database_aliases(&mut env, None, &url);
+        apply_branch_database(&mut env, &application.runtime, None, &url);
     }
 
     let resources = crate::services::previews::attachable_resources(&application)
@@ -533,8 +534,7 @@ pub async fn refresh_database(preview: Preview) -> Response {
 
     let next_url = base.with_database(&database);
     let mut env = crate::services::environments::variables_from_spec(&spec);
-    env.insert("DATABASE_URL".to_string(), next_url.clone());
-    stratus_domain::sync_database_aliases(&mut env, Some(&current_url), &next_url);
+    apply_branch_database(&mut env, &application.runtime, Some(&current_url), &next_url);
     spec["env"] = serde_json::json!(env);
     if let Err(error) = target.apply_spec(&name, spec).await {
         return (StatusCode::SERVICE_UNAVAILABLE, error).into_response();

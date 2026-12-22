@@ -7,7 +7,8 @@
 > (committed fixture + live build/deploy) shipped in loop 877; Phase 5
 > (queues and workers) shipped in loop 878; Phase 6 (scheduler and wake
 > capture) shipped in loop 879; Phase 7 (doctor rules + runtime summary)
-> shipped in loop 880; Phase 8 (previews and database branches) is next.
+> shipped in loop 880; Phase 8 (previews and database branches) shipped in loop
+> 881; Phase 9 (managed Reverb + WebSockets) is next.
 > Laravel Go is beta: this plan targets Go 1.27+, module `go.laravel.com`,
 > starter `github.com/laravel/go` (0.x), framework `github.com/laravel/go-framework`
 > (latest tag `v0.5.0`, 2026-12-22). Pin fixtures and docs to tested versions;
@@ -115,7 +116,7 @@ live kind verification where applicable. Estimated total: **~16–24 loops**.
 | 5 | **Queues and workers** | **Shipped loop 878:** Go queues default to `/usr/local/bin/app queue:work --queue=<name>` (explicit overrides win); worker Deployments inherit environment sizing, non-root/no-escalation, and 90 s grace; deploy/rollback run runtime-specific `queue:restart` as a best-effort one-shot Job (`/usr/local/bin/app queue:restart` for Go, `php artisan queue:restart` for PHP) so shared-cache workers exit after the current job; failed-jobs list works from the shared table and Go retry/retry-all exec `/usr/local/bin/app queue:retry <job_id>` in a running environment app pod (container selection skips sidecars; framework handles database/Redis/SQS payload and key layout); Redis purge also clears Go's companion queue keys; fixture dispatches `RecordFixtureEvent` and `FailFixtureEvent` via `/fixture/queue` and `/fixture/fail`; live with managed Postgres + managed Valkey verified queue processing, failure recording, retry, retry-all, depth/purge, and worker restart. | 2 |
 | 6 | **Scheduler and wake capture** | **Shipped loop 879:** Laravel Go defaults to `/usr/local/bin/app schedule:run` in the scheduler CronJob and `schedule:list` on API/dashboard commands; deploy capture uses runtime-aware commands (PHP `php artisan schedule:list`, Go `/usr/local/bin/app schedule:list --json`); `parse_schedule_list` accepts the verified framework JSON array of `{"expression": ...}` objects (tolerating console warning prefixes) with the PHP text-table fallback, feeding `scheduleWakeTimes`; operator sleeping-env wake at due UTC cron verified on the Go fixture (captured `["* * * * *"]`, CronJob heartbeat event, operator `waking sleeping environment for scheduled task`); Go doctor guidance names `UseCache("database")` + `CACHE_STORE=database` for `OnOneRunner`/`WithoutOverlapping`; fixture feature test for `schedule:run`. | 2 |
 | 7 | **Doctor rules + runtime summary** | **Shipped loop 880:** Go doctor checks for missing/unsupported Go version (`GO_VERSION` env blocker + `go.mod` `go` directive), `APP_KEY`, `APP_DEBUG=true`, `SERVER_HOST` not `0.0.0.0`, `QUEUE_CONNECTION=database` with multiple replicas, `CACHE_STORE=memory` with scheduler locks (`scheduler: true`), `FILESYSTEM_DISK=local` with uploads, `BROADCAST_CONNECTION=log` with Reverb attached, missing `go.laravel.com` dependency, missing `go.sum`/`package-lock.json`, build guidance; `GO_VERSION` normalized (`1.27`/`1.27.x`) in build plan and deploy preflight 422; `go_version` in effective runtime summary on API/dashboard/CLI/MCP; negative fixtures under `deploy/images/go/fixtures/negative`; tests. | 1–2 |
-| 8 | **Previews and database branches** | Preview build from PR branch, preview env/secret inheritance, branch DB copy/refresh/drop + `DATABASE_URL`/aliases, host routing, PR comment/webhook flow, cleanup; stock fixture preview acceptance on kind. | 1–2 |
+| 8 | **Previews and database branches** | **Shipped loop 881:** runtime-aware branch DB env (`sync_database_aliases_for_runtime`/`apply_branch_database` keeps Go `DB_CONNECTION` empty while updating `DATABASE_URL`/`DB_*` aliases; explicit overrides preserved); preview native builds from PR branch, preview env/secret inheritance (`APP_KEY`), branch DB copy/refresh/drop, host routing, signed GitHub webhook create/close flow, cleanup; fixture `/fixture/record` isolation check; live kind acceptance on the Go fixture. | 1–2 |
 | 9 | **Managed Reverb + WebSockets** | Reverb attachment runs `/usr/local/bin/app reverb:start` for `laravel-go`; inject `REVERB_*`/`PUSHER_*`/`VITE_REVERB_*`; fixture channel subscribe/ping/pong + publish/fan-out through gateway; single-process caveat documented. | 1–2 |
 | 10 | **Stock starter fixture + full acceptance** | Pin `laravel/go` 0.x starter (Inertia React/Vite, module `app`, `go.laravel.com` tested version) under `deploy/images/go/fixtures/stock-go` (or minimal equivalent with same files); live build/deploy/migrate/frontend assets/queue/scheduler/preview/rollback/wake/doctor 0 blockers; temporary Hetzner fresh-host acceptance on the published v0.3.0/v0.4 image base; cleanup. | 2–3 |
 | 11 | **Docs, surfaces, release prep** | CLI/MCP/OpenAPI/Rust client/dashboard runtime surfaces; docs/12, docs/16, docs/17, docs/18, docs/28, docs/30, docs/31, docs/39 status; release notes v0.4.0 and upgrade notes (new migration? verify); v0.4.0 version bump, CI, tag/Release (owner approval), bundle/GHCR verification, acceptance host upgrade with data preserved. | 1–2 |
@@ -158,10 +159,11 @@ live kind verification where applicable. Estimated total: **~16–24 loops**.
    `BROADCAST_CONNECTION=log` with Reverb attached, missing `go.laravel.com`
    dependency, package/lockfile build guidance), effective runtime summary on
    API/dashboard/CLI/MCP, negative fixtures, tests~~ Done loop 880.
-9. **Phase 8 (next):** previews and database branches — preview build from PR
+9. ~~**Phase 8:** previews and database branches — preview build from PR
    branch, preview env/secret inheritance, branch DB copy/refresh/drop +
    `DATABASE_URL`/aliases, host routing, PR comment/webhook flow, cleanup;
-   stock fixture preview acceptance on kind.
+   Go fixture preview acceptance on kind~~ Done loop 881. **Phase 9 (next):**
+   managed Reverb + WebSockets.
 
 ## 6. Decisions and risks
 

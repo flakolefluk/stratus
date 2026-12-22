@@ -1,6 +1,6 @@
 # Current state and session handoff
 
-> Snapshot: **2026-12-22** (loop 880). Local kind + live Hetzner host validation environment.
+> Snapshot: **2026-12-22** (loop 881). Local kind + live Hetzner host validation environment.
 > This file is the source of truth for resuming work after a context
 > compaction or a machine restart.
 >
@@ -23,15 +23,50 @@
 > build/deploy/rollback/scale-to-zero wake**; loop 878 shipped **Phase 5 Go
 > queues, workers, failed jobs, and deploy/rollback queue restart**; loop 879
 > shipped **Phase 6 Go scheduler and wake capture**; loop 880 shipped
-> **Phase 7 Go doctor rules + runtime summary**; next candidate is
-> **Phase 8 Laravel Go previews and database branches** (`docs/39`). Blocked:
+> **Phase 7 Go doctor rules + runtime summary**; loop 881 shipped **Phase 8
+> Go previews and database branches**; next candidate is **Phase 9 Laravel Go
+> managed Reverb + WebSockets** (`docs/39`). Blocked:
 > public DNS-01 creds, real-cloud metadata denial, upstream Reverb Redis
 > presence, Terraform provider release/listing, time-gated vulnerability
-> exceptions. See **Laravel Go runtime Phase 7**, **Laravel Go runtime Phase
-> 6**, **Laravel Go runtime Phase 5**, **Laravel Go runtime Phase 4**,
+> exceptions. See **Laravel Go runtime Phase 8**, **Laravel Go runtime Phase
+> 7**, **Laravel Go runtime Phase 6**, **Laravel Go runtime Phase 5**, **Laravel Go runtime Phase 4**,
 > **Laravel Go runtime Phase 3**, **Laravel Go runtime Phase 2**, **Laravel Go
 > runtime Phase 1**, **Laravel Go runtime Phase 0**, **Laravel Go runtime plan
 > (v0.4)**, and **Next actions** below.
+
+## Laravel Go runtime Phase 8 previews and database branches (2026-12-22, loop 881)
+
+- **Runtime-aware branch env:** `sync_database_aliases_for_runtime` (domain) and
+  `preview_branches::apply_branch_database` (preview create + refresh) update
+  branch `DATABASE_URL` + `DB_*` aliases while keeping Laravel Go's
+  `DB_CONNECTION` empty (never injecting PHP's `pgsql`/`mysql` connection name);
+  explicit app overrides preserved. PHP/Rust aliases unchanged.
+- **Fixture:** `GET /fixture/record?event=<name>` inserts a fixture event
+  directly for branch isolation proof; feature test + `test-go-image.py`.
+- **Live kind proof:** throwaway `loop881-go` (`laravel-go`, local git daemon
+  `main` `8078a90` / `preview-branch` `f7ed73a`) + external Postgres
+  `loop881_go` attached as `loop881-db` + env `loop881-prod`
+  (`loop881.siren.local`, 256Mi, `FIXTURE_RELEASE=main-v1`): deploy 422
+  succeeded; PR 1 preview (`database_branch=true`, `pr-1.loop881.siren.local`)
+  copied `loop881_go` -> `loop881_go_pr_1`, inherited `APP_KEY` secret, kept
+  `DB_CONNECTION=""` with branch `DATABASE_URL`/`DB_DATABASE` and resources
+  `["loop881-db"]`; deploy 423 succeeded from branch, `/up` 200, `/` showed
+  `branch=preview`, `/fixture` `db_ok=true` events `["main-seed"]`;
+  preview-only event stayed on branch; `POST /api/previews/86/database/refresh`
+  created new generation from main, dropped old, rolled pod, showed
+  `["main-seed","main-seed-2"]`; `DELETE /api/previews/86` 204 removed preview,
+  derived env/secret, branch DB, host 404. Signed GitHub `pull_request` opened
+  webhook (native build, no image override) created preview 87/deployment 424
+  on `pr-2.siren.local` with branch `loop881_go_pr_2`, inherited
+  `release=main-v1`, `branch=preview`, copied events; `closed` webhook deleted
+  it. Cleanup 204: app gone, `loop881_go` dropped, no loop881 CRs/Jobs/PVCs/
+  secrets, Zot manifests deleted (catalog `[siren, stratus/buildkit, stratus/go,
+  stratus/php, stratus/rust]`), node images pruned, git daemon stopped, temp
+  files removed; 6 default pods, 0 Jobs/CronJobs, health 200, staging
+  HTTP/HTTPS 200, disk **5.0 GiB** free `/`. Tests: domain **73**, control-plane
+  **419** (+1), fixture `go test ./...` 8, `test-go-image.py`, `cargo fmt
+  --check`. Control plane rebuilt via watchdog on SSD (75.5 s), restarted
+  detached. Next: Phase 9 Go Reverb/WebSockets (`docs/39`).
 
 ## Laravel Go runtime Phase 7 doctor rules and runtime summary (2026-12-22, loop 880)
 
@@ -661,8 +696,8 @@ build logs, cancel cleanup, and Siren acceptance. Details in `docs/07`;
    ~~v0.4 Phase 5 (Go queues, workers, failed jobs, deploy/rollback queue
    restart)~~ done loop 878; ~~v0.4 Phase 6 (Go scheduler and wake capture)~~
    done loop 879; ~~v0.4 Phase 7 (Go doctor rules + runtime summary)~~ done
-   loop 880. Next: v0.4 Phase 8 (Go previews and database branches;
-   `docs/39`).
+   loop 880; ~~v0.4 Phase 8 (Go previews and database branches)~~ done loop
+   881. Next: v0.4 Phase 9 (Go managed Reverb + WebSockets; `docs/39`).
    Upstream Redis-backed Reverb presence; Siren PR #1 is still open with
    preview ready (`siren:manual-23`) — merge/close when desired (merge
    triggers the verified push deploy).
