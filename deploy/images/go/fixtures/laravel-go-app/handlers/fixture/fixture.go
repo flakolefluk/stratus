@@ -3,11 +3,15 @@ package fixture
 import (
 	"os"
 	"runtime"
+	"strconv"
 
 	laravel "go.laravel.com"
 	"go.laravel.com/config"
 	"go.laravel.com/db"
+	"go.laravel.com/queue"
 	"go.laravel.com/web"
+
+	"app/jobs"
 )
 
 const SchedulerDescription = "fixture:heartbeat every minute"
@@ -82,4 +86,35 @@ func release() string {
 		return value
 	}
 	return "unset"
+}
+
+// DispatchQueue queues a fixture job that records an event.
+func DispatchQueue(r *web.Request) *web.Response {
+	event := r.FormValue("event")
+	if event == "" {
+		event = "queue-job"
+	}
+	sleep, _ := strconv.Atoi(r.FormValue("sleep"))
+	id, err := queue.Dispatch(r, jobs.RecordFixtureEvent{Event: event, Sleep: sleep})
+	if err != nil {
+		response := web.JSON(map[string]any{"error": err.Error()})
+		response.Status = 500
+		return response
+	}
+	return web.JSON(map[string]any{"dispatched": id, "event": event})
+}
+
+// DispatchFail queues a fixture job that fails once, then succeeds on retry.
+func DispatchFail(r *web.Request) *web.Response {
+	event := r.FormValue("event")
+	if event == "" {
+		event = "fixture-fail"
+	}
+	id, err := queue.Dispatch(r, jobs.FailFixtureEvent{Event: event})
+	if err != nil {
+		response := web.JSON(map[string]any{"error": err.Error()})
+		response.Status = 500
+		return response
+	}
+	return web.JSON(map[string]any{"dispatched": id, "event": event})
 }

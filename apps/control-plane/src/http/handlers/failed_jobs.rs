@@ -42,11 +42,7 @@ async fn variable(environment: &Environment, spec: &Value, key: &str, message: &
 /// Redis key convention for retried jobs: Laravel Rust pushes to the
 /// unprefixed cluster-style `queues:{name}`; standalone Laravel PHP uses its
 /// Redis prefix and `queues:name`.
-async fn queue_target(environment: &Environment, spec: &Value) -> (String, bool) {
-    let runtime = Application::find_or_fail(environment.application_id)
-        .await
-        .map(|application| application.runtime)
-        .unwrap_or_default();
+async fn queue_target(environment: &Environment, spec: &Value, runtime: &str) -> (String, bool) {
     if runtime == "php-laravel" {
         let prefix = match crate::services::clusters::ResourceScope::for_environment(environment).await {
             Ok(scope) => crate::services::environments::laravel_redis_prefix_for(&scope, &environment.slug, spec).await,
@@ -56,6 +52,13 @@ async fn queue_target(environment: &Environment, spec: &Value) -> (String, bool)
     } else {
         (String::new(), true)
     }
+}
+
+async fn runtime_of(environment: &Environment) -> String {
+    Application::find_or_fail(environment.application_id)
+        .await
+        .map(|application| application.runtime)
+        .unwrap_or_default()
 }
 
 async fn database_url(environment: &Environment, spec: &Value) -> Result<String, Response> {
@@ -110,17 +113,24 @@ pub async fn retry(environment: Environment, Params((_, job)): Params<(String, i
         Ok(url) => url,
         Err(response) => return response,
     };
-    let redis_url = match redis_url(&environment, &spec).await {
-        Ok(url) => url,
-        Err(response) => return response,
-    };
     let jobs = match jobs(&environment).await {
         Ok(jobs) => jobs,
         Err(response) => return response,
     };
+    let runtime = runtime_of(&environment).await;
 
-    let (prefix, braced) = queue_target(&environment, &spec).await;
-    match jobs.retry(&database_url, &redis_url, job, &prefix, braced).await {
+    let result = if runtime == "laravel-go" {
+        jobs.retry_go(&environment.slug, &database_url, job).await
+    } else {
+        let redis_url = match redis_url(&environment, &spec).await {
+            Ok(url) => url,
+            Err(response) => return response,
+        };
+        let (prefix, braced) = queue_target(&environment, &spec, &runtime).await;
+        jobs.retry(&database_url, &redis_url, job, &prefix, braced).await
+    };
+
+    match result {
         Ok(result) => {
             audit::record(
                 "environment.failed_job_retried",
@@ -162,20 +172,25 @@ pub async fn retry_all(environment: Environment, Valid(form): Valid<RetryAllFail
         Ok(url) => url,
         Err(response) => return response,
     };
-    let redis_url = match redis_url(&environment, &spec).await {
-        Ok(url) => url,
-        Err(response) => return response,
-    };
     let jobs = match jobs(&environment).await {
         Ok(jobs) => jobs,
         Err(response) => return response,
     };
+    let runtime = runtime_of(&environment).await;
+    let limit = form.limit.unwrap_or(50);
 
-    let (prefix, braced) = queue_target(&environment, &spec).await;
-    match jobs
-        .retry_all(&database_url, &redis_url, form.limit.unwrap_or(50), &prefix, braced)
-        .await
-    {
+    let result = if runtime == "laravel-go" {
+        jobs.retry_all_go(&environment.slug, &database_url, limit).await
+    } else {
+        let redis_url = match redis_url(&environment, &spec).await {
+            Ok(url) => url,
+            Err(response) => return response,
+        };
+        let (prefix, braced) = queue_target(&environment, &spec, &runtime).await;
+        jobs.retry_all(&database_url, &redis_url, limit, &prefix, braced).await
+    };
+
+    match result {
         Ok(result) => {
             audit::record(
                 "environment.failed_jobs_retried",

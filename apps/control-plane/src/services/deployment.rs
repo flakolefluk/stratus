@@ -925,6 +925,139 @@ impl DeployTarget for OperatorDeployTarget {
         Err("post-deploy command did not finish within 5 minutes".to_string())
     }
 
+    async fn restart_workers(&self, image: &str) -> Result<(), String> {
+        let Some(command) = crate::services::runtime_commands::queue_restart_command(&self.runtime, "") else {
+            return Ok(());
+        };
+        let Some(environment) = self
+            .environments()
+            .get_opt(&self.environment)
+            .await
+            .map_err(|error| error.to_string())?
+        else {
+            return Ok(());
+        };
+        let pull_secrets =
+            local_pull_secrets(pull_secrets_for_image(&self.client, &self.namespace, &environment.data, image).await?);
+        let env = environment
+            .data
+            .pointer("/spec/env")
+            .and_then(serde_json::Value::as_object)
+            .map(|env| {
+                env.iter()
+                    .filter_map(|(key, value)| {
+                        value.as_str().map(|value| EnvVar {
+                            name: key.clone(),
+                            value: Some(crate::services::secrets_at_rest::open_value(value)),
+                            ..Default::default()
+                        })
+                    })
+                    .collect::<Vec<_>>()
+            })
+            .unwrap_or_default();
+        let mut env_from = vec![EnvFromSource {
+            secret_ref: Some(SecretEnvSource {
+                name: format!("{}-secrets", self.environment),
+                optional: Some(true),
+            }),
+            ..Default::default()
+        }];
+        for resource in environment
+            .data
+            .pointer("/spec/resources")
+            .and_then(serde_json::Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(serde_json::Value::as_str)
+        {
+            env_from.push(EnvFromSource {
+                secret_ref: Some(SecretEnvSource {
+                    name: format!("{resource}-env"),
+                    optional: Some(true),
+                }),
+                ..Default::default()
+            });
+        }
+
+        let stamp = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_nanos();
+        let name = format!("{}-queue-restart-{stamp}", self.environment);
+        let job = Job {
+            metadata: ObjectMeta {
+                name: Some(name.clone()),
+                namespace: Some(self.namespace.clone()),
+                labels: Some(BTreeMap::from([(
+                    "stratus.dev/queue-restart".to_string(),
+                    self.environment.clone(),
+                )])),
+                annotations: Some(BTreeMap::from([("stratus.dev/command".to_string(), command.join(" "))])),
+                ..Default::default()
+            },
+            spec: Some(JobSpec {
+                backoff_limit: Some(0),
+                ttl_seconds_after_finished: Some(600),
+                template: PodTemplateSpec {
+                    metadata: Some(ObjectMeta {
+                        labels: Some(BTreeMap::from([
+                            ("stratus.dev/component".to_string(), "queue-restart".to_string()),
+                            ("stratus.dev/queue-restart".to_string(), self.environment.clone()),
+                        ])),
+                        ..Default::default()
+                    }),
+                    spec: Some(PodSpec {
+                        restart_policy: Some("Never".to_string()),
+                        containers: vec![Container {
+                            name: "queue-restart".to_string(),
+                            image: Some(image.to_string()),
+                            command: Some(command),
+                            env: Some(env),
+                            env_from: Some(env_from),
+                            ..Default::default()
+                        }],
+                        image_pull_secrets: pull_secrets,
+                        ..Default::default()
+                    }),
+                },
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+
+        let jobs: Api<Job> = Api::namespaced(self.client.clone(), &self.namespace);
+        jobs.patch(
+            &name,
+            &PatchParams::apply("stratus-control-plane").force(),
+            &Patch::Apply(job),
+        )
+        .await
+        .map_err(|error| error.to_string())?;
+
+        let mut succeeded = false;
+        for _ in 0..30 {
+            if let Ok(Some(job)) = jobs.get_opt(&name).await {
+                let status = job.status.unwrap_or_default();
+                if status.succeeded.unwrap_or(0) > 0 {
+                    succeeded = true;
+                    break;
+                }
+                if status.failed.unwrap_or(0) > 0 {
+                    let logs = self.container_logs(&name, "queue-restart").await.unwrap_or_default();
+                    let _ = jobs.delete(&name, &DeleteParams::background()).await;
+                    return Err(format!("queue:restart failed: {logs}"));
+                }
+            }
+            tokio::time::sleep(Duration::from_secs(1)).await;
+        }
+        let _ = jobs.delete(&name, &DeleteParams::background()).await;
+
+        if !succeeded {
+            return Err("queue:restart timed out".to_string());
+        }
+        Ok(())
+    }
+
     async fn capture_schedule(&self, image: &str) -> Result<Option<Vec<String>>, String> {
         let Some(environment) = self
             .environments()

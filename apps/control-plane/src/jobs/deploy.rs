@@ -41,6 +41,10 @@ pub trait DeployTarget {
     async fn capture_schedule(&self, _image: &str) -> Result<Option<Vec<String>>, String> {
         Ok(None)
     }
+    /// Signal queue workers to restart after a rollout or rollback.
+    async fn restart_workers(&self, _image: &str) -> Result<(), String> {
+        Ok(())
+    }
 }
 
 /// Persists the deployment status after every transition.
@@ -161,6 +165,14 @@ where
             if let Some(previous) = self.previous_image {
                 match self.target.rollback(previous, self.previous_config).await {
                     Ok(()) => {
+                        if let Err(error) = self.target.restart_workers(previous).await {
+                            tracing::warn!(
+                                deployment_id = self.deployment_id,
+                                environment = self.environment,
+                                %error,
+                                "queue restart after rollback failed; continuing"
+                            );
+                        }
                         reason = format!("{error}; rolled back to {previous}");
                         self.notify("deployment.rolled_back", "rolled_back", Some(previous), Some(&error))
                             .await;
@@ -198,6 +210,16 @@ where
                     "schedule capture failed; continuing deployment"
                 ),
             }
+        }
+
+        match self.target.restart_workers(&build.image).await {
+            Ok(()) => {}
+            Err(error) => tracing::warn!(
+                deployment_id = self.deployment_id,
+                environment = self.environment,
+                %error,
+                "queue restart failed; continuing deployment"
+            ),
         }
 
         if self.is_cancelled().await? {
@@ -381,6 +403,11 @@ mod tests {
             }
             Ok(Some(vec!["0 3 * * *".to_string()]))
         }
+
+        async fn restart_workers(&self, _image: &str) -> Result<(), String> {
+            self.calls.lock().unwrap().push("restart_workers");
+            Ok(())
+        }
     }
 
     #[derive(Default)]
@@ -512,6 +539,7 @@ mod tests {
 
         assert_eq!(state, DeploymentState::Succeeded);
         assert!(target.calls.lock().unwrap().contains(&"capture_schedule"));
+        assert!(target.calls.lock().unwrap().contains(&"restart_workers"));
     }
 
     #[tokio::test]

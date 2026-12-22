@@ -8,6 +8,10 @@ flow (`docs/39-laravel-go-runtime-plan.md`, Phase 4).
 - `GET /up` is the framework health route.
 - `GET /fixture` reports Go/framework versions, database and migration state,
   fixture events, failed jobs, queue/cache/session config, and the schedule.
+- `GET /fixture/queue?event=<name>&sleep=<seconds>` queues
+  `RecordFixtureEvent`; `GET /fixture/fail?event=<name>` queues
+  `FailFixtureEvent`, which fails once and records `<name>-retried` when
+  retried through `queue:retry`.
 - `GET /api/version` returns the framework and Go versions.
 - Migrations create the framework cache/jobs/sessions tables plus
   `fixture_events`; `fixture:heartbeat` inserts an event and is scheduled every

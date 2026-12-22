@@ -11,8 +11,7 @@ use crate::services::audit;
 use crate::services::build::{
     BASE_IMAGE_MANIFEST_ENV, BuildBackendKind, BuildKitBackend, PrebuiltBuildBackend, base_image_override,
     build_secret_values, plan_for_runtime_with_root, resolve_go_app_key, resolve_octane_workers, resolve_php_app_key,
-    resolve_php_runtime,
-    resolve_php_version, validate_base_image_manifest,
+    resolve_php_runtime, resolve_php_version, validate_base_image_manifest,
 };
 use crate::services::build_job::InClusterBuildBackend;
 use crate::services::deployment::{DatabaseDeploymentStore, OperatorDeployTarget};

@@ -16087,3 +16087,63 @@ Shipped `docs/39` Phase 4:
 - **Tests:** fixture `go test ./...` (4 feature tests) and `go vet`; control
   plane unchanged (410); `scripts/test-go-image.py`, docs-check. Next: Phase 5
   queues and workers (`docs/39`).
+
+## Laravel Go runtime Phase 5 — queues, workers, failed jobs, restart (loop 878)
+
+Shipped `docs/39` Phase 5:
+
+- **Control plane:** `services/runtime_commands.rs` adds
+  `queue_restart_command` (Go `/usr/local/bin/app queue:restart`, PHP
+  `php artisan queue:restart`, Rust `None`); `jobs/deploy.rs` and
+  `services/deployment.rs` run it as a best-effort one-shot Job after rollout
+  and after a failed-health rollback (failure logs a warning, never fails the
+  deploy). Go failed jobs: `FailedJobs::retry_go`/`retry_all_go` look up the
+  row's UUID (`job_id`) and exec `/usr/local/bin/app queue:retry <job_id>` in a
+  running environment app pod (label `stratus.dev/environment=<env>`, container
+  chosen by `exec_container` so sidecars are skipped); the handler routes
+  `laravel-go` retries there without requiring `REDIS_URL` (database/Redis/SQS
+  connections all go through the framework). Redis queue purge deletes
+  Laravel Go's `:delayed`/`:reserved`/`:payloads`/`:attempts`/`:notify`
+  companion keys along with the list.
+- **Fixture:** `jobs/fixture_jobs.go` (`RecordFixtureEvent`,
+  `FailFixtureEvent` fails once and records `<event>-retried` on retry),
+  registered in `bootstrap/app.go`; `GET /fixture/queue?event=&sleep=` and
+  `GET /fixture/fail?event=` dispatch them (GET so CSRF middleware does not
+  block fixture probes); SQLite feature tests cover queued processing,
+  failure recording, `queue:retry all`, and the retried event.
+- **Live kind verification:** throwaway `loop878-go` (`laravel-go`, local git
+  daemon commit `867e369`) with **managed** `loop878-db` (Postgres 1 GiB) and
+  `loop878-cache` (Valkey 128 MB), env `loop878-prod`
+  (`loop878.siren.local`, `QUEUE_CONNECTION=redis`, `CACHE_STORE=redis`,
+  `SESSION_DRIVER=database`, `FIXTURE_RELEASE=v1`, 256Mi) and queue
+  `loop878-workers`:
+  - Deployment **420** succeeded (`host.docker.internal:5050/loop878-go:manual-420`,
+    4 migrations); `/up` 200; `/fixture` reported `queue_connection=redis`,
+    `cache_store=redis`, `session_driver=database`, `db_ok=true`, `failed_jobs=0`.
+  - Queue create defaulted to `["/usr/local/bin/app","queue:work","--queue=default"]`;
+    worker pod ran and `GET /fixture/queue?event=queue-v1` was processed to
+    `events:["queue-v1"]`.
+  - `GET /fixture/fail?event=fail-v1` produced `failed_jobs=1`;
+    `GET /api/environments/loop878-prod/failed-jobs` listed the UUID row and
+    error; `POST .../failed-jobs/1/retry` returned
+    `{"retried":1,"job_id":"01a29ecf-0fe6-76f3-8318-7c911b956373","queue":"default"}`;
+    worker processed `fail-v1-retried` and `failed_jobs` returned to 0.
+  - `POST .../failed-jobs/retry-all` with two failures returned
+    `{"retried":2,"failed":0,"errors":[]}` and both retried events landed.
+  - `GET /api/queues/loop878-workers/depth` reported 2 pending slow jobs;
+    `POST .../purge` purged the pending job and depth returned 0; processed
+    events were `["queue-v1","fail-v1","fail-v1-retried","slow-1","slow-2"]`.
+  - Deploy **420** also exercised `queue:restart`: the existing worker pod
+    restarted (restart count 1) right after deploy success while its
+    Deployment image was still the previous release, then the operator rolled
+    it to the new image.
+  - Cleanup: `DELETE /api/applications/loop878-go` **204** (no loop878 pods,
+    Jobs, CRs, PVCs, or secrets); Zot `loop878-go` manifests deleted (catalog
+    back to `[siren, stratus/buildkit, stratus/go, stratus/php, stratus/rust]`);
+    node fixture images removed; git daemon stopped; temp repo/caches removed;
+    6 default pods, 0 Jobs/CronJobs, apps `[siren]`, health 200, staging
+    HTTP/HTTPS 200, disk **5.5 GiB** free on `/`.
+- **Tests:** control plane **413** (+3: queue restart commands, Go retry
+  command, Go purge companion keys), `cargo fmt --check`; fixture
+  `go test ./...` (6 feature tests); `scripts/test-go-image.py`; docs-check.
+  Next: Phase 6 scheduler and wake capture (`docs/39`).

@@ -205,6 +205,21 @@ pub fn queue_command(runtime: &str, queue_name: &str) -> Option<Vec<String>> {
     }
 }
 
+/// Command that signals queue workers to exit after their current job so the
+/// deployment restarts them with the new release. Runtimes without a shared
+/// restart signal rely on the worker Deployment rolling to the new image.
+pub fn queue_restart_command(runtime: &str, _application: &str) -> Option<Vec<String>> {
+    match RuntimeKind::parse(runtime) {
+        Some(RuntimeKind::LaravelPhp) => Some(vec![
+            "php".to_string(),
+            "artisan".to_string(),
+            "queue:restart".to_string(),
+        ]),
+        Some(RuntimeKind::LaravelGo) => Some(vec!["/usr/local/bin/app".to_string(), "queue:restart".to_string()]),
+        _ => None,
+    }
+}
+
 /// Command that lists the app's schedule for the dashboard/API.
 pub fn schedule_list_command(runtime: &str, spec: &Value, application: &str) -> String {
     if RuntimeKind::parse(runtime) == Some(RuntimeKind::LaravelPhp) {
@@ -241,7 +256,10 @@ pub fn scheduler_run_command(runtime: &str, spec: &Value) -> String {
 mod tests {
     use std::collections::BTreeMap;
 
-    use super::{queue_command, runtime_summary, schedule_list_command, scheduler_command, scheduler_run_command};
+    use super::{
+        queue_command, queue_restart_command, runtime_summary, schedule_list_command, scheduler_command,
+        scheduler_run_command,
+    };
     use serde_json::json;
 
     #[test]
@@ -265,6 +283,23 @@ mod tests {
         );
         assert_eq!(scheduler_command("laravel-rust"), None);
         assert_eq!(queue_command("laravel-rust", "default"), None);
+    }
+
+    #[test]
+    fn queue_restart_uses_the_runtime_signal_command() {
+        assert_eq!(
+            queue_restart_command("laravel-go", "goapp"),
+            Some(vec!["/usr/local/bin/app".to_string(), "queue:restart".to_string()])
+        );
+        assert_eq!(
+            queue_restart_command("php-laravel", "phpapp"),
+            Some(vec![
+                "php".to_string(),
+                "artisan".to_string(),
+                "queue:restart".to_string()
+            ])
+        );
+        assert_eq!(queue_restart_command("laravel-rust", "siren"), None);
     }
 
     #[test]

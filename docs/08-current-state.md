@@ -1,6 +1,6 @@
 # Current state and session handoff
 
-> Snapshot: **2026-12-22** (loop 877). Local kind + live Hetzner host validation environment.
+> Snapshot: **2026-12-22** (loop 878). Local kind + live Hetzner host validation environment.
 > This file is the source of truth for resuming work after a context
 > compaction or a machine restart.
 >
@@ -20,13 +20,55 @@
 > **Phase 1 Go base image**; loop 875 shipped **Phase 2 Go build plan +
 > generated Dockerfile**; loop 876 shipped **Phase 3 Go deploy lifecycle
 > wiring**; loop 877 shipped **Phase 4 committed Go fixture + live
-> build/deploy/rollback/scale-to-zero wake**; next candidate is **Phase 5 Go
-> queues and workers** (`docs/39`). Blocked: public DNS-01 creds, real-cloud
-> metadata denial, upstream Reverb Redis presence, Terraform provider
-> release/listing, time-gated vulnerability exceptions. See **Laravel Go
-> runtime Phase 4**, **Laravel Go runtime Phase 3**, **Laravel Go runtime
-> Phase 2**, **Laravel Go runtime Phase 1**, **Laravel Go runtime Phase 0**,
-> **Laravel Go runtime plan (v0.4)**, and **Next actions** below.
+> build/deploy/rollback/scale-to-zero wake**; loop 878 shipped **Phase 5 Go
+> queues, workers, failed jobs, and deploy/rollback queue restart**; next
+> candidate is **Phase 6 Go scheduler and wake capture** (`docs/39`). Blocked:
+> public DNS-01 creds, real-cloud metadata denial, upstream Reverb Redis
+> presence, Terraform provider release/listing, time-gated vulnerability
+> exceptions. See **Laravel Go runtime Phase 5**, **Laravel Go runtime
+> Phase 4**, **Laravel Go runtime Phase 3**, **Laravel Go runtime Phase 2**,
+> **Laravel Go runtime Phase 1**, **Laravel Go runtime Phase 0**, **Laravel Go
+> runtime plan (v0.4)**, and **Next actions** below.
+
+## Laravel Go runtime Phase 5 queues, workers, failed jobs (2026-12-22, loop 878)
+
+- **Queue commands/workers:** Go queues default to
+  `/usr/local/bin/app queue:work --queue=<name>` (explicit overrides win);
+  worker Deployments inherit environment sizing/security with 90 s grace
+  (existing operator path verified live).
+- **Queue restart:** `runtime_commands::queue_restart_command` (Go
+  `/usr/local/bin/app queue:restart`, PHP `php artisan queue:restart`, Rust
+  `None`); deploy and failed-health rollback run it as a best-effort one-shot
+  Job with env/envFrom/pull secrets (warn on failure, never fail the deploy).
+- **Failed jobs:** list still reads the shared `failed_jobs` table via psql;
+  `laravel-go` retry/retry-all look up the UUID `job_id` and exec
+  `/usr/local/bin/app queue:retry <job_id>` in a running environment app pod
+  (`stratus.dev/environment=<env>`, container via `exec_container`), so the
+  framework handles database/Redis/SQS payload and key layout; handler no
+  longer requires `REDIS_URL` for Go. Redis queue purge also deletes Go's
+  `:delayed`/`:reserved`/`:payloads`/`:attempts`/`:notify` companion keys.
+- **Fixture:** `jobs/fixture_jobs.go` (`RecordFixtureEvent`,
+  `FailFixtureEvent` fails once then records `<event>-retried`), registered in
+  `bootstrap/app.go`; `GET /fixture/queue?event=&sleep=` and
+  `GET /fixture/fail?event=` dispatch them; 6 SQLite feature tests.
+- **Live kind proof:** throwaway `loop878-go` (git daemon commit `867e369`) +
+  **managed** `loop878-db` (Postgres) + `loop878-cache` (Valkey) + env
+  `loop878-prod` + queue `loop878-workers`: deployment 420 succeeded; worker
+  command default verified; `/fixture/queue?event=queue-v1` processed;
+  `/fixture/fail?event=fail-v1` produced `failed_jobs=1`, failed-jobs API
+  listed the UUID row, `POST .../retry` returned
+  `{"retried":1,"job_id":"…","queue":"default"}` and `fail-v1-retried`
+  processed with `failed_jobs=0`; `retry-all` retried 2/2; depth 2 -> purge ->
+  0; deploy 420 restarted the running worker via `queue:restart` (restart
+  count 1). Cleanup 204; no loop878 pods/Jobs/CRs/PVCs/secrets; Zot manifests
+  deleted (catalog `[siren, stratus/buildkit, stratus/go, stratus/php,
+  stratus/rust]`), node fixture images removed, git daemon stopped, temp caches
+  removed; 6 default pods, 0 Jobs/CronJobs, apps `[siren]`, health 200, staging
+  HTTP/HTTPS 200, disk **5.5 GiB** free `/`. Control plane runs with
+  `STRATUS_BUILD_BASE_IMAGE_GO=host.docker.internal:5050/stratus/go:1.27-trixie`
+  (local override; restart without it to use the release pin). Tests:
+  control-plane **413** (+3), fixture `go test ./...` 6, `test-go-image.py`,
+  `cargo fmt --check`. Next: Phase 6 scheduler and wake capture (`docs/39`).
 
 ## Laravel Go runtime Phase 4 fixture + live build/deploy (2026-12-22, loop 877)
 
@@ -542,8 +584,10 @@ build logs, cancel cleanup, and Siren acceptance. Details in `docs/07`;
    ~~v0.4 Phase 1 (Go base image)~~ done loop 874; ~~v0.4 Phase 2 (Go build
    plan + generated Dockerfile)~~ done loop 875; ~~v0.4 Phase 3 (Go deploy
    lifecycle wiring)~~ done loop 876; ~~v0.4 Phase 4 (committed Go fixture +
-   live build/deploy/rollback/scale-to-zero wake)~~ done loop 877. Next: v0.4
-   Phase 5 (Go queues and workers; `docs/39`).
+   live build/deploy/rollback/scale-to-zero wake)~~ done loop 877;
+   ~~v0.4 Phase 5 (Go queues, workers, failed jobs, deploy/rollback queue
+   restart)~~ done loop 878. Next: v0.4 Phase 6 (Go scheduler and wake
+   capture; `docs/39`).
    Upstream Redis-backed Reverb presence; Siren PR #1 is still open with
    preview ready (`siren:manual-23`) — merge/close when desired (merge
    triggers the verified push deploy).
@@ -559,7 +603,8 @@ and retention tiers in loop 870; v0.3.0 release workflow `51100214893` success
 and acceptance host upgraded in loop 871; domain tests 64, control-plane tests
 401, docs-check and chart-check green. Laravel Go fixture tests 4 +
 `test-go-image.py` and live kind build/deploy/rollback/scale-to-zero wake in
-loop 877 (host disk 5.4 GiB free).
+loop 877; Go queue worker/failed-job retry/retry-all/depth+purge/queue-restart
+live proof in loop 878 (control-plane 413, fixture 6; host disk 5.5 GiB free).
 
 ## BuildKit cache reuse fix (2026-12-21, loop 859)
 

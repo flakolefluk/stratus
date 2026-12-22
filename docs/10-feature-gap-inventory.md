@@ -20,7 +20,7 @@
 | **v0.1 / M1** | Siren deploys from GitHub to a real VPS | **Released:** `v0.1.0` tagged and published 2026-12-22 (cold install, TLS, Siren, previews, MCP, backups, agent approvals verified live; signed digest-pinned chart/images; kind + second-host v0.1 → v0.2 upgrade rehearsals passed) | none; custom-domain DNS-01 optional |
 | **v0.2** | ship it to a stranger | **Released:** `v0.2.0` tagged and published 2026-12-22 (release prep + HA/leader-election commit; kind + real-host upgrade rehearsals and multi-node/HA validation passed; bundle verified, GHCR digests match, `make ghcr-rehearsal` passed) | none |
 | **v0.3** | PHP/Laravel preview + agent fleet | **Released:** `v0.3.0` tagged and published 2026-12-22 (tag `v0.3.0` on `43803db8`, Release workflow `51100214893`; PHP/Laravel runtime + fresh-host acceptance/fixes, cost model, audit/usage exports + retention tiers, acceptance host upgraded with data preserved) | none |
-| **v0.4** | Laravel Go runtime | **In development:** `docs/39-laravel-go-runtime-plan.md` + ADR-0013; Phase 0 runtime abstraction shipped loop 873; Phase 1 Go base image shipped loop 874; Phase 2 build plan + multi-stage generated Dockerfile shipped loop 875; Phase 3 deploy lifecycle wiring shipped loop 876; Phase 4 committed fixture + live build/deploy/rollback/scale-to-zero shipped loop 877; queues/scheduler, previews/Reverb, stock fixture acceptance, release prep next | none; development enabled |
+| **v0.4** | Laravel Go runtime | **In development:** `docs/39-laravel-go-runtime-plan.md` + ADR-0013; Phase 0 runtime abstraction shipped loop 873; Phase 1 Go base image shipped loop 874; Phase 2 build plan + multi-stage generated Dockerfile shipped loop 875; Phase 3 deploy lifecycle wiring shipped loop 876; Phase 4 committed fixture + live build/deploy/rollback/scale-to-zero shipped loop 877; Phase 5 queues/workers + failed-job retry shipped loop 878; scheduler, previews/Reverb, stock fixture acceptance, release prep next | none; development enabled |
 | **v1.0** | multi-target parity | shared Reverb presence, real-cloud metadata denial test, real DNS-01 provider proof | upstream crate, real host, DNS creds |
 
 **Real-host status:** Stratus ran the complete v0.1.0 acceptance on a real
@@ -174,8 +174,11 @@ build verified). **Phase 3 deploy lifecycle wiring shipped loop 876**
 **Phase 4 committed fixture and live build/deploy shipped loop 877**
 (`deploy/images/go/fixtures/laravel-go-app` using `go.laravel.com v0.5.0`,
 in-cluster git build, default migrate, `/up` HTTP/HTTPS, `/fixture`,
-zero-downtime redeploy/rollback, scale-to-zero wake). Remaining phases:
-queues/workers; scheduler + `schedule:list --json` wake capture;
+zero-downtime redeploy/rollback, scale-to-zero wake). **Phase 5 queues and
+workers shipped loop 878** (Go queue:work defaults, sizing/90s grace,
+deploy/rollback `queue:restart`, failed-jobs list/retry via app-pod
+`queue:retry`, fixture queue/fail jobs, managed Postgres/Valkey live proof).
+Remaining phases: scheduler + `schedule:list --json` wake capture;
 doctor/runtime summary; previews/DB branches; Reverb injection; stock
 starter fixture + fresh-host acceptance; v0.4.0 release prep.
 
@@ -240,7 +243,8 @@ adapters and a dedicated MySQL operator are not built.
    874. ~~v0.4 Phase 2 (Go build plan + generated Dockerfile)~~ Done loop 875.
    ~~v0.4 Phase 3 (Go deploy lifecycle wiring)~~ Done loop 876. ~~v0.4 Phase 4
    (committed fixture + live build/deploy/rollback/wake)~~ Done loop 877.
-   Next: v0.4 Phase 5 (queues and workers).
+   ~~v0.4 Phase 5 (queues and workers)~~ Done loop 878. Next: v0.4 Phase 6
+   (scheduler and wake capture).
 3. **Owner domain + DNS credentials** → public DNS-01/custom-domain proof.
 4. **Upstream Reverb presence** (or contribute Redis-backed presence) for
    horizontal WebSockets.

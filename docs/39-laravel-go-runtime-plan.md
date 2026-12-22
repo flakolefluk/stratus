@@ -5,7 +5,8 @@
 > shipped in loop 874; Phase 2 (build plan + generated Dockerfile) shipped in
 > loop 875; Phase 3 (deploy lifecycle wiring) shipped in loop 876; Phase 4
 > (committed fixture + live build/deploy) shipped in loop 877; Phase 5
-> (queues and workers) is next.
+> (queues and workers) shipped in loop 878; Phase 6 (scheduler and wake
+> capture) is next.
 > Laravel Go is beta: this plan targets Go 1.27+, module `go.laravel.com`,
 > starter `github.com/laravel/go` (0.x), framework `github.com/laravel/go-framework`
 > (latest tag `v0.5.0`, 2026-12-22). Pin fixtures and docs to tested versions;
@@ -110,7 +111,7 @@ live kind verification where applicable. Estimated total: **~16–24 loops**.
 | 2 | **Build plan + Dockerfile** | **Shipped loop 875:** multi-stage Laravel Go Dockerfile (`AS build`: `COPY --chown=1000:1000`, gated `npm ci`/`npm run build`, `CGO_ENABLED=0 go build -o app .`, cache mounts `/go/pkg/mod`, `/tmp/go-build`, `/home/app/.npm` with `uid=1000,gid=1000`, optional `npm_token` BuildKit secret, temporary non-secret Vite build `.env` removed before commit; `AS runtime`: copies only binary -> `/usr/local/bin/app`, `public/`, `storage/`); control-plane Go plans filter build env and declare `npm_token`; deploy/preview scheduling supply build env for Go; `STRATUS_BUILD_BASE_IMAGE_GO` + manifest pin; Go Dockerfile snapshots and build-plan tests; live build-plan + real docker build verified. | 2–3 |
 | 3 | **Deploy lifecycle wiring** | **Shipped loop 876:** `runtime_env_defaults` (`APP_ENV`/`APP_DEBUG`/`APP_URL` + Go `APP_BASE_PATH=/workspace`, `SERVER_HOST=0.0.0.0`, `SERVER_PORT=8080`, safe empty `DB_CONNECTION`) used by environment creation, previews, and deploy rollout; generated `APP_KEY` at creation + missing-`APP_KEY` 422 deploy preflight/doctor blocker (`./app key:generate --show`, honors pending env and `envFrom` secrets); managed/external/preview URL + `DB_*`/`REDIS_*` aliases and explicit `QUEUE_CONNECTION`/`CACHE_STORE`/`SESSION_DRIVER`/`BROADCAST_CONNECTION` passthrough verified; doctor runtime summary; tests. | 2 |
 | 4 | **Committed fixture + live build/deploy** | **Shipped loop 877:** `deploy/images/go/fixtures/laravel-go-app` (minimal `go.laravel.com v0.5.0` app with `go.mod`/`go.sum`, `/up`, `/`, `/fixture` reporting Go/framework/DB/migrations/events/failed-jobs/queue/cache/session/scheduler/env, SQLite-backed tests, framework + `fixture_events` migrations, `fixture:heartbeat` command and schedule); in-cluster git build, default `/usr/local/bin/app migrate --force`, `/up` HTTP/HTTPS 200, `/fixture` live DB/queue/cache reporting, logs, zero-downtime v1→v2 redeploy, rollback, scale-to-zero wake (13s); cleanup. | 2–3 |
-| 5 | **Queues and workers** | Default `/usr/local/bin/app queue:work --queue={queues}`; database/redis/sqs support; worker pod sizing/security/90s grace; `queue:restart` on deploy/rollback; failed-jobs list/retry via control-plane exec (verify container selection with Go pod); fixture queued job + failed job + retry; live with managed Valkey and Postgres. | 2 |
+| 5 | **Queues and workers** | **Shipped loop 878:** Go queues default to `/usr/local/bin/app queue:work --queue=<name>` (explicit overrides win); worker Deployments inherit environment sizing, non-root/no-escalation, and 90 s grace; deploy/rollback run runtime-specific `queue:restart` as a best-effort one-shot Job (`/usr/local/bin/app queue:restart` for Go, `php artisan queue:restart` for PHP) so shared-cache workers exit after the current job; failed-jobs list works from the shared table and Go retry/retry-all exec `/usr/local/bin/app queue:retry <job_id>` in a running environment app pod (container selection skips sidecars; framework handles database/Redis/SQS payload and key layout); Redis purge also clears Go's companion queue keys; fixture dispatches `RecordFixtureEvent` and `FailFixtureEvent` via `/fixture/queue` and `/fixture/fail`; live with managed Postgres + managed Valkey verified queue processing, failure recording, retry, retry-all, depth/purge, and worker restart. | 2 |
 | 6 | **Scheduler and wake capture** | Default `/usr/local/bin/app schedule:run`; runtime-aware `schedule:run`/`schedule:list`/`schedule:work` commands; deploy-time `schedule:list --json` parser → `scheduleWakeTimes` (verify JSON schema; fallback parser if needed); operator sleeping-env wake at due UTC cron; fixture scheduled task and sleeping-env wake; `OnOneRunner`/`WithoutOverlapping` + `UseCache("database")` doctor guidance. | 2 |
 | 7 | **Doctor rules + runtime summary** | Go-specific checks: missing/unsupported Go version, `APP_KEY`, `APP_DEBUG=true`, `SERVER_HOST` not `0.0.0.0`, `QUEUE_CONNECTION=database` with multiple replicas, `CACHE_STORE=memory` with scheduler locks, `FILESYSTEM_DISK=local` with uploads, `BROADCAST_CONNECTION=log` with Reverb attached, missing `go.laravel.com` dependency, package/lockfile build guidance; effective runtime summary on API/dashboard/CLI/MCP; negative fixtures; tests. | 1–2 |
 | 8 | **Previews and database branches** | Preview build from PR branch, preview env/secret inheritance, branch DB copy/refresh/drop + `DATABASE_URL`/aliases, host routing, PR comment/webhook flow, cleanup; stock fixture preview acceptance on kind. | 1–2 |
@@ -138,11 +139,18 @@ live kind verification where applicable. Estimated total: **~16–24 loops**.
 5. ~~**Phase 4:** committed Laravel Go fixture + live in-cluster git
    build/deploy, default migrate, `/up` HTTP/HTTPS, logs, zero-downtime
    redeploy/rollback, and scale-to-zero wake~~ Done loop 877.
-6. **Phase 5 (next):** queues and workers — default
+6. ~~**Phase 5:** queues and workers — default
    `/usr/local/bin/app queue:work --queue={queues}`, database/redis/sqs
    support, worker pod sizing/security/90s grace, `queue:restart` on
    deploy/rollback, failed-jobs list/retry via control-plane exec, fixture
-   queued job + failed job + retry; live with managed Valkey and Postgres.
+   queued job + failed job + retry; live with managed Valkey and Postgres~~
+   Done loop 878.
+7. **Phase 6 (next):** scheduler and wake capture — default
+   `/usr/local/bin/app schedule:run`; runtime-aware `schedule:run`/`schedule:list`/`schedule:work`
+   commands; deploy-time `schedule:list --json` parser -> `scheduleWakeTimes`
+   (verify JSON schema; fallback parser if needed); operator sleeping-env wake
+   at due UTC cron; fixture scheduled task and sleeping-env wake;
+   `OnOneRunner`/`WithoutOverlapping` + `UseCache("database")` doctor guidance.
 
 ## 6. Decisions and risks
 
@@ -178,9 +186,17 @@ live kind verification where applicable. Estimated total: **~16–24 loops**.
 - **`APP_KEY`:** Laravel Go uses `./app key:generate --show`; ensure the
   generic auto-APP_KEY path and missing-APP_KEY preflight work for
   `laravel-go` (do not assume PHP-only code paths).
-- **Queue restart:** workers run the binary they started with; call
-  `./app queue:restart` after deploy/rollback (same contract as PHP
-  `queue:restart`) and keep the 90s grace.
+- **Queue restart:** workers run the binary they started with; Stratus runs
+  `queue:restart` as a best-effort one-shot Job after deploy/rollback (Go:
+  `/usr/local/bin/app queue:restart`; PHP: `php artisan queue:restart`) so
+  workers exit after the current job when `CACHE_STORE` is shared, and keeps
+  the 90s grace. Go workers also roll with the Queue Deployment image.
+- **Go queue key layout:** `go.laravel.com/queue/redisqueue` stores job IDs in
+  `queues:{name}` plus `:delayed`/`:reserved`/`:payloads`/`:attempts`/`:notify`
+  companion keys; do not push raw payloads to `queues:{name}` for Go. Retry
+  through the app binary (`queue:retry <job_id>`) so database/Redis/SQS
+  dispatch and failed-row deletion stay in the framework, and purge deletes
+  the companion keys too.
 - **Reverb:** built-in `reverb:start` is single-process; managed Reverb CR
   remains per-environment/sticky-routed. Shared presence stays upstream-
   blocked.

@@ -518,6 +518,7 @@
 | 875 | Laravel Go runtime Phase 2 build plan + Dockerfile (2026-12-22) | 15939 |
 | 876 | Laravel Go runtime Phase 3 deploy lifecycle wiring (2026-12-22) | 15981 |
 | 877 | Laravel Go runtime Phase 4 fixture, live build/deploy, rollback, wake (2026-12-22) | 16032 |
+| 878 | Laravel Go runtime Phase 5 queues, workers, failed jobs, restart (2026-12-22) | 16091 |
 
 The handoff and live state are in `docs/08-current-state.md`; the fleet
 runbook is `docs/14-agent-fleet-operations.md` and the failure-recovery runbook

@@ -3,6 +3,8 @@ package feature_test
 import (
 	"testing"
 
+	"go.laravel.com/laraveltest"
+
 	"app/tests"
 )
 
@@ -43,6 +45,36 @@ func TestHeartbeatCommandRecordsAnEvent(t *testing.T) {
 	client.GetJSON("/fixture").
 		AssertOK().
 		AssertJSONPath("events", []any{"heartbeat"})
+}
+
+func TestQueueJobRecordsAnEvent(t *testing.T) {
+	client := tests.New(t)
+
+	client.Get("/fixture/queue?event=queued-unit").AssertOK()
+	client.GetJSON("/fixture").
+		AssertOK().
+		AssertJSONPath("events", []any{"queued-unit"})
+}
+
+func TestFailingJobIsRecordedAndRetried(t *testing.T) {
+	client := tests.New(t, laraveltest.Env(map[string]string{"QUEUE_CONNECTION": "database"}))
+
+	client.Get("/fixture/fail?event=unit-fail").AssertOK()
+	client.Command("queue:work --max-jobs=1 --stop-when-empty").AssertSuccessful()
+	client.GetJSON("/fixture").
+		AssertOK().
+		AssertJSONPath("failed_jobs", 1).
+		AssertJSONPath("events", []any{"unit-fail"})
+
+	client.Command("queue:retry all").AssertSuccessful()
+	client.GetJSON("/fixture").
+		AssertOK().
+		AssertJSONPath("failed_jobs", 0)
+
+	client.Command("queue:work --max-jobs=1 --stop-when-empty").AssertSuccessful()
+	client.GetJSON("/fixture").
+		AssertOK().
+		AssertJSONPath("events", []any{"unit-fail", "unit-fail-retried"})
 }
 
 func TestVersionEndpointReportsGoAndFramework(t *testing.T) {

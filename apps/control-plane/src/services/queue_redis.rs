@@ -160,14 +160,28 @@ pub async fn depth(scope: &ResourceScope, connection: &str, url: &str, keys: Vec
     result
 }
 
-/// Delete every candidate list key, returning how many jobs were pending.
+/// Keys holding a queue's pending/delayed/reserved state. Laravel Go's Redis
+/// driver stores IDs in the list plus companion hashes/sets under suffixes;
+/// deleting them with the list clears delayed/reserved jobs too.
+pub fn purge_variants(key: &str) -> Vec<String> {
+    let mut keys = vec![key.to_string()];
+    for suffix in [":delayed", ":reserved", ":payloads", ":attempts", ":notify"] {
+        keys.push(format!("{key}{suffix}"));
+    }
+    keys
+}
+
+/// Delete every candidate list key (and Laravel Go's companion keys),
+/// returning how many jobs were pending.
 pub async fn purge(scope: &ResourceScope, connection: &str, url: &str, keys: Vec<String>) -> Result<usize, String> {
     if let Some(pod) = pod_for(scope, url).await {
         let mut pending = 0usize;
         for key in keys {
             let output = exec_pod(scope, &pod, url, &["LLEN", &key]).await?;
             pending += parse_count(&output)?;
-            exec_pod(scope, &pod, url, &["DEL", &key]).await?;
+            for variant in purge_variants(&key) {
+                exec_pod(scope, &pod, url, &["DEL", &variant]).await?;
+            }
         }
         return Ok(pending);
     }
@@ -181,7 +195,9 @@ pub async fn purge(scope: &ResourceScope, connection: &str, url: &str, keys: Vec
         let mut pending = 0usize;
         for key in keys {
             let count: usize = connection.llen(&key).await.map_err(|error| error.to_string())?;
-            connection.del(&key).await.map_err(|error| error.to_string())?;
+            for variant in purge_variants(&key) {
+                let _: usize = connection.del(&variant).await.map_err(|error| error.to_string())?;
+            }
             pending += count;
         }
         Ok(pending)
@@ -197,7 +213,7 @@ mod tests {
 
     use serde_json::json;
 
-    use super::{parse_count, resolve_url_with};
+    use super::{parse_count, purge_variants, resolve_url_with};
 
     #[test]
     fn prefers_the_environment_redis_url_over_the_process_override() {
@@ -226,6 +242,16 @@ mod tests {
             resolve_url_with(&spec, &[], Some("redis://127.0.0.1:56379")).as_deref(),
             Some("redis://explicit:6379")
         );
+    }
+
+    #[test]
+    fn purges_laravel_go_companion_keys_with_the_list() {
+        let variants = purge_variants("queues:{default}");
+        assert_eq!(variants[0], "queues:{default}");
+        assert!(variants.contains(&"queues:{default}:payloads".to_string()));
+        assert!(variants.contains(&"queues:{default}:delayed".to_string()));
+        assert!(variants.contains(&"queues:{default}:notify".to_string()));
+        assert_eq!(variants.len(), 6);
     }
 
     #[test]

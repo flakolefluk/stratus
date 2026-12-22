@@ -7,6 +7,7 @@ import (
 
 	"app/commands"
 	"app/database/migrations"
+	"app/jobs"
 	"app/routes"
 )
 
@@ -20,6 +21,7 @@ func Options() laravel.Options {
 		Drivers:    []db.Driver{postgres.Driver},
 		Migrations: migrations.All,
 		Commands:   commands.All,
+		Jobs:       []any{jobs.RecordFixtureEvent{}, jobs.FailFixtureEvent{}},
 		Schedule:   commands.Schedule,
 	}
 }

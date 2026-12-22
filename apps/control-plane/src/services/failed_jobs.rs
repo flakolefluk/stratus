@@ -138,6 +138,32 @@ impl FailedJobs {
         .await
     }
 
+    /// Run a command in a running environment app pod's main container.
+    async fn exec_in_environment(&self, environment: &str, command: Vec<String>) -> Result<String, String> {
+        let pods: Api<Pod> = Api::namespaced(self.client.clone(), &self.namespace);
+        let selector = format!("stratus.dev/environment={environment}");
+        let list = pods
+            .list(&ListParams::default().labels(&selector))
+            .await
+            .map_err(|error| error.to_string())?;
+        let pod = list
+            .items
+            .into_iter()
+            .filter(|pod| {
+                pod.status
+                    .as_ref()
+                    .and_then(|status| status.phase.as_deref())
+                    .is_some_and(|phase| phase == "Running")
+            })
+            .next()
+            .ok_or_else(|| {
+                format!("no running app pod for `{environment}`; retrying failed jobs needs a running environment")
+            })?;
+        let name = pod.metadata.name.clone().unwrap_or_default();
+        let container = exec_container(&pod);
+        self.exec(&name, container, command).await
+    }
+
     /// Recent failed jobs, newest first. A missing table yields
     /// `available: false` instead of an error.
     pub async fn list(&self, database_url: &str, limit: u32) -> Result<Value, String> {
@@ -239,6 +265,59 @@ impl FailedJobs {
         Ok(json!({ "retried": id, "queue": queue }))
     }
 
+    /// Retry a Laravel Go failed job through the app's own `queue:retry`,
+    /// which re-dispatches to the job's configured connection (database,
+    /// Redis, or SQS) using the framework's payload and key layout.
+    pub async fn retry_go(&self, environment: &str, database_url: &str, id: i64) -> Result<Value, String> {
+        let row = self
+            .sql(
+                database_url,
+                &format!(
+                    "select job_id || chr(31) || queue || chr(31) || coalesce(connection, '') \
+                     from failed_jobs where id = {id}"
+                ),
+            )
+            .await?;
+        let Some((job_id, queue, _connection)) = split_row(row.trim()) else {
+            return Err(format!("failed job {id} not found"));
+        };
+
+        self.exec_in_environment(environment, go_retry_command(&job_id))
+            .await
+            .map_err(|error| format!("failed job {id} retry failed: {error}"))?;
+
+        Ok(json!({ "retried": id, "job_id": job_id, "queue": queue }))
+    }
+
+    /// Retry the oldest `limit` Laravel Go failed jobs.
+    pub async fn retry_all_go(&self, environment: &str, database_url: &str, limit: u32) -> Result<Value, String> {
+        let limit = limit.clamp(1, 200);
+        let ids = self
+            .sql(
+                database_url,
+                &format!("select id from failed_jobs order by failed_at asc limit {limit}"),
+            )
+            .await?
+            .lines()
+            .filter_map(|line| line.trim().parse::<i64>().ok())
+            .collect::<Vec<_>>();
+        let mut retried = 0;
+        let mut errors = Vec::new();
+
+        for id in ids {
+            match self.retry_go(environment, database_url, id).await {
+                Ok(_) => retried += 1,
+                Err(error) => errors.push(json!({ "id": id, "error": error })),
+            }
+        }
+
+        Ok(json!({
+            "retried": retried,
+            "failed": errors.len(),
+            "errors": errors,
+        }))
+    }
+
     /// Delete the oldest `limit` failed jobs without retrying them.
     pub async fn purge(&self, database_url: &str, limit: u32) -> Result<Value, String> {
         let limit = limit.clamp(1, 200);
@@ -319,6 +398,15 @@ where
     tokio::time::timeout(Duration::from_secs(20), future)
         .await
         .map_err(|_| "database command timed out".to_string())?
+}
+
+/// Laravel Go's `queue:retry` takes the failed job's UUID (`job_id`).
+pub fn go_retry_command(job_id: &str) -> Vec<String> {
+    vec![
+        "/usr/local/bin/app".to_string(),
+        "queue:retry".to_string(),
+        job_id.to_string(),
+    ]
 }
 
 /// Redis list key for a Laravel queue. Cluster-style Laravel apps (and
@@ -475,7 +563,7 @@ pub fn split_row(row: &str) -> Option<(String, String, String)> {
 
 #[cfg(test)]
 mod tests {
-    use super::{exec_container, pod_host, queue_key, split_row, url_host};
+    use super::{exec_container, go_retry_command, pod_host, queue_key, split_row, url_host};
     use k8s_openapi::api::core::v1::{Container, Pod, PodSpec};
 
     fn pod_with_containers(names: &[&str]) -> Pod {
@@ -513,6 +601,18 @@ mod tests {
             Some("exporter")
         );
         assert_eq!(exec_container(&pod_with_containers(&[])), None);
+    }
+
+    #[test]
+    fn go_retry_uses_the_framework_uuid_command() {
+        assert_eq!(
+            go_retry_command("0193b6e0-0000-7000-8000-000000000001"),
+            vec![
+                "/usr/local/bin/app".to_string(),
+                "queue:retry".to_string(),
+                "0193b6e0-0000-7000-8000-000000000001".to_string()
+            ]
+        );
     }
 
     #[test]
