@@ -1,6 +1,6 @@
 # Current state and session handoff
 
-> Snapshot: **2026-12-22** (loop 881). Local kind + live Hetzner host validation environment.
+> Snapshot: **2026-12-22** (loop 882). Local kind + live Hetzner host validation environment.
 > This file is the source of truth for resuming work after a context
 > compaction or a machine restart.
 >
@@ -14,7 +14,7 @@
 > at scale + retention tiers. Fresh-host PHP/Laravel acceptance passed (loop
 > 868) and findings were fixed (loop 869). All temporary servers/firewalls
 > were deleted; only `stratus-acceptance` remains (now v0.3.0, console/Siren
-> 200, `/api/health` version `0.3.0`). Local disk ~6.2 GiB free; host root ~13
+> 200, `/api/health` version `0.3.0`). Local disk ~4.9 GiB free; host root ~13
 > GiB free. **v0.4 is Laravel Go runtime** (`docs/39-laravel-go-runtime-plan.md`,
 > ADR-0013): loop 873 shipped **Phase 0 runtime abstraction**; loop 874 shipped
 > **Phase 1 Go base image**; loop 875 shipped **Phase 2 Go build plan +
@@ -24,15 +24,56 @@
 > queues, workers, failed jobs, and deploy/rollback queue restart**; loop 879
 > shipped **Phase 6 Go scheduler and wake capture**; loop 880 shipped
 > **Phase 7 Go doctor rules + runtime summary**; loop 881 shipped **Phase 8
-> Go previews and database branches**; next candidate is **Phase 9 Laravel Go
-> managed Reverb + WebSockets** (`docs/39`). Blocked:
+> Go previews and database branches**; loop 882 shipped **Phase 9 Go managed
+> Reverb + WebSockets**; next candidate is **Phase 10 Laravel Go stock starter
+> fixture + full acceptance** (`docs/39`). Blocked:
 > public DNS-01 creds, real-cloud metadata denial, upstream Reverb Redis
 > presence, Terraform provider release/listing, time-gated vulnerability
-> exceptions. See **Laravel Go runtime Phase 8**, **Laravel Go runtime Phase
+> exceptions. See **Laravel Go runtime Phase 9**, **Laravel Go runtime Phase
+> 8**, **Laravel Go runtime Phase
 > 7**, **Laravel Go runtime Phase 6**, **Laravel Go runtime Phase 5**, **Laravel Go runtime Phase 4**,
 > **Laravel Go runtime Phase 3**, **Laravel Go runtime Phase 2**, **Laravel Go
 > runtime Phase 1**, **Laravel Go runtime Phase 0**, **Laravel Go runtime plan
 > (v0.4)**, and **Next actions** below.
+
+## Laravel Go runtime Phase 9 managed Reverb and WebSockets (2026-12-22, loop 882)
+
+- **Control plane / fixture:** `reverb_command` serves `/usr/local/bin/app
+  reverb:start` for `laravel-go` (test added); managed Reverb injects all 17
+  `BROADCAST_CONNECTION`/`REVERB_*`/`VITE_REVERB_*`/`PUSHER_*` variables and
+  adds `STRATUS_REVERB_INTERNAL_HOST` to the CR hosts when set. Go fixture
+  `/fixture` reports `reverb_aliases` (17 keys), `reverb_configured`,
+  `reverb_host`, `reverb_scheme`, `pusher_host`, `broadcast_connection`;
+  `GET /fixture/broadcast?event=&channel=&message=` publishes immediately via
+  the configured broadcaster (`broadcast.SendNow`, `private-` prefix
+  supported); `routes/channels.go` authorizes private `fixture.demo` at
+  `POST /broadcasting/auth` and refuses other rooms; bootstrap wires
+  `Routes.Channels`. Fixture tests, READMEs, and `scripts/test-go-image.py`
+  updated.
+- **Live kind proof:** throwaway `loop882-go` (local git daemon commit
+  `1120da0`) + external Postgres `loop882_go` attached as `loop882-db` + env
+  `loop882-prod` (`loop882.siren.local`, 256Mi, `FIXTURE_RELEASE=reverb-v1`,
+  database queue/cache/session): deploy 425 succeeded; `/fixture` before
+  attach `reverb_configured: false` with all aliases false; control plane
+  restarted with `STRATUS_REVERB_INTERNAL_HOST=stratus-gateway.default.svc.cluster.local`;
+  `POST /api/environments/loop882-prod/reverb` (`host=ws.loop882-prod.siren.local`,
+  allowed origins `127.0.0.1,loop882.siren.local`) returned 200 with Reverb CR
+  command `["/usr/local/bin/app","reverb:start"]`, hosts `[ws..., internal]`,
+  pod 1/1 log `Reverb running at ws://[::]:8080`, `ready_replicas: 1`; app pod
+  rolled with all 17 env vars and `/fixture` `reverb_configured: true`,
+  `reverb_scheme: http`, internal host; gateway WS probe (`101`, valid accept,
+  `pusher:connection_established`, public + private subscribe, ping/pong,
+  signed `/broadcasting/auth` grant vs 403) received app-side broadcasts from
+  `/fixture/broadcast` on public `fixture` and private `private-fixture.demo`
+  with payloads. Cleanup: detach 200 removed CR/Deployment/env keys, app 204,
+  DB dropped, Zot manifest deleted (catalog `[siren, stratus/buildkit,
+  stratus/go, stratus/php, stratus/rust]`), node image removed, git daemon
+  stopped, control plane restarted without the override; 6 default pods,
+  0 Jobs/CronJobs, apps `[siren]`, health 401/200, staging HTTP/HTTPS 200,
+  disk **4.9 GiB** free `/`. Tests: control-plane **420** (+1), fixture
+  `go test ./...` 11 (+3), `go vet`, `scripts/test-go-image.py`,
+  `cargo fmt --check`, `make docs-check`. Next: Phase 10 stock starter fixture
+  + full acceptance (`docs/39`).
 
 ## Laravel Go runtime Phase 8 previews and database branches (2026-12-22, loop 881)
 
@@ -697,7 +738,8 @@ build logs, cancel cleanup, and Siren acceptance. Details in `docs/07`;
    restart)~~ done loop 878; ~~v0.4 Phase 6 (Go scheduler and wake capture)~~
    done loop 879; ~~v0.4 Phase 7 (Go doctor rules + runtime summary)~~ done
    loop 880; ~~v0.4 Phase 8 (Go previews and database branches)~~ done loop
-   881. Next: v0.4 Phase 9 (Go managed Reverb + WebSockets; `docs/39`).
+   881; ~~v0.4 Phase 9 (Go managed Reverb + WebSockets)~~ done loop 882.
+   Next: v0.4 Phase 10 (stock Go starter fixture + full acceptance; `docs/39`).
    Upstream Redis-backed Reverb presence; Siren PR #1 is still open with
    preview ready (`siren:manual-23`) — merge/close when desired (merge
    triggers the verified push deploy).
@@ -719,7 +761,11 @@ Go scheduler `schedule:list --json` capture, CronJob heartbeat, and sleeping
 wake proof in loop 879 (domain 70, control-plane 414, fixture 7; host disk
 6.2 GiB free); Go Phase 7 doctor rules, `GO_VERSION` 422/normalization,
 `go_version` runtime summary, and negative fixtures in loop 880 (domain 70,
-control-plane 418; host disk 6.2 GiB free).
+control-plane 418; host disk 6.2 GiB free); Go Phase 8 previews and database
+branches in loop 881 (domain 73, control-plane 419, fixture 8); Go Phase 9
+managed Reverb + WebSockets in loop 882 (control-plane 420, fixture 11; live
+gateway WS subscribe/ping-pong/publish fan-out on public and private channels;
+host disk 4.9 GiB free).
 
 ## BuildKit cache reuse fix (2026-12-21, loop 859)
 

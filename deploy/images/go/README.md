@@ -64,7 +64,8 @@ is `SIGTERM` so the binary can drain on shutdown.
 fixture used for live kind acceptance (Phases 4–6 of `docs/39`): `/up`, `/`,
 `/fixture`, `/api/version`, framework and `fixture_events` migrations, and the
 `fixture:heartbeat` schedule (runnable via `schedule:run`, listed as JSON for
-deploy-time wake capture). It has no `package.json`, so generated builds
-skip Node. Run its tests with `go test ./...` from the fixture directory (tests
+deploy-time wake capture), fixture broadcast endpoint, and managed Reverb
+(`/usr/local/bin/app reverb:start`) env reporting. It has no `package.json`, so
+generated builds skip Node. Run its tests with `go test ./...` from the fixture directory (tests
 use SQLite in memory; production registers Postgres only), or check the
 repository-level snapshot with `python3 scripts/test-go-image.py`.

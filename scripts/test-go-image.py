@@ -184,7 +184,7 @@ def main() -> int:
     main_go = (app / "main.go").read_text()
     check("laravel.Run(bootstrap.Options())" in main_go, "Go fixture main runs the app")
     bootstrap = (app / "bootstrap" / "app.go").read_text()
-    check('Health: "/up"' in bootstrap, "Go fixture health route /up")
+    check('Health:' in bootstrap and '"/up"' in bootstrap, "Go fixture health route /up")
     check("postgres.Driver" in bootstrap, "Go fixture production driver is Postgres")
     check("sqlite.Driver" not in bootstrap, "Go fixture keeps SQLite test-only")
     check("migrations.All" in bootstrap and "commands.All" in bootstrap, "Go fixture registers migrations/commands")
@@ -197,6 +197,10 @@ def main() -> int:
     check('route.Get("/fixture/record", fixture.RecordEvent)' in routes_web, "Go fixture direct event route")
     check('route.Get("/fixture/queue", fixture.DispatchQueue)' in routes_web, "Go fixture queue dispatch route")
     check('route.Get("/fixture/fail", fixture.DispatchFail)' in routes_web, "Go fixture fail dispatch route")
+    check('route.Get("/fixture/broadcast", fixture.Broadcast)' in routes_web, "Go fixture broadcast route")
+    channels_go = (app / "routes" / "channels.go").read_text()
+    check('PrivateRequest("fixture.{room}"' in channels_go, "Go fixture private channel authorization")
+    check("Channels: routes.Channels" in bootstrap, "Go fixture registers channel routes")
     check('route.Get("/version", version)' in routes_api, "Go fixture /api/version route")
     fixture_jobs = (app / "jobs" / "fixture_jobs.go").read_text()
     check("RecordFixtureEvent" in fixture_jobs and "FailFixtureEvent" in fixture_jobs, "Go fixture queue jobs")
@@ -218,6 +222,16 @@ def main() -> int:
         'payload["migrations"]',
         'payload["events"]',
         'payload["failed_jobs"]',
+        '"reverb_aliases"',
+        '"reverb_configured"',
+        '"reverb_host"',
+        '"reverb_scheme"',
+        '"pusher_host"',
+        '"broadcast_connection"',
+        '"BROADCAST_CONNECTION"',
+        '"PUSHER_HOST"',
+        '"VITE_REVERB_HOST"',
+        'broadcast.SendNow',
     ]:
         check(field in handler, f"Go fixture /fixture reports {field}")
     migrations = (app / "database" / "migrations" / "migrations.go").read_text()
@@ -244,12 +258,18 @@ def main() -> int:
     check("TestQueueJobRecordsAnEvent" in feature, "Go fixture queue test")
     check("TestFailingJobIsRecordedAndRetried" in feature, "Go fixture failed-job retry test")
     check("TestVersionEndpointReportsGoAndFramework" in feature, "Go fixture version test")
+    check("TestFixtureReportsReverbAliases" in feature, "Go fixture reverb aliases test")
+    check("TestBroadcastEndpointPublishesImmediately" in feature, "Go fixture broadcast publish test")
+    check("TestPrivateChannelAuthorization" in feature, "Go fixture channel authorization test")
     fixtures_readme = (app / "README.md").read_text()
     check("go.laravel.com v0.5.0" in fixtures_readme, "Go fixture README pins framework version")
+    check("/fixture/broadcast" in fixtures_readme, "Go fixture README documents broadcast endpoint")
+    check("reverb:start" in fixtures_readme, "Go fixture README documents managed Reverb")
     docs_plan = (ROOT / "docs" / "39-laravel-go-runtime-plan.md").read_text()
     check("deploy/images/go/fixtures/laravel-go-app" in docs_plan, "docs/39 references the Go fixture")
     check("Phase 4" in docs_plan, "docs/39 records Phase 4")
     check("Phase 6" in docs_plan, "docs/39 records Phase 6")
+    check("Phase 9" in docs_plan, "docs/39 records Phase 9")
 
     # Negative doctor fixtures (docs/39 Phase 7): each manifest keeps the
     # incompatible requirement it is meant to trigger in the Go doctor.

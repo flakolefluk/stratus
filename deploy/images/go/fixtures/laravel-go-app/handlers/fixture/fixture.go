@@ -4,9 +4,11 @@ import (
 	"os"
 	"runtime"
 	"strconv"
+	"strings"
 	"time"
 
 	laravel "go.laravel.com"
+	"go.laravel.com/broadcast"
 	"go.laravel.com/config"
 	"go.laravel.com/db"
 	"go.laravel.com/queue"
@@ -16,6 +18,43 @@ import (
 )
 
 const SchedulerDescription = "fixture:heartbeat every minute"
+
+// reverbKeys mirrors the managed Reverb variables injected by Stratus.
+var reverbKeys = []string{
+	"BROADCAST_CONNECTION",
+	"REVERB_APP_ID",
+	"REVERB_APP_KEY",
+	"REVERB_APP_SECRET",
+	"REVERB_HOST",
+	"REVERB_PORT",
+	"REVERB_SCHEME",
+	"VITE_REVERB_APP_KEY",
+	"VITE_REVERB_HOST",
+	"VITE_REVERB_PORT",
+	"VITE_REVERB_SCHEME",
+	"PUSHER_APP_ID",
+	"PUSHER_APP_KEY",
+	"PUSHER_APP_SECRET",
+	"PUSHER_HOST",
+	"PUSHER_PORT",
+	"PUSHER_SCHEME",
+}
+
+func envValue(key string) string {
+	return os.Getenv(key)
+}
+
+func envPresent(key string) bool {
+	return os.Getenv(key) != ""
+}
+
+func reverbAliases() map[string]bool {
+	aliases := make(map[string]bool, len(reverbKeys))
+	for _, key := range reverbKeys {
+		aliases[key] = envPresent(key)
+	}
+	return aliases
+}
 
 func Index(*web.Request) *web.Response {
 	return web.Text("laravel-go fixture release=" + release())
@@ -35,6 +74,13 @@ func Show(r *web.Request) *web.Response {
 		"cache_store":      cfg.Cache.Store,
 		"session_driver":   cfg.Session.Driver,
 		"scheduler":        SchedulerDescription,
+		"reverb_aliases":   reverbAliases(),
+		"reverb_configured": envValue("BROADCAST_CONNECTION") == "reverb" &&
+			envPresent("REVERB_APP_KEY") && envPresent("PUSHER_APP_KEY"),
+		"reverb_host":          envValue("REVERB_HOST"),
+		"reverb_scheme":        envValue("REVERB_SCHEME"),
+		"pusher_host":          envValue("PUSHER_HOST"),
+		"broadcast_connection": envValue("BROADCAST_CONNECTION"),
 	}
 
 	migrations, err := db.Table("migrations").Count(r)
@@ -124,6 +170,33 @@ func RecordEvent(r *web.Request) *web.Response {
 		return response
 	}
 	return web.JSON(map[string]any{"recorded": event})
+}
+
+// Broadcast publishes a fixture event immediately through the configured
+// broadcaster, proving REVERB_* injection and app-side fan-out.
+func Broadcast(r *web.Request) *web.Response {
+	event := r.FormValue("event")
+	if event == "" {
+		event = "fixture.broadcast"
+	}
+	channelName := r.FormValue("channel")
+	if channelName == "" {
+		channelName = "fixture"
+	}
+	message := r.FormValue("message")
+	if message == "" {
+		message = "hello"
+	}
+	channel := broadcast.Public(channelName)
+	if name, ok := strings.CutPrefix(channelName, "private-"); ok {
+		channel = broadcast.Private(name)
+	}
+	if err := broadcast.SendNow(r, channel, event, map[string]any{"message": message}); err != nil {
+		response := web.JSON(map[string]any{"error": err.Error()})
+		response.Status = 500
+		return response
+	}
+	return web.JSON(map[string]any{"published": event, "channel": channelName, "message": message})
 }
 
 // DispatchFail queues a fixture job that fails once, then succeeds on retry.

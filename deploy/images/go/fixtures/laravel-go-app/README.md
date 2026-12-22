@@ -14,6 +14,18 @@ flow (`docs/39-laravel-go-runtime-plan.md`, Phase 4).
   `RecordFixtureEvent`; `GET /fixture/fail?event=<name>` queues
   `FailFixtureEvent`, which fails once and records `<name>-retried` when
   retried through `queue:retry`.
+- `GET /fixture/broadcast?event=<name>&channel=<name>&message=<text>` publishes
+  immediately through the configured broadcaster (`BROADCAST_CONNECTION`),
+  proving `REVERB_*` injection and fan-out; `private-` channel prefixes use the
+  private channel kind. `GET /fixture` also reports `reverb_aliases` (all 17
+  managed `BROADCAST_CONNECTION`/`REVERB_*`/`VITE_REVERB_*`/`PUSHER_*` keys),
+  `reverb_configured`, `reverb_host`, `reverb_scheme`, `pusher_host`, and
+  `broadcast_connection`. `routes/channels.go` authorizes the private
+  `fixture.demo` channel at `POST /broadcasting/auth` and refuses other rooms.
+- `/usr/local/bin/app reverb:start` serves the managed Reverb server
+  (`REVERB_SERVER_HOST`/`REVERB_SERVER_PORT`, `REVERB_APP_*`,
+  `REVERB_APP_ALLOWED_ORIGINS`); it is single-process and holds channels in
+  memory.
 - `GET /api/version` returns the framework and Go versions.
 - Migrations create the framework cache/jobs/sessions tables plus
   `fixture_events`; `fixture:heartbeat` inserts an event and is scheduled every

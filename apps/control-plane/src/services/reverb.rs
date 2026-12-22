@@ -565,6 +565,18 @@ mod tests {
             ),
             vec!["/usr/local/bin/siren".to_string(), "reverb:start".to_string()]
         );
+        assert_eq!(
+            reverb_command("laravel-go", &json!({ "deployCommand": "/usr/local/bin/app migrate --force" }), "app"),
+            vec!["/usr/local/bin/app".to_string(), "reverb:start".to_string()]
+        );
+    }
+
+    #[test]
+    fn go_runs_the_installed_app_binary_for_reverb() {
+        assert_eq!(
+            reverb_command("laravel-go", &json!({}), "custom-name"),
+            vec!["/usr/local/bin/app".to_string(), "reverb:start".to_string()]
+        );
     }
 
     #[test]

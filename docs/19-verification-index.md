@@ -526,3 +526,4 @@ The handoff and live state are in `docs/08-current-state.md`; the fleet
 runbook is `docs/14-agent-fleet-operations.md` and the failure-recovery runbook
 is `docs/36-operations-runbook.md`.
 | 881 | Laravel Go runtime Phase 8 previews and database branches (2026-12-22) | 16266 |
+| 882 | Laravel Go runtime Phase 9 managed Reverb + WebSockets (2026-12-22) | 16313 |

@@ -16309,3 +16309,70 @@ Shipped `docs/39` Phase 7:
   **419** (+1 branch env), Go fixture `go test ./...` 8, `test-go-image.py`,
   `cargo fmt --check`. Control plane rebuilt via watchdog on SSD (75.5 s),
   restarted detached. Next: Phase 9 Reverb/WebSockets (`docs/39`).
+
+## Laravel Go runtime Phase 9 — managed Reverb and WebSockets (2026-12-22, loop 882)
+
+Shipped `docs/39` Phase 9:
+
+- **Control plane:** `reverb_command` resolves `/usr/local/bin/app reverb:start`
+  for `laravel-go` (`services/reverb.rs` test added); `attach` injects all 17
+  `BROADCAST_CONNECTION`/`REVERB_*`/`VITE_REVERB_*`/`PUSHER_*` variables and
+  includes `STRATUS_REVERB_INTERNAL_HOST` in the CR `hosts` when set.
+- **Fixture:** `/fixture` reports `reverb_aliases` (17 keys),
+  `reverb_configured`, `reverb_host`, `reverb_scheme`, `pusher_host`, and
+  `broadcast_connection`; `GET /fixture/broadcast?event=<name>&channel=<name>&message=<text>`
+  publishes immediately through the configured broadcaster
+  (`broadcast.SendNow`, `private-` channel prefix supported);
+  `routes/channels.go` authorizes the private channel `fixture.demo` at
+  `POST /broadcasting/auth` (and refuses other rooms); bootstrap wires
+  `Routes.Channels`. Fixture SQLite feature tests cover the aliases,
+  immediate publish, and private channel authorization; fixture/Go-base
+  READMEs and `scripts/test-go-image.py` updated.
+- **Live kind proof:** throwaway app `loop882-go` (`laravel-go`, local git
+  daemon commit `1120da0` at `git://host.docker.internal:9418/laravel-go-fixture.git`)
+  with external Postgres `loop882_go` attached as `loop882-db` and environment
+  `loop882-prod` (`loop882.siren.local`, 256Mi, `FIXTURE_RELEASE=reverb-v1`,
+  `QUEUE_CONNECTION/CACHE_STORE/SESSION_DRIVER=database`):
+  - Deployment 425 succeeded (`host.docker.internal:5050/loop882-go:manual-425`);
+    `/up` 200; `/fixture` before attach had `reverb_configured: false` with all
+    17 `reverb_aliases` false, `db_ok: true`, migrations 4.
+  - Control plane restarted with
+    `STRATUS_REVERB_INTERNAL_HOST=stratus-gateway.default.svc.cluster.local`;
+    `POST /api/environments/loop882-prod/reverb` (`host=ws.loop882-prod.siren.local`,
+    `allowed_origins=127.0.0.1,loop882.siren.local`) returned 200
+    (`ready_replicas: 1`). The Reverb CR command was
+    `["/usr/local/bin/app","reverb:start"]`, env had `APP_ENV`,
+    `REVERB_APP_ID/KEY/SECRET`, `REVERB_SERVER_HOST=0.0.0.0`,
+    `REVERB_SERVER_PORT=8080`, `REVERB_APP_ALLOWED_ORIGINS`, and hosts
+    `["ws.loop882-prod.siren.local","stratus-gateway.default.svc.cluster.local"]`;
+    the Reverb pod ran 1/1 with log `Reverb running at ws://[::]:8080`.
+  - The app pod rolled with all 17 Reverb variables; `/fixture` reported
+    `reverb_configured: true`, all aliases true, `reverb_host`/`pusher_host`
+    `stratus-gateway.default.svc.cluster.local`, `reverb_scheme: http`,
+    `broadcast_connection: reverb`.
+  - WebSocket probe through gateway `127.0.0.1:18084` (Host
+    `ws.loop882-prod.siren.local`, path `/app/<key>?protocol=7`, Origin
+    `http://127.0.0.1`): `101 Switching Protocols` with valid accept header,
+    `pusher:connection_established` (`socket_id: 80165989.3`), public channel
+    `fixture` subscribed (`pusher_internal:subscription_succeeded`),
+    `pusher:ping` -> `pusher:pong`; `POST /broadcasting/auth` on the app host
+    with `Sec-Fetch-Site: same-origin` returned a signed grant for
+    `private-fixture.demo` (403 for `private-fixture.other`), private channel
+    subscribed; `GET /fixture/broadcast?event=fixture.updated&channel=fixture&message=hello-fanout`
+    returned 200 and the socket received `fixture.updated`; `GET
+    /fixture/broadcast?event=fixture.private&channel=private-fixture.demo&message=secret-fanout`
+    returned 200 and the socket received the private event (data JSON
+    `{"message":"secret-fanout"}`).
+  - Cleanup: `DELETE /api/environments/loop882-prod/reverb` 200
+    (`enabled: false`), Reverb CR/Deployment removed and Reverb env removed
+    from the app Deployment; `DELETE /api/applications/loop882-go` 204 (no
+    loop882 pods/CRs/secrets); `loop882_go` dropped; Zot `loop882-go` manifest
+    deleted (catalog back to `[siren, stratus/buildkit, stratus/go,
+    stratus/php, stratus/rust]`); node image removed; git daemon stopped; temp
+    files removed; control plane restarted without the internal-host override;
+    6 default pods, 0 Jobs/CronJobs, apps `[siren]`, health 401/200, staging
+    HTTP/HTTPS 200, disk **4.9 GiB** free `/`.
+- **Tests/checks:** control plane **420** (+1 Go Reverb command test), fixture
+  `go test ./...` 11 feature tests (+3), `go vet`, `scripts/test-go-image.py`,
+  `cargo fmt --check`, `make docs-check`. Next: Phase 10 stock starter fixture +
+  full acceptance (`docs/39`).
