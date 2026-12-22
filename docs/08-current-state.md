@@ -6,12 +6,13 @@
 
 ## Real-host Siren acceptance handoff (2026-12-21, loop 859)
 
-**Repo:** `main` at `7600ced` (BuildKit cache reuse/quota fix + docs); CI/Images
-green for `f08b7f2` (CI 50926721034, Images 50926720888, control-plane digest
+**Repo:** `main` at `d8be190` (push-deploy live verification + docs
+housekeeping; code/Images milestone `f08b7f2`, CI 50926721034, Images
+50926720888, control-plane digest
 `sha256:4e530e56b73009783382c6c94cccd90f42727ce7338bd38a61bc6e4fa18ffd89`,
-operator unchanged `sha256:ff15399e…`); docs/default-limit commit `7600ced`
-pushed. Local target dirs were cleaned (local disk ~5.6 GiB free; rebuild with
-the watchdog/shared target dir). Local kind stack healthy.
+operator unchanged `sha256:ff15399e…`). Local target dirs were cleaned (local
+disk ~5.6 GiB free; rebuild with the watchdog/shared target dir). Local kind
+stack healthy.
 
 **Live host (upgraded, verified):** Hetzner CX23 `stratus-acceptance`, IPv4
 `49.12.105.22`, fsn1, Ubuntu 24.04.5, 2 vCPU / 4 GB + 2 GiB swap, 40 GB disk.
@@ -67,7 +68,10 @@ build logs, cancel cleanup, and Siren acceptance. Details in `docs/07`;
 2. BuildKit cache reuse and quota/disk safety are fixed and live-verified
    (cold ~15m -> warm ~2m; per-build prune + configurable `build.cache.maxMb`,
    currently 5000 MB on the host).
-3. When the host is no longer needed, delete the Hetzner server + Primary IPv4
+3. GitHub push -> production deploy live-verified (temporary environment
+   `push-deploy-test`, deployment 24, ,  and  200,
+   cleaned up); docs/10 and docs/23 refreshed. Details in `docs/07`.
+4. When the host is no longer needed, delete the Hetzner server + Primary IPv4
    and revoke Hetzner/GitHub/Stratus tokens.
 
 ## BuildKit cache reuse fix (2026-12-21, loop 859)
