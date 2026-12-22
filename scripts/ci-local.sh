@@ -90,6 +90,8 @@ python3 -m py_compile scripts/test-release-publishing.py
 python3 scripts/test-release-publishing.py
 python3 -m py_compile scripts/test-ghcr-rehearsal.py
 python3 scripts/test-ghcr-rehearsal.py
+python3 -m py_compile scripts/test-upgrade-rehearsal.py
+python3 scripts/test-upgrade-rehearsal.py
 python3 -m py_compile scripts/verify-release.py scripts/test-verify-release.py
 python3 scripts/test-verify-release.py
 python3 -m py_compile scripts/stub-oci-image.py scripts/test-release-dry-run.py

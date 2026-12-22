@@ -66,6 +66,8 @@ jobs:
       - run: python3 scripts/test-release-publishing.py
       - run: python3 -m py_compile scripts/test-ghcr-rehearsal.py
       - run: python3 scripts/test-ghcr-rehearsal.py
+      - run: python3 -m py_compile scripts/test-upgrade-rehearsal.py
+      - run: python3 scripts/test-upgrade-rehearsal.py
       - run: python3 -m py_compile scripts/verify-release.py scripts/test-verify-release.py
       - run: python3 scripts/test-verify-release.py
       - run: python3 -m py_compile scripts/stub-oci-image.py scripts/test-release-dry-run.py

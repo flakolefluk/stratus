@@ -15410,3 +15410,36 @@ dependency graph and the build-dir ended up in the image layer.
   now requires auth by default; the rehearsal script now disables the bearer
   gate only for its throwaway local smoke install and auto-selects the
   release workflow identity for semver releases.)
+
+### Published v0.1.0 -> v0.2 upgrade rehearsal (2026-12-22, loop 862)
+
+- `scripts/rehearse-upgrade.sh` now defaults to
+  `STRATUS_UPGRADE_V01_SOURCE=published`: resolves the published
+  `oci://ghcr.io/flakolefluk/stratus/charts/stratus:0.1.0` OCI chart digest and
+  the five digest-pinned release images, verifies their keyless signatures with
+  the release-tag workflow identity, installs the chart pinned by digest,
+  renders explicit external Postgres/Valkey values with auth disabled only for
+  the probe, and retags the pulled v0.1.0 control-plane/gateway/wake-proxy
+  images as `v0.2` for the upgrade phase. `STRATUS_UPGRADE_V01_SOURCE=local`
+  keeps the old repo-chart/local-image path.
+- Live run on kind (`./scripts/rehearse-upgrade.sh`, zero test/operator
+  rebuilds):
+  - verified chart `sha256:3cacd414…` and all five images (`control-plane
+    5422549a…`, `operator 0565979e…`, `gateway c68c640c…`, `wake-proxy
+    482415fc…`, `mcp ed162c9e…`);
+  - v0.1.0 fresh install: `100 migrations ran.`, health/org/app/token/org
+    secret/keys verified, audit rows 3;
+  - backup 113,962 bytes sha256 `edc4223a…`; restore into
+    `stratus_upgrade_restore` matched 49 public tables and row counts;
+  - phase A (0.2.0 chart copy, no pending migrations): `No pending migrations
+    found.`, pod image `stratus/control-plane:v0.2`, data/keys unchanged,
+    rollback restored the published digest image;
+  - phase B (simulated pending `2027_02_26_000000_add_edge_namespace_to_clusters_table`):
+    `1 migration ran.`, column recreated, data/keys unchanged, rollback left
+    the migrated schema in place;
+  - cleanup removed release, namespace, both databases, and `v0.2` retags.
+- Added offline `scripts/test-upgrade-rehearsal.py` (stubbed kubectl/helm/
+  docker/curl/cosign) covering published digest verification, digest-pinned
+  values, retagging, rollback output, cleanup, signature-skip mode, local
+  source mode, and invalid source rejection; wired into `scripts/ci-local.sh`
+  and `.github/workflows/ci.yml`. Docs 20/23/28 updated.

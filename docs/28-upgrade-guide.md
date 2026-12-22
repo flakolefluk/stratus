@@ -103,15 +103,25 @@ Forward-only rules:
 ### Upgrade rehearsal
 
 `make upgrade-rehearsal` (`scripts/rehearse-upgrade.sh`) runs the throwaway
-rehearsal on kind: install chart 0.1.0 in a probe namespace, seed an
-organization/application/token/org secret, back up and restore the database,
-upgrade a temporary 0.2.0 chart copy with retagged images, verify the migrate
-init container (`No pending migrations found.`), keys, and data, roll back, then
-repeat with one simulated pending migration and verify that rollback leaves the
-migrated schema in place. It cleans up its release, namespace, databases, and
-image tags on exit. The dev kind local images predate the latest migrations, so
-the script simulates one pending migration; build current Linux images before
-rehearsing the full migration jump for a release.
+rehearsal on kind. By default it resolves the published `v0.1.0` OCI chart and
+release images from GHCR, verifies their keyless release-workflow signatures,
+and installs the chart digest-pinned in a probe namespace with auth disabled
+only for the throwaway probe. It seeds an
+organization/application/token/org secret, backs up and restores the database,
+upgrades a temporary 0.2.0 chart copy built from the current repository with
+the published images retagged `v0.2`, verifies the migrate init container
+(`No pending migrations found.`), keys, and data, rolls back, then repeats with
+one simulated pending migration and verifies that rollback leaves the migrated
+schema in place. It cleans up its release, namespace, databases, and image tags
+on exit.
+
+Use `STRATUS_UPGRADE_V01_SOURCE=local` to install the repository chart with
+kind `stratus/*:local` images instead (offline/local-image path).
+`STRATUS_UPGRADE_VERIFY_SIGNATURES=0` skips cosign verification for pre-signing
+probes. The rehearsal reuses the same image content for both chart revisions
+and simulates one pending migration; build current Linux images before
+rehearsing a full migration jump for a real v0.2.0 release. Offline coverage:
+`scripts/test-upgrade-rehearsal.py`.
 
 ## 6. Upgrading agents
 

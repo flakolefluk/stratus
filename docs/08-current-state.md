@@ -1,16 +1,40 @@
 # Current state and session handoff
 
-> Snapshot: **2026-12-22** (loop 861). Local kind + live Hetzner host validation environment.
+> Snapshot: **2026-12-22** (loop 862). Local kind + live Hetzner host validation environment.
 > This file is the source of truth for resuming work after a context
 > compaction or a machine restart.
 >
 > **Compaction handoff:** no in-flight work. `v0.1.0` is published and verified;
-> `main` is clean at `812f1a7` (post-release rehearsal fix/docs). Local disk
-> ~5.2 GiB free; host root ~6.3 GiB free; no preview build Jobs; node
+> the v0.1.0 → v0.2 upgrade rehearsal now runs against the published OCI chart
+> and digest-pinned images (loop 862). `main` is clean after loop 862. Local
+> disk ~5.2 GiB free; host root ~6.3 GiB free; no preview build Jobs; node
 > `DiskPressure=False`. Next unblocked candidate: refresh `docs/31-roadmap.md`
-> v0.2 checklist and run/refresh the v0.1.0 → v0.2.0 upgrade rehearsal; v0.2.0
-> release itself is owner-approval-gated. See **Next actions** and **v0.2
-> status** below.
+> v0.2 checklist and record v0.1.0 as released; v0.2.0 release itself is
+> owner-approval-gated. See **Next actions** and **v0.2 status** below.
+
+## Upgrade rehearsal against published v0.1.0 (2026-12-22, loop 862)
+
+- `scripts/rehearse-upgrade.sh` now defaults to
+  `STRATUS_UPGRADE_V01_SOURCE=published` (published OCI chart
+  `ghcr.io/flakolefluk/stratus/charts/stratus:0.1.0` resolved by digest,
+  five release images digest-pinned/keyless-verified with release-tag identity,
+  explicit external Postgres/Valkey values, auth disabled only for the probe).
+  Published images are retagged `v0.2` for the upgrade phase; local repo-chart
+  path remains via `STRATUS_UPGRADE_V01_SOURCE=local`.
+- Live kind run passed: chart `sha256:3cacd414…` + all 5 images verified;
+  v0.1 fresh install `100 migrations ran.`; backup 113,962 bytes restored (49
+  public tables, row counts match); phase A no-op migrate (`No pending
+  migrations found.`) + rollback; phase B simulated pending
+  `2027_02_26_000000_add_edge_namespace_to_clusters_table` (`1 migration ran.`)
+  + rollback leaves schema migrated; cleanup removed release/namespace/DBs/
+  retags. No Rust rebuild or service restart.
+- Added `scripts/test-upgrade-rehearsal.py` offline suite (published/local/
+  skip-signature/invalid-source cases) wired into `scripts/ci-local.sh` and
+  `.github/workflows/ci.yml`; docs 07/20/23/28 updated.
+- Local live checks after loop: control plane + operator running detached,
+  6 default pods, 0 Jobs, health 401/200, staging HTTP/HTTPS 200, Zot catalog
+  unchanged, host disk ~5.2 GiB free. Next candidate: `docs/31-roadmap.md`
+  refresh.
 
 ## Real-host Siren acceptance handoff (2026-12-22, loop 861)
 
@@ -101,8 +125,8 @@ build logs, cancel cleanup, and Siren acceptance. Details in `docs/07`;
 **Next actions (unblocked):**
 1. Refresh `docs/31-roadmap.md` to mark completed v0.2 items and record v0.1.0
    as released; optional `docs/10`/`docs/31` alignment.
-2. Run/update `make upgrade-rehearsal` against the published v0.1.0 chart
-   (kind); second-host rehearsal waits on hardware.
+2. ~~Run/update `make upgrade-rehearsal` against the published v0.1.0 chart
+   (kind)~~ Done loop 862; second-host rehearsal waits on hardware.
 3. v0.2.0 release prep (bump chart/images to 0.2.0, release notes/CHANGELOG,
    CI, tag, Release workflow, verify bundle + `make ghcr-rehearsal`) once the
    owner approves.

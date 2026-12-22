@@ -3,10 +3,14 @@
 #
 #   scripts/rehearse-upgrade.sh
 #
-# Installs a throwaway release at the current chart (0.1.0) from the local
-# kind images, seeds data (organization, application, token, sealed org
-# secret), backs up and restores the database, then upgrades a temporary 0.2.0
-# chart copy with retagged v0.2 images:
+# By default installs the published v0.1.0 OCI chart from GHCR with its
+# digest-pinned release images (verifying their keyless signatures), then
+# upgrades a temporary 0.2.0 chart copy built from the current repository.
+# Set STRATUS_UPGRADE_V01_SOURCE=local to use the repo chart and kind
+# `stratus/*:local` images instead (offline/local-image path).
+#
+# It seeds data (organization, application, token, sealed org secret), backs
+# up and restores the database, then upgrades the release:
 #
 #   1. no pending migrations: the migrate init container runs as a no-op, data
 #      and sealing keys survive, and `helm rollback` is safe;
@@ -15,13 +19,14 @@
 #      container applies it, and `helm rollback` leaves the schema migrated
 #      (forward-only rule).
 #
-# The dev kind `stratus/*:local` images are reused for both chart revisions
-# (retagged `v0.2`), so this rehearses the chart, init-container, and rollback
-# mechanics rather than new binary features.
+# Published mode retags the pulled v0.1.0 images as the v0.2 image tag so the
+# rehearsal exercises the chart, init-container, and rollback mechanics; the
+# same image content is reused for both chart revisions.
 #
 # Everything is removed on exit (release, namespace, databases, image tags).
-# Requires kind images `stratus/{control-plane,gateway,wake-proxy}:local` in
-# the node and the development Postgres/Valkey in the default namespace.
+# Requires docker, kubectl, helm, curl, python3, and the development
+# Postgres/Valkey in the default namespace; published mode also needs cosign
+# while signature verification is enabled (STRATUS_UPGRADE_VERIFY_SIGNATURES).
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -37,6 +42,12 @@ PORT="${STRATUS_UPGRADE_PORT:-18011}"
 PG_URL="${STRATUS_UPGRADE_PG_URL:-postgres://postgres:postgres@stratus-postgres.default.svc.cluster.local:5432/${DATABASE}?sslmode=disable}"
 VALKEY_URL="${STRATUS_UPGRADE_REDIS_URL:-redis://stratus-valkey.default.svc.cluster.local:6379}"
 V02_TAG="${STRATUS_UPGRADE_V02_TAG:-v0.2}"
+V01_SOURCE="${STRATUS_UPGRADE_V01_SOURCE:-published}"
+V01_VERSION="${STRATUS_UPGRADE_V01_VERSION:-0.1.0}"
+GHCR_REGISTRY="${STRATUS_GHCR_REGISTRY:-ghcr.io/flakolefluk/stratus}"
+CHART_REPO="${GHCR_REGISTRY}/charts/stratus"
+COSIGN="${STRATUS_COSIGN:-cosign}"
+VERIFY_SIGNATURES="${STRATUS_UPGRADE_VERIFY_SIGNATURES:-1}"
 V01_CHART="$ROOT/deploy/helm/stratus"
 PENDING_MIGRATION="2027_02_26_000000_add_edge_namespace_to_clusters_table"
 PENDING_COLUMN="edge_namespace"
@@ -46,9 +57,17 @@ for name in "$DATABASE" "$RESTORE_DATABASE"; do
   [[ "$name" =~ ^[A-Za-z0-9_]+$ ]] || { echo "invalid database name: $name" >&2; exit 1; }
 done
 
+case "$V01_SOURCE" in
+  published|local) ;;
+  *) echo "invalid STRATUS_UPGRADE_V01_SOURCE: $V01_SOURCE (expected published or local)" >&2; exit 1 ;;
+esac
+
 for tool in kubectl helm curl docker python3; do
   command -v "$tool" >/dev/null 2>&1 || { echo "missing $tool" >&2; exit 1; }
 done
+if [ "$V01_SOURCE" = "published" ] && { [ "$VERIFY_SIGNATURES" = "1" ] || [ "$VERIFY_SIGNATURES" = "true" ]; }; then
+  command -v "$COSIGN" >/dev/null 2>&1 || { echo "missing cosign (set STRATUS_COSIGN)" >&2; exit 1; }
+fi
 
 TMP="$(mktemp -d "${TMPDIR:-/tmp}/stratus-upgrade.XXXXXX")"
 PF_PID=""
@@ -93,6 +112,21 @@ step() {
 fail() {
   echo "FAIL: $*" >&2
   exit 1
+}
+
+resolve_digest() {
+  local repository="$1" digest
+  digest="$(docker buildx imagetools inspect --format '{{.Manifest.Digest}}' "${repository}:${V01_VERSION}" 2>/dev/null | tr -d '\r\n')"
+  [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]] || fail "invalid digest for ${repository}:${V01_VERSION} (got '$digest')"
+  printf '%s\n' "$digest"
+}
+
+verify_signature() {
+  local reference="$1"
+  local identity="${STRATUS_COSIGN_IDENTITY_REGEXP:-^https://github\.com/flakolefluk/stratus/\.github/workflows/release\.yml@refs/tags/v${V01_VERSION}\$}"
+  STRATUS_COSIGN="$COSIGN" STRATUS_COSIGN_IDENTITY_REGEXP="$identity" \
+    bash "$ROOT/scripts/cosign-release.sh" verify "$reference" >/dev/null \
+    || fail "cosign verification failed for $reference"
 }
 
 start_port_forward() {
@@ -199,6 +233,35 @@ if psql_admin -tAc "select 1 from pg_database where datname='${DATABASE}'" | gre
 fi
 psql_admin -c "create database \"${DATABASE}\"" >/dev/null
 
+if [ "$V01_SOURCE" = "published" ]; then
+  step "resolve published chart ${CHART_REPO}:${V01_VERSION} and digest-pinned images"
+  CHART_DIGEST="$(docker buildx imagetools inspect --format '{{.Manifest.Digest}}' "${CHART_REPO}:${V01_VERSION}" 2>/dev/null | tr -d '\r\n')"
+  [[ "$CHART_DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]] || fail "could not resolve digest for ${CHART_REPO}:${V01_VERSION} (got '$CHART_DIGEST')"
+  CP_DIGEST="$(resolve_digest "${GHCR_REGISTRY}/control-plane")"
+  OP_DIGEST="$(resolve_digest "${GHCR_REGISTRY}/operator")"
+  GW_DIGEST="$(resolve_digest "${GHCR_REGISTRY}/gateway")"
+  WP_DIGEST="$(resolve_digest "${GHCR_REGISTRY}/wake-proxy")"
+  MCP_DIGEST="$(resolve_digest "${GHCR_REGISTRY}/mcp")"
+  echo "    chart  ${CHART_REPO}@${CHART_DIGEST}"
+  echo "    images control-plane ${CP_DIGEST}, gateway ${GW_DIGEST}, wake-proxy ${WP_DIGEST}"
+  if [ "$VERIFY_SIGNATURES" = "1" ] || [ "$VERIFY_SIGNATURES" = "true" ]; then
+    for reference in "${CHART_REPO}@${CHART_DIGEST}" \
+      "${GHCR_REGISTRY}/control-plane@${CP_DIGEST}" \
+      "${GHCR_REGISTRY}/operator@${OP_DIGEST}" \
+      "${GHCR_REGISTRY}/gateway@${GW_DIGEST}" \
+      "${GHCR_REGISTRY}/wake-proxy@${WP_DIGEST}" \
+      "${GHCR_REGISTRY}/mcp@${MCP_DIGEST}"; do
+      verify_signature "$reference"
+      echo "    verified $reference"
+    done
+  else
+    echo "    WARNING: skipping keyless signature verification (STRATUS_UPGRADE_VERIFY_SIGNATURES=$VERIFY_SIGNATURES)" >&2
+  fi
+  V01_CHART_REF="oci://${CHART_REPO}@${CHART_DIGEST}"
+else
+  V01_CHART_REF="$V01_CHART"
+fi
+
 cp -R "$V01_CHART" "$TMP/chart-0.2.0"
 sed -i.bak \
   -e 's/^version: 0\.1\.0$/version: 0.2.0/' \
@@ -209,8 +272,52 @@ grep -q '^version: 0.2.0$' "$TMP/chart-0.2.0/Chart.yaml" || fail "could not bump
 V02_CHART="$TMP/chart-0.2.0"
 
 write_values() {
-  local file="$1" tag="$2"
-  cat >"$file" <<EOF
+  local file="$1" mode="$2" tag="$3"
+  if [ "$mode" = "published" ]; then
+    cat >"$file" <<EOF
+image:
+  repository: ${GHCR_REGISTRY}/control-plane
+  digest: ${CP_DIGEST}
+  pullPolicy: IfNotPresent
+mcp:
+  enabled: false
+operator:
+  enabled: false
+  wakeProxyImage:
+    repository: ${GHCR_REGISTRY}/wake-proxy
+    digest: ${WP_DIGEST}
+gateway:
+  image:
+    repository: ${GHCR_REGISTRY}/gateway
+    digest: ${GW_DIGEST}
+    pullPolicy: IfNotPresent
+postgres:
+  mode: external
+  url: ${PG_URL}
+valkey:
+  enabled: false
+  url: ${VALKEY_URL}
+registry:
+  enabled: false
+buildkit:
+  enabled: false
+build:
+  cache:
+    enabled: false
+ingress:
+  enabled: false
+  host: console.${DOMAIN}
+domain: ${DOMAIN}
+secrets:
+  dashboardPassword: ${PASSWORD}
+controlPlane:
+  replicas: 1
+  env:
+    STRATUS_AUTH_REQUIRED: "false"
+    STRATUS_NAMESPACE: ${NAMESPACE}
+EOF
+  else
+    cat >"$file" <<EOF
 image:
   repository: stratus/control-plane
   tag: ${tag}
@@ -249,30 +356,44 @@ secrets:
 controlPlane:
   replicas: 1
   env:
+    STRATUS_AUTH_REQUIRED: "false"
     STRATUS_NAMESPACE: ${NAMESPACE}
 EOF
+  fi
 }
-write_values "$TMP/v0.1.yaml" local
-write_values "$TMP/v0.2.yaml" "$V02_TAG"
+write_values "$TMP/v0.1.yaml" "$V01_SOURCE" local
+write_values "$TMP/v0.2.yaml" local "$V02_TAG"
 helm lint "$V02_CHART" -f "$TMP/v0.2.yaml" >/dev/null
-
-if docker exec "$NODE_CONTAINER" crictl inspecti "docker.io/stratus/control-plane:local" >/dev/null 2>&1; then
-  :
-else
-  fail "kind node is missing stratus/control-plane:local; run make install-local first"
+if [ "$V01_SOURCE" = "local" ]; then
+  if docker exec "$NODE_CONTAINER" crictl inspecti "docker.io/stratus/control-plane:local" >/dev/null 2>&1; then
+    :
+  else
+    fail "kind node is missing stratus/control-plane:local; run make install-local first"
+  fi
 fi
-for image in control-plane gateway wake-proxy; do
-  docker exec "$NODE_CONTAINER" ctr -n k8s.io images tag \
-    "docker.io/stratus/${image}:local" "docker.io/stratus/${image}:${V02_TAG}" >/dev/null 2>&1
-done
-TAGGED=1
-echo "    chart 0.1.0 -> 0.2.0, image tags local -> ${V02_TAG}"
 
 step "install v0.1 release ${RELEASE} in ${NAMESPACE}"
-helm upgrade --install "$RELEASE" "$V01_CHART" \
+helm upgrade --install "$RELEASE" "$V01_CHART_REF" \
   --namespace "$NAMESPACE" --create-namespace --skip-crds \
   -f "$TMP/v0.1.yaml" --wait --timeout 8m >/dev/null
 kubectl -n "$NAMESPACE" rollout status "deploy/${RELEASE}-control-plane" --timeout=180s >/dev/null
+IMAGE_V01="$(kubectl -n "$NAMESPACE" get deployment "${RELEASE}-control-plane" -o jsonpath='{.spec.template.spec.containers[0].image}')"
+if [ "$V01_SOURCE" = "published" ]; then
+  for pair in "control-plane:${CP_DIGEST}" "gateway:${GW_DIGEST}" "wake-proxy:${WP_DIGEST}"; do
+    image="${pair%%:*}"
+    digest="${pair#*:}"
+    docker exec "$NODE_CONTAINER" ctr -n k8s.io images tag \
+      "${GHCR_REGISTRY}/${image}@${digest}" "docker.io/stratus/${image}:${V02_TAG}" >/dev/null 2>&1 \
+      || fail "could not retag published ${image} image as ${V02_TAG}"
+  done
+else
+  for image in control-plane gateway wake-proxy; do
+    docker exec "$NODE_CONTAINER" ctr -n k8s.io images tag \
+      "docker.io/stratus/${image}:local" "docker.io/stratus/${image}:${V02_TAG}" >/dev/null 2>&1
+  done
+fi
+TAGGED=1
+echo "    v0.1 image: ${IMAGE_V01}; v0.2 image tag: ${V02_TAG}"
 echo "    migrate init container (fresh install):"
 migrate_log | grep -E "migrations? ran|migrated" | tail -1 | sed 's/^/      /'
 start_port_forward
@@ -324,7 +445,7 @@ step "phase A rollback: revision 1 with no new migrations"
 helm rollback "$RELEASE" 1 --namespace "$NAMESPACE" --wait --timeout 8m >/dev/null
 kubectl -n "$NAMESPACE" rollout status "deploy/${RELEASE}-control-plane" --timeout=180s >/dev/null
 IMAGE_BACK="$(kubectl -n "$NAMESPACE" get deployment "${RELEASE}-control-plane" -o jsonpath='{.spec.template.spec.containers[0].image}')"
-[ "$IMAGE_BACK" = "stratus/control-plane:local" ] || fail "rollback image is ${IMAGE_BACK}, expected local tag"
+[ "$IMAGE_BACK" = "$IMAGE_V01" ] || fail "rollback image is ${IMAGE_BACK}, expected ${IMAGE_V01}"
 start_port_forward
 verify_state "phase A rollback" "$AUDIT_BASE"
 echo "    rolled back to ${IMAGE_BACK} with data intact"

@@ -112,8 +112,9 @@
   Siren acceptance scenario on chart revision 4. Optional: switch from
   `sslip.io`/placeholder ACME email to the owner's domain.
 - [x] Upgrade from v0.1 to v0.2 with migrations and rollback notes
-  (`scripts/rehearse-upgrade.sh` / `make upgrade-rehearsal`, loop 771; recorded
-  in `docs/07` and tightened in `docs/28`).
+  (`scripts/rehearse-upgrade.sh` / `make upgrade-rehearsal`, loop 771;
+  re-run against the published `v0.1.0` chart and digest-pinned images in loop
+  862, recorded in `docs/07` and tightened in `docs/28`).
 - [x] Backup/restore of the control-plane Postgres itself (script + restore drill, loop 761).
 
 ## 3. Identity and access
