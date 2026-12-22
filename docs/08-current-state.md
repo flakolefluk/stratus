@@ -3,6 +3,14 @@
 > Snapshot: **2026-12-22** (loop 861). Local kind + live Hetzner host validation environment.
 > This file is the source of truth for resuming work after a context
 > compaction or a machine restart.
+>
+> **Compaction handoff:** no in-flight work. `v0.1.0` is published and verified;
+> `main` is clean at `812f1a7` (post-release rehearsal fix/docs). Local disk
+> ~5.2 GiB free; host root ~6.3 GiB free; no preview build Jobs; node
+> `DiskPressure=False`. Next unblocked candidate: refresh `docs/31-roadmap.md`
+> v0.2 checklist and run/refresh the v0.1.0 → v0.2.0 upgrade rehearsal; v0.2.0
+> release itself is owner-approval-gated. See **Next actions** and **v0.2
+> status** below.
 
 ## Real-host Siren acceptance handoff (2026-12-22, loop 861)
 
@@ -16,10 +24,13 @@ main includes a rehearsal-script fix (auth-required smoke install + release
 cosign identity) and verification docs. Details in `docs/07`; `docs/23` all
 gates checked.
 
-**Repo:** `main` at `82a0acf` + post-release docs/rehearsal fix; release
-workflow `50945452319` green, CI `50943943739` green on the release commit.
-Local target dirs were cleaned (local disk ~5.6 GiB free; rebuild with the
-watchdog/shared target dir). Local kind stack healthy.
+**Repo:** `main` at `812f1a7` (post-release rehearsal fix + verification docs)
+on top of release commit `82a0acf`; release workflow `50945452319` green, CI
+`50943943739` green on the release commit and CI `50947042952` green on
+`812f1a7`. Local target dirs were cleaned (local disk ~5.2 GiB free; rebuild
+with the watchdog/shared target dir). Local kind stack healthy. Local cosign
+3.1.7 installed via Homebrew; release bundle downloaded to
+`/tmp/stratus-release-v0.1.0`.
 
 **Live host (upgraded, verified):** Hetzner CX23 `stratus-acceptance`, IPv4
 `49.12.105.22`, fsn1, Ubuntu 24.04.5, 2 vCPU / 4 GB + 2 GiB swap, 40 GB disk.
@@ -40,10 +51,12 @@ wake-proxy `sha256:d11cecac…`; GitHub webhook id `728043352` on
 (`stratus previews-setup siren`).
 Build cache `default/stratus-build-cache` is bounded by the new per-build
 prune (`buildctl prune --keep-storage 5000`) and six-hourly safety prune;
-currently ~4.4 GiB, host root ~6.5 GiB free. Siren PR #1 preview is ready with
+currently ~4.4 GiB, host root ~6.3 GiB free. Siren PR #1 preview is ready with
 `siren:manual-23` (deployment 23), root `/` 200, PR comment updated to
 `Status: ready · cdd43ca`. Push-deploy test environment and branch were
-removed after verification.
+removed after verification. The Hetzner release still runs the verified
+acceptance build (`f08b7f2` digest); it was not re-upgraded to the published
+v0.1.0 release digests.
 
 **URLs:** console `https://console.apps.49-12-105-22.sslip.io` (Let's Encrypt,
 ACME HTTP-01 `stratus-acme`, placeholder email `stratus-acceptance@sslip.io`);
@@ -67,18 +80,44 @@ agent deploy/action approvals, agent decision blocked, destructive gate,
 client pin, budget exhaustion, usage attribution, signed approval webhooks,
 signed no-login approval page, remote MCP profiles read/deploy/admin, live
 build logs, cancel cleanup, and Siren acceptance. Details in `docs/07`;
-`docs/23` acceptance gates ticked except tag/release.
+`docs/23` acceptance gates are all ticked, including the v0.1.0 release.
 
-**Next actions:**
-1. v0.1.0 is released. Remaining work is optional/post-v0.1: custom domain +
-   DNS-01 proof, multi-node/HA validation + Postgres HA operator choice,
-   real-cloud isolation/metadata denial, upstream Redis-backed Reverb
-   presence, Terraform provider release/listing, and pruning the 24
-   vulnerability exceptions when fixes land.
-2. Siren PR #1 is still open with preview ready (`siren:manual-23`); merge or
-   close when desired (merge triggers the verified push deploy).
-3. When the Hetzner host is no longer needed, delete the server + Primary IPv4
+**v0.2 status:**
+- Feature scope (`docs/01`, `docs/10`) is complete and verified: workers/queues,
+  scheduler, Postgres/Valkey, env/secrets, S3, health/rollback, hooks/webhooks,
+  previews, backup/restore; `docs/10` says **no remaining gap**.
+- `docs/31-roadmap.md` (“ship it to a stranger”) is partly stale: multi-arch
+  images, Zot/BuildKit install path, control-plane backup drill, per-app
+  approval webhooks, and env compute attribution are all done.
+- Remaining for a v0.2.0 release: version bump/release notes/CHANGELOG/CI/tag/
+  release (owner approval), kind upgrade rehearsal against the published
+  v0.1.0 chart, and second-host upgrade/HA validation.
+- Blocked: second host + Postgres HA operator choice (multi-node/HA and
+  second-host upgrade rehearsal), owner domain + DNS creds (DNS-01), real
+  cloud node with egress enforcement (metadata denial), upstream
+  `laravel-rust-reverb` Redis presence, Terraform provider release/listing
+  (release gate + registry submission), vulnerability exceptions (time-gated).
+
+**Next actions (unblocked):**
+1. Refresh `docs/31-roadmap.md` to mark completed v0.2 items and record v0.1.0
+   as released; optional `docs/10`/`docs/31` alignment.
+2. Run/update `make upgrade-rehearsal` against the published v0.1.0 chart
+   (kind); second-host rehearsal waits on hardware.
+3. v0.2.0 release prep (bump chart/images to 0.2.0, release notes/CHANGELOG,
+   CI, tag, Release workflow, verify bundle + `make ghcr-rehearsal`) once the
+   owner approves.
+4. Optional: fresh-host PHP validation on Hetzner (v0.3 preview); upstream
+   Redis-backed Reverb presence; Siren PR #1 is still open with preview ready
+   (`siren:manual-23`) — merge/close when desired (merge triggers the verified
+   push deploy).
+5. When the Hetzner host is no longer needed, delete the server + Primary IPv4
    and revoke Hetzner/GitHub/Stratus tokens.
+
+**Verification snapshot:** release workflow `50945452319` success; CI
+`50943943739` (release commit `82a0acf`) and `50947042952` (`812f1a7`) green;
+`verify-release.py` passed on the downloaded bundle; GHCR `0.1.0` digests match
+the manifest; `make ghcr-rehearsal` passed against the release chart/images;
+local domain tests 64, build-job tests 13, docs-check and chart-check green.
 
 ## BuildKit cache reuse fix (2026-12-21, loop 859)
 
