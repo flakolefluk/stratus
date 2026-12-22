@@ -4,8 +4,9 @@
 > This file is the source of truth for resuming work after a context
 > compaction or a machine restart.
 >
-> **Compaction handoff:** loop 870 shipped cost-model refinements and
-> audit/usage export at scale + retention tiers; remaining v0.3 scope is
+> **Compaction handoff:** loop 870 shipped cost-model refinements,
+> audit/usage export at scale + retention tiers, and refreshed the acceptance
+> host to published v0.2.0 digest-pinned chart/images; remaining v0.3 scope is
 > release prep. `main` is clean (loop 870 commit on top of `3f96b970`; CI
 > `51074400515` and Images `51074400700` green). **`v0.2.0` is released** —
 > annotated tag `v0.2.0` on `9157f9d2`, Release workflow `51055278907`
@@ -24,9 +25,10 @@
 > acceptance build `f08b7f2`; console/Siren production/preview 200). Local
 > disk ~5.1 GiB free; host root ~11 GiB free (72% used, node
 > `DiskPressure=False`); no preview build Jobs; local dev control-plane and
-> operator running against kind. Remaining v0.3 scope: release prep (version
-> bump 0.3.0, notes/CHANGELOG, CI, tag/Release — owner go-ahead). Blocked:
-> public DNS-01 creds,
+> operator running against kind; `stratus-acceptance` now runs the published
+> v0.2.0 chart/images. Remaining v0.3 scope: release prep (version bump 0.3.0,
+> notes/CHANGELOG, CI, tag/Release — owner go-ahead). Blocked: public DNS-01
+> creds,
 > real-cloud metadata denial, upstream Reverb Redis presence, Terraform
 > provider release/listing, time-gated vulnerability exceptions. See **Fix
 > fresh-host PHP acceptance findings**, **Fresh-host PHP/Laravel acceptance**,
@@ -46,8 +48,13 @@
   (`standard`/`extended`/`compliance`), `audit_retention_days`, and
   `usage_retention_days`, capped by platform max env vars; scheduled pruning
   is tier-aware and retention preview shows usage counts and effective windows.
+- Acceptance host refresh: backed up control-plane DB and Helm values, then
+  upgraded `stratus-acceptance` to published `stratus-0.2.0` chart and
+  v0.2.0 digest-pinned images (revision 15; `/root/stratus-values.yaml`
+  updated); health version `0.2.0`, console/Siren 200, webhook secret hash
+  unchanged, backup at `/root/stratus-backup-20261222T152311Z.sql`.
 - Verification: control-plane tests 401, CLI/MCP/API-client checks,
-  `npm run types:check`, docs-check, chart-check. No live host changed.
+  `npm run types:check`, docs-check, chart-check.
 
 ## Fix fresh-host PHP acceptance findings (2026-12-22, loop 869)
 
@@ -292,9 +299,12 @@ auto-generates and preserves the 64-char secret in `stratus-secrets`; local
 copy at `/tmp/stratus-github-webhook-secret`; `secrets.githubToken` is set to
 the organization GitHub PAT for PR comments; `build.cache.maxMb: 5000`);
 host repo `/root/stratus` at `f08b7f2`; Helm release `stratus` in
-`stratus-system` with control-plane `sha256:4e530e56…`, operator
-`sha256:ff15399e…`, gateway `sha256:aeef9d4f…`, mcp `sha256:315a4862…`,
-wake-proxy `sha256:d11cecac…`; GitHub webhook id `728043352` on
+`stratus-system` at revision 15 running published chart `0.2.0` with
+control-plane `sha256:c5ae33d0…`, operator `sha256:b8d865d8…`, gateway
+`sha256:a2aa432b…`, mcp `sha256:316c909f…`, wake-proxy `sha256:eec23c5a…`;
+`/root/stratus-values.yaml` pinned to those v0.2.0 digests (backup at
+`/root/stratus-values.yaml.bak-loop870`; control-plane DB backup
+`/root/stratus-backup-20261222T152311Z.sql`); GitHub webhook id `728043352` on
 `flakolefluk/siren` for `pull_request` + `push`, auto-managed by Stratus
 (`stratus previews-setup siren`).
 Build cache `default/stratus-build-cache` is bounded by the new per-build
@@ -302,9 +312,9 @@ prune (`buildctl prune --keep-storage 5000`) and six-hourly safety prune;
 currently ~4.4 GiB, host root ~6.1 GiB free. Siren PR #1 preview is ready with
 `siren:manual-23` (deployment 23), root `/` 200, PR comment updated to
 `Status: ready · cdd43ca`. Push-deploy test environment and branch were
-removed after verification. The Hetzner release still runs the verified
-acceptance build (`f08b7f2` digest); it was not re-upgraded to the published
-v0.1.0 release digests.
+removed after verification. The Hetzner release was refreshed in loop 870 to
+the published v0.2.0 chart and digest-pinned images (revision 15); webhook
+secret hash unchanged and console/Siren healthy.
 
 **URLs:** console `https://console.apps.49-12-105-22.sslip.io` (Let's Encrypt,
 ACME HTTP-01 `stratus-acme`, placeholder email `stratus-acceptance@sslip.io`);

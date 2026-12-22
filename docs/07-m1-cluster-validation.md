@@ -15786,6 +15786,18 @@ these fixes: cost-model refinements and audit/usage export/retention tiers.
   (`services/retention.rs`); retention preview includes usage counts and
   effective windows; API, dashboard, CLI, MCP, and docs expose the fields.
 - **Verification:** `cargo fmt --check`, control-plane clippy/tests (401 passed,
-  including pricing, retention-tier, export CSV, and multipart XML tests),
+  including pricing, retention-tier, export CSV, and multipart upload tests),
   CLI/MCP/API-client checks, `npm run types:check`, docs-check, and
-  chart-check. No live host was changed for this loop.
+  chart-check.
+- **Acceptance host refresh (item 4):** backed up the control-plane database
+  to `/root/stratus-backup-20261222T152311Z.sql` and Helm values to
+  `/root/stratus-values.yaml.bak-loop870`; upgraded `stratus-acceptance`
+  (`stratus-system`, revision 15) from the pre-release `f08b7f2` build to the
+  published `stratus-0.2.0` OCI chart (`sha256:1b777ff2…`) with the five
+  v0.2.0 digest-pinned images; updated `/root/stratus-values.yaml` to the same
+  digests; webhook secret hash unchanged; pods healthy (control-plane +
+  scheduler sidecar, operator leader Lease, gateway, MCP, Postgres, Valkey,
+  registry, BuildKit); console `/up` 200, API `/api/health` version `0.2.0`,
+  Siren production `/`, `/feed`, `/up` 200, merged PR #1 preview gone (404).
+  Root free ~8.7 GiB. Additional adapters and the upstream Reverb Redis
+  prototype were not started.
