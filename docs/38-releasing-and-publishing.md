@@ -5,9 +5,11 @@
 > workflow `51055278907` success); v0.3.0 was published on 2026-12-22
 > (annotated tag `v0.3.0` on `43803db8`, Release workflow `51100214893`
 > success, GitHub Release with 7 assets; bundle verified offline, GHCR digests
-> match, and the acceptance host upgraded to v0.3.0); **v0.4.0 release
-> prepared 2026-12-22** (Laravel Go runtime, version bump, release/upgrade
-> notes; tag/Release pending owner approval). `main`
+> match, and the acceptance host upgraded to v0.3.0); **v0.4.0 was published
+> on 2026-12-22** (annotated tag `v0.4.0` on `d1753a01`, Release workflow
+> `51160932887` success, GitHub Release with 7 assets; bundle verified
+> offline, GHCR digests match, and the acceptance host upgraded to v0.4.0).
+> `main`
 > publishes development artifacts to GHCR; semantic version tags are immutable
 > release artifacts. `.github/workflows/release.yml` implements the
 > tag-triggered release workflow. This document records how publishing works,

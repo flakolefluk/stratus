@@ -1,6 +1,6 @@
 # Feature gap inventory — distance to feature complete
 
-> Snapshot at **loop 887 (2026-12-22)**, status-verified against the tree,
+> Snapshot at **loop 888 (2026-12-22)**, status-verified against the tree,
 > live kind validation, the published `v0.1.0` release, the published-chart
 > v0.1.0 → v0.2 upgrade rehearsals (kind + real host), and the 3-node
 > multi-node/HA validation.
@@ -20,7 +20,7 @@
 | **v0.1 / M1** | Siren deploys from GitHub to a real VPS | **Released:** `v0.1.0` tagged and published 2026-12-22 (cold install, TLS, Siren, previews, MCP, backups, agent approvals verified live; signed digest-pinned chart/images; kind + second-host v0.1 → v0.2 upgrade rehearsals passed) | none; custom-domain DNS-01 optional |
 | **v0.2** | ship it to a stranger | **Released:** `v0.2.0` tagged and published 2026-12-22 (release prep + HA/leader-election commit; kind + real-host upgrade rehearsals and multi-node/HA validation passed; bundle verified, GHCR digests match, `make ghcr-rehearsal` passed) | none |
 | **v0.3** | PHP/Laravel preview + agent fleet | **Released:** `v0.3.0` tagged and published 2026-12-22 (tag `v0.3.0` on `43803db8`, Release workflow `51100214893`; PHP/Laravel runtime + fresh-host acceptance/fixes, cost model, audit/usage exports + retention tiers, acceptance host upgraded with data preserved) | none |
-| **v0.4** | Laravel Go runtime | **Release prepared (tag/Release pending owner approval):** Phases 0–11 shipped; Phase 0 runtime abstraction loop 873; Phase 1 Go base image loop 874; Phase 2 build plan/Dockerfile loop 875; Phase 3 deploy lifecycle loop 876; Phase 4 fixture + live build/deploy loop 877; Phase 5 queues/workers loop 878; Phase 6 scheduler/wake capture loop 879; Phase 7 doctor/runtime summary loop 880; Phase 8 previews/DB branches loop 881; Phase 9 managed Reverb/WebSockets loop 882; Phase 10 stock starter + kind acceptance loop 883 and fresh-host acceptance on main images loop 885; staged runtime-default fix loop 886; Phase 11 docs/version bump/release prep loop 887 | owner approval for tag `v0.4.0` / Release / acceptance host upgrade |
+| **v0.4** | Laravel Go runtime | **Released:** `v0.4.0` tagged and published 2026-12-22 (tag `v0.4.0` on `d1753a01`, Release workflow `51160932887`; Laravel Go runtime Phases 0–10, fresh-host acceptance loop 885, staged runtime-default fix loop 886, release prep loop 887, acceptance host upgraded to v0.4.0 revision 18 with data preserved) | none |
 | **v1.0** | multi-target parity | shared Reverb presence, real-cloud metadata denial test, real DNS-01 provider proof | upstream crate, real host, DNS creds |
 
 **Real-host status:** Stratus ran the complete v0.1.0 acceptance on a real
@@ -38,9 +38,9 @@ chart + main images, backup/restore, no-op + pending migration phases and
 rollbacks). Multi-node/HA validation passed on a temporary 3-node
 embedded-etcd k3s cluster (loop 866: CNPG 3 instances, operator leader
 election, Postgres/operator/node failure drills, scheduler single-runner
-locks). The acceptance host now runs published v0.3.0 (revision 16, data
-preserved); upgrading it to v0.4.0 awaits the owner-approved release. Public
-DNS-01 on an owner domain remains blocked on domain/DNS credentials.
+locks). The acceptance host now runs published v0.4.0 (revision 18, data
+preserved). Public DNS-01 on an owner domain remains blocked on domain/DNS
+credentials.
 Fresh-host PHP/Laravel acceptance on published v0.2.0 passed (loop 868) and
 its three findings were fixed (loop 869). Fresh-host Laravel Go acceptance on
 main images passed (loop 885; temporary host deleted) and its staged
@@ -161,7 +161,7 @@ container + `pods/exec` RBAC; `helm --wait` build-cache hook PVC) and `docs/30`
 refreshed. Cost-model refinements and audit/usage export at scale + retention
 tiers shipped in loop 870. Remaining before v0.3 release: release prep.
 
-### v0.4 — Laravel Go runtime (release prepared)
+### v0.4 — Laravel Go runtime (released)
 Plan: `docs/39-laravel-go-runtime-plan.md`; decision: ADR-0013 (owner enabled
 development 2026-12-22). Phases 0–11 shipped: runtime spec/detection/
 validation/surfaces; Go 1.27 + Node 26 base image `deploy/images/go` and
@@ -176,8 +176,10 @@ scheduler, preview branch DB copy/refresh/drop, redeploy/rollback,
 scale-to-zero wake 11.79s, Reverb attach, doctor 0 blockers) with the staged
 runtime-default removal fix (loop 886); CI remediation + Go fixture `x/net
 v0.64.0`; v0.4.0 version bump/docs/release notes/upgrade notes/CHANGELOG
-(loop 887). Remaining: owner approval to tag `v0.4.0` and publish Release,
-verify bundle/GHCR, and upgrade `stratus-acceptance` with data preserved.
+(loop 887). Released 2026-12-22: tag `v0.4.0` on `d1753a01`, Release workflow
+`51160932887`, GitHub Release with 7 assets, bundle verified offline, GHCR
+digests match, keyless signatures verified, and `stratus-acceptance` upgraded
+to chart `0.4.0` revision 18 with data preserved (loop 888).
 
 ### v1.0 — Multi-target
 Done: multi-cluster targets (cluster-aware deploy/commands/secrets/routing,

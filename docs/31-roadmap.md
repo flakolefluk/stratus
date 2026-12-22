@@ -2,8 +2,8 @@
 
 > Status-driven, not date-driven. Each item links to the loop that shipped it
 > where applicable. Blocked items need a decision, credentials, or hardware.
-> Last refreshed at loop 887 (2026-12-22) after the v0.4 Laravel Go
-> implementation, fresh-host acceptance, and release preparation.
+> Last refreshed at loop 888 (2026-12-22) after the v0.4.0 release and
+> acceptance host upgrade.
 
 ## v0.1 — Laravel Rust, self-hosted (released 2026-12-22)
 
@@ -159,7 +159,7 @@ on `43803db8`, Release workflow `51100214893` success, GitHub Release with 7
 assets; bundle verified offline, GHCR digests match; acceptance host upgraded
 to revision 16 with data preserved).
 
-## v0.4 — Laravel Go runtime (release prepared 2026-12-22)
+## v0.4 — Laravel Go runtime (released 2026-12-22)
 
 **Goal:** add Laravel Go (`go.laravel.com`, Go 1.27+) as the third supported
 runtime with the same Stratus contract as Laravel Rust/PHP: isolated build,
@@ -188,9 +188,11 @@ logs/usage, doctor, API/CLI/MCP/dashboard, and a fresh-host acceptance.
   v0.64.0` CVE fix (loop 884); staged runtime-default removal fix (loop 886).
   Phase 11 docs/version bump/release notes/upgrade notes/CHANGELOG/release
   tests prepared (loop 887).
-- **Release status:** **`v0.4.0` release prepared 2026-12-22**; annotated tag
-  `v0.4.0` and Release workflow await owner approval. No new control-plane
-  migrations or CRD changes from v0.3.0.
+- **Release status:** **`v0.4.0` released 2026-12-22** (annotated tag `v0.4.0`
+  on `d1753a01`, Release workflow `51160932887` success, GitHub Release with
+  7 assets; bundle verified offline, GHCR digests match, and `stratus-acceptance`
+  upgraded from v0.3.0 to revision 18 with data preserved). No new
+  control-plane migrations or CRD changes from v0.3.0.
 - **Out of scope:** shared Reverb presence across replicas (upstream-blocked),
   Node/Python/Ruby runtimes, Laravel Cloud-only services.
 

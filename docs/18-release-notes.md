@@ -1,11 +1,13 @@
 # Release notes
 
-## v0.4.0 — 2026-12-22 (release prepared; tag/Release pending owner approval)
+## v0.4.0 — 2026-12-22
 
 **Stratus v0.4.0 — Third runtime** adds the Laravel Go runtime
 (`go.laravel.com`, Go 1.27+) with the same Stratus contract as Laravel
-Rust/PHP. Release artifacts are prepared (version bump, notes, upgrade notes);
-the `v0.4.0` tag and GitHub Release await owner approval.
+Rust/PHP. Published 2026-12-22 (annotated tag `v0.4.0` on `d1753a01`,
+Release workflow `51160932887`; GitHub Release with 7 assets; bundle verified
+offline; GHCR digests match; acceptance host upgraded from v0.3.0 with data
+preserved).
 
 ### Highlights
 

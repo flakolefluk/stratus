@@ -5,6 +5,7 @@
 
 ## 2026-12-22
 
+- Record v0.4.0 release and acceptance host upgrade
 - Prepare v0.4.0 release (pending owner approval)
 - Restore Go runtime defaults after staged env removals (f9596e29)
 - Bump Go fixture x/net and refresh action pin snapshot (e022c623)

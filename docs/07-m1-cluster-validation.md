@@ -16593,3 +16593,34 @@ resources `[stock-go-db, stock-go-cache]`), and queue `stock-go-workers`.
   `scripts/chart-check.sh`, `cargo fmt --check`, control-plane clippy/tests
   (423), `git diff --check`. **Tag `v0.4.0`, Release workflow, bundle/GHCR
   verification, and acceptance host upgrade await explicit owner approval.**
+
+## v0.4.0 release and acceptance host upgrade (2026-12-22, loop 888)
+
+- **Release published:** annotated tag `v0.4.0` on
+  `d1753a01a598407eaeaea23c3e6cf5cb90c68351`; Release workflow `51160932887`
+  success; GitHub Release `https://github.com/flakolefluk/stratus/releases/tag/v0.4.0`
+  (`Stratus 0.4.0`, 7 assets, not draft/prerelease). Bundle downloaded to
+  `/tmp/stratus-release-v0.4.0`; `scripts/verify-release.py --expect-version
+  0.4.0 --expect-tag v0.4.0 --expect-commit d1753a01…` passed (manifest,
+  SHA256SUMS, bundle 6 files, SBOM 845 components, secret scan clean over 854
+  files). GHCR `0.4.0` digests match the manifest: chart `87094137…`,
+  control-plane `b03264f4…`, operator `c33d1751…`, gateway `d659cbfe…`,
+  wake-proxy `d530f48c…`, mcp `fd9f66d1…`; base image `go` `9671f664…`.
+  Keyless release signatures verified locally for the chart and five images.
+- **Acceptance host upgrade:** backed up the control-plane DB to
+  `/root/stratus-backup-20261222T202414Z.sql` (1,802,675 bytes, sha256
+  `62e4e21f…`) and values to `/root/stratus-values.yaml.bak-v040`; updated
+  `/root/stratus` to tag `v0.4.0`, applied CRDs, updated
+  `/root/stratus-values.yaml` to v0.4.0 digests, and upgraded to the published
+  chart `0.4.0` (pulled digest `87094137…`). Revision 17 briefly upgraded the
+  chart with the old v0.3.0 digests because the local values edit assertion
+  failed before the values file was copied; the values file was corrected to
+  the v0.4.0 digests and revision 18 pinned every component to v0.4.0.
+  Migrate init logged `No pending migrations found.`; pods healthy
+  (control-plane + scheduler, operator leader lease on the new pod, gateway,
+  MCP, Postgres, Valkey, registry, BuildKit); webhook secret hash unchanged
+  (`ad3c3a4e…`), sealing key hash `e993663f…`; data preserved (1 application,
+  1 environment, 13 deployments, 0 previews, 149 audit rows, 1 API token);
+  production still runs `siren:manual-25`; console `/up` 200 `ssl=0`,
+  `/api/health` 200 version `0.4.0`, Siren `/`, `/feed`, `/up` 200; host root
+  ~13 GiB free. Only `stratus-acceptance` server/firewall remain.

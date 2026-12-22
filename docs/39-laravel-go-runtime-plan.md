@@ -1,7 +1,7 @@
 # Laravel Go runtime support — plan (v0.4)
 
-> **Status: Phase 0–10 shipped; v0.4.0 release prepared (loop 887); tag/Release
-> pending owner approval.** Development enabled 2026-12-22 (ADR-0013).
+> **Status: Phase 0–11 shipped; v0.4.0 released 2026-12-22 (loop 888).**
+> Development enabled 2026-12-22 (ADR-0013).
 > Phase 0 runtime abstraction shipped in loop 873; Phase 1 Go base image
 > shipped in loop 874; Phase 2 (build plan + generated Dockerfile) shipped in
 > loop 875; Phase 3 (deploy lifecycle wiring) shipped in loop 876; Phase 4
@@ -13,7 +13,8 @@
 > stock starter fixture + full kind acceptance shipped in loop 883 and
 > temporary Hetzner fresh-host acceptance on main images shipped in loop 885;
 > the fresh-host staged-env-removal finding was fixed in loop 886; Phase 11
-> docs/release prep shipped in loop 887.
+> docs/release prep shipped in loop 887; tag `v0.4.0`/Release workflow and
+> acceptance host upgrade completed in loop 888.
 > Laravel Go is beta: this plan targets Go 1.27+, module `go.laravel.com`,
 > starter `github.com/laravel/go` (0.x), framework `github.com/laravel/go-framework`
 > (latest tag `v0.5.0`, 2026-12-22). Pin fixtures and docs to tested versions;
@@ -124,7 +125,7 @@ live kind verification where applicable. Estimated total: **~16–24 loops**.
 | 8 | **Previews and database branches** | **Shipped loop 881:** runtime-aware branch DB env (`sync_database_aliases_for_runtime`/`apply_branch_database` keeps Go `DB_CONNECTION` empty while updating `DATABASE_URL`/`DB_*` aliases; explicit overrides preserved); preview native builds from PR branch, preview env/secret inheritance (`APP_KEY`), branch DB copy/refresh/drop, host routing, signed GitHub webhook create/close flow, cleanup; fixture `/fixture/record` isolation check; live kind acceptance on the Go fixture. | 1–2 |
 | 9 | **Managed Reverb + WebSockets** | **Shipped loop 882:** Reverb attachment runs `/usr/local/bin/app reverb:start` for `laravel-go`; injects `REVERB_*`/`PUSHER_*`/`VITE_REVERB_*`; fixture `/fixture` reports the 17 aliases + `reverb_configured`/hosts, `/fixture/broadcast` publishes immediately through the configured broadcaster, and `routes/channels.go` authorizes private `fixture.demo`; live kind proof of gateway WebSocket handshake, public/private subscribe, ping/pong, and app-side publish fan-out; single-process caveat documented. | 1–2 |
 | 10 | **Stock starter fixture + full acceptance** | **Fixture + full kind acceptance shipped loop 883:** pinned `laravel/go` starter (`c849ba1`, Go 1.27, `go.laravel.com v0.5.0`) under `deploy/images/go/fixtures/stock-go` with Inertia React + Vite Plus frontend (`package.json`/lock, `vite.config.ts`, `resources/js/pages/Welcome.tsx`, `resources/views/app.html`), starter migrations/commands/tests plus fixture routes (`/fixture` reports frontend manifest/entry, DB/migrations/events/failed jobs/queue/cache/session/scheduler; `/fixture/record`, `/fixture/queue`, `/fixture/fail`), `fixture:heartbeat` every minute, SQLite test-only, snapshot checks in `scripts/test-go-image.py`; live kind acceptance on throwaway `loop883-go` (in-cluster build ran `npm ci` + `npm run build` + `go build`; frontend assets served as `/build/assets/app-*.js`; deploy/migrate 5 tables, queue processing + failed-job retry, `schedule:list --json` capture of `["* * * * *","0 * * * *"]`, CronJob heartbeat, preview branch DB copy/isolation/drop, redeploy/rollback, wake from 0 pods, doctor 0 blockers). **Fresh-host acceptance shipped loop 885:** temporary Hetzner cpx32 `stratus-go-probe` installed k3s/Helm/cosign, verified keyless main-image signatures, ran public Let's Encrypt console/app/preview TLS, stock-go build/deploy/migrate/frontend/queue/failed-job retry/scheduler/preview branch DB copy+refresh+drop/zero-downtime redeploy+rollback/scale-to-zero wake 11.79s/Reverb attach/doctor 0 blockers; host deleted after cleanup. Staged runtime-default removal finding fixed loop 886. | 2–3 |
-| 11 | **Docs, surfaces, release prep** | **Shipped loop 887:** CLI/MCP/OpenAPI/Rust client/dashboard runtime surfaces (Phases 0/7/10); docs/12, docs/17, docs/18, docs/20, docs/23, docs/28, docs/30, docs/31, docs/38, docs/39 refreshed; v0.4.0 release notes + upgrade notes (no new migrations/CRDs); v0.4.0 version bump across manifests/charts/installer/OpenAPI/client/release tests, CHANGELOG; CI/Images verification. **Pending owner approval:** tag `v0.4.0`, Release workflow, bundle/GHCR verification, acceptance host upgrade with data preserved. | 1–2 |
+| 11 | **Docs, surfaces, release prep** | **Shipped loop 887:** CLI/MCP/OpenAPI/Rust client/dashboard runtime surfaces (Phases 0/7/10); docs/12, docs/17, docs/18, docs/20, docs/23, docs/28, docs/30, docs/31, docs/38, docs/39 refreshed; v0.4.0 release notes + upgrade notes (no new migrations/CRDs); v0.4.0 version bump across manifests/charts/installer/OpenAPI/client/release tests, CHANGELOG; CI/Images verification. **Released loop 888:** tag `v0.4.0` on `d1753a01`, Release workflow `51160932887`, GitHub Release 7 assets, bundle verified offline, GHCR digests match, keyless signatures verified, `stratus-acceptance` upgraded to chart `0.4.0` revision 18 with data preserved. | 1–2 |
 
 ## 5. First loops (start here)
 

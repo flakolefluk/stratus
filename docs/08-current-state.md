@@ -1,40 +1,56 @@
 # Current state and session handoff
 
-> Snapshot: **2026-12-22** (loop 887). Local kind + live Hetzner host validation environment.
+> Snapshot: **2026-12-22** (loop 888). Local kind + live Hetzner host validation environment.
 > This file is the source of truth for resuming work after a context
 > compaction or a machine restart.
 >
-> **Compaction handoff:** no in-flight work; tree clean after loop 887.
-> **v0.3.0 is released** (tag `v0.3.0` on `43803db8`, Release workflow
-> `51100214893`; bundle/GHCR verified; `stratus-acceptance` runs chart `0.3.0`
-> revision 16 with data, deployments, images, and webhook secret preserved;
-> backup `/root/stratus-backup-20261222T154710Z.sql`).
-> **v0.4 Laravel Go runtime is implemented and v0.4.0 release is prepared**
-> (`docs/39`, ADR-0013): loops 873-883 shipped Phases 0-10; loop 884 fixed CI
-> (clippy/fmt, Go base-image workflow tests, Go fixture `x/net v0.64.0` for
-> CVE-2026-97044); loop 885 passed fresh-host Laravel Go acceptance on main
-> images on temporary Hetzner cpx32 `stratus-go-probe` (public Let's Encrypt
-> TLS, stock-go build/deploy/frontend assets, queue/failed-job retry,
-> scheduler capture/CronJob, preview branch DB copy+refresh+drop,
-> zero-downtime redeploy 52/52, rollback 28/28, scale-to-zero wake 11.79s,
-> Reverb attach, doctor 0 blockers; host deleted after cleanup); loop 886
-> fixed the staged-env-removal Go `DB_CONNECTION` finding (`f9596e29`, live
-> kind proof); loop 887 prepared **v0.4.0** (version bump across Cargo/chart/
-> installer/OpenAPI/client/release tests, release notes, upgrade notes,
-> CHANGELOG, docs). **Next candidate:** obtain owner approval to tag `v0.4.0`
-> and publish the Release workflow, then verify bundle/GHCR and upgrade
-> `stratus-acceptance` with data preserved. Verification through loop 887:
+> **Compaction handoff:** no in-flight work; tree clean after loop 888.
+> **`v0.4.0` is released** (annotated tag `v0.4.0` on `d1753a01`, Release
+> workflow `51160932887` success, GitHub Release `Stratus 0.4.0` with 7 assets,
+> not draft/prerelease; bundle verified offline: manifest, SHA256SUMS, SBOM 845
+> components, secret scan clean over 854 files; GHCR `0.4.0` digests match the
+> manifest: chart `87094137…`, control-plane `b03264f4…`, operator `c33d1751…`,
+> gateway `d659cbfe…`, wake-proxy `d530f48c…`, mcp `fd9f66d1…`, base `go`
+> `9671f664…`; keyless release signatures verified for chart + five images).
+> **Acceptance host:** `stratus-acceptance` upgraded from v0.3.0 to published
+> chart `0.4.0` revision 18 with v0.4.0 digest-pinned images; migration init
+> `No pending migrations found.`; webhook secret hash unchanged `ad3c3a4e…`;
+> sealing key `e993663f…`; data preserved (1 application, 1 environment, 13
+> deployments, 0 previews, 149 audit rows, 1 API token); production still
+> `siren:manual-25`; console `/up` 200, `/api/health` version `0.4.0`, Siren
+> `/`, `/feed`, `/up` 200. Backups: `/root/stratus-backup-20261222T202414Z.sql`
+> (sha256 `62e4e21f…`), `/root/stratus-values.yaml.bak-v040`. **Next
+> candidate:** no unblocked v0.5 scope defined; remaining work is blocked
+> (shared Reverb presence upstream, public DNS-01 creds, real-cloud metadata
+> denial, Terraform provider release/listing, time-gated vulnerability
+> exceptions) or optional follow-ups. Verification through loop 888:
 > control-plane tests **423**, domain tests **73**, stock-go `go test ./...`
-> **7**, `scripts/test-go-image.py`, `scripts/test-vuln-gate.py`,
-> `scripts/test-release-publishing.py`, `scripts/test-release-dry-run.py`,
-> `scripts/test-k3s-installer.sh`, `scripts/chart-check.sh`, `cargo fmt
-> --check`, `make docs-check`; local kind 6 default pods, 0 Jobs/CronJobs, apps
-> `[siren]`, health 401/200 `version 0.3.0`, staging HTTP/HTTPS 200; local disk
-> **~2.6 GiB free**; host root ~13 GiB free. Blocked: owner approval for
-> `v0.4.0` tag/Release and acceptance host upgrade, public DNS-01 creds,
-> real-cloud metadata denial, upstream Reverb Redis presence, Terraform
-> provider release/listing, time-gated vulnerability exceptions. See
-> **v0.4.0 release preparation** and **Next actions** below.
+> **7**, `make docs-check`, release scripts/tests, CI `51154694359` and Images
+> `51154694473` green on `d1753a01`; local kind 6 default pods, 0 Jobs/CronJobs,
+> apps `[siren]`, health 401/200 `version 0.3.0`, staging HTTP/HTTPS 200; local
+> disk **~3.8 GiB free**; host root ~13 GiB free; only `stratus-acceptance`
+> server/firewall remain. See **v0.4.0 release and acceptance host upgrade**
+> and **Next actions** below.
+
+## v0.4.0 release and acceptance host upgrade (2026-12-22, loop 888)
+
+- **Published:** annotated tag `v0.4.0` on `d1753a01`; Release workflow
+  `51160932887` success; GitHub Release `Stratus 0.4.0` with 7 assets; bundle
+  `/tmp/stratus-release-v0.4.0` verified offline (`verify-release.py
+  --expect-version 0.4.0 --expect-tag v0.4.0 --expect-commit d1753a01…`;
+  SBOM 845 components, secret scan clean 854 files); GHCR `0.4.0` chart/image
+  digests match the manifest; keyless release signatures verified locally.
+- **Host upgrade:** backed up DB `/root/stratus-backup-20261222T202414Z.sql`
+  (1,802,675 bytes, sha256 `62e4e21f…`) and values
+  `/root/stratus-values.yaml.bak-v040`; updated host repo to `v0.4.0`, applied
+  CRDs, updated `/root/stratus-values.yaml` to v0.4.0 digests, upgraded
+  published chart `0.4.0` (digest `87094137…`) to revision 18 (revision 17
+  briefly used old v0.3.0 digests before the values edit was corrected);
+  migrate init `No pending migrations found.`; all pods healthy; operator
+  leader Lease moved to the new pod; webhook secret/sealing key unchanged;
+  data and `siren:manual-25` preserved; console/Siren healthy; host root
+  ~13 GiB free. Only `stratus-acceptance` server/firewall remain.
+
 
 ## v0.4.0 release preparation (2026-12-22, loop 887)
 
@@ -814,9 +830,10 @@ build logs, cancel cleanup, and Siren acceptance. Details in `docs/07`;
    883; ~~CI remediation + Go fixture x/net bump~~ done loop 884; ~~temporary
    Hetzner fresh-host Laravel Go acceptance on main images~~ done loop 885
    (temporary host deleted); ~~staged runtime-default removal fix~~ done loop
-   886; ~~v0.4.0 release prep~~ done loop 887. **Next:** owner approval for
-   tag `v0.4.0` + Release workflow, bundle/GHCR verification, acceptance host
-   upgrade with data preserved.
+   886; ~~v0.4.0 release prep~~ done loop 887; ~~owner approval, tag `v0.4.0`,
+   Release workflow, bundle/GHCR verification, acceptance host upgrade with
+   data preserved~~ done loop 888. **Next:** no unblocked v0.5 scope; choose
+   optional follow-ups or unblock upstream/DNS/cloud items.
    Upstream Redis-backed Reverb presence; Siren PR #1 is still open with
    preview ready (`siren:manual-23`) — merge/close when desired (merge
    triggers the verified push deploy).
