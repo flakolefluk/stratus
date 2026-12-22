@@ -249,6 +249,22 @@ def main() -> int:
     check("Phase 4" in docs_plan, "docs/39 records Phase 4")
     check("Phase 6" in docs_plan, "docs/39 records Phase 6")
 
+    # Negative doctor fixtures (docs/39 Phase 7): each manifest keeps the
+    # incompatible requirement it is meant to trigger in the Go doctor.
+    negative_dir = IMAGE_DIR / "fixtures" / "negative"
+    unsupported_dir = negative_dir / "unsupported-app"
+    unsupported_mod = (unsupported_dir / "go.mod").read_text()
+    check("go 1.24" in unsupported_mod, "unsupported fixture uses an unsupported Go version")
+    check("go.laravel.com" not in unsupported_mod, "unsupported fixture omits the Laravel Go dependency")
+    check(not (unsupported_dir / "go.sum").exists(), "unsupported fixture should omit go.sum")
+    check(not (unsupported_dir / "package-lock.json").exists(), "unsupported fixture should omit package-lock.json")
+    incomplete_dir = negative_dir / "incomplete-app"
+    incomplete_mod = (incomplete_dir / "go.mod").read_text()
+    check("go 1.27" in incomplete_mod, "incomplete fixture uses supported Go 1.27")
+    check("require go.laravel.com v0.5.0" in incomplete_mod, "incomplete fixture requires go.laravel.com")
+    check(not (incomplete_dir / "go.sum").exists(), "incomplete fixture should omit go.sum")
+    check(not (incomplete_dir / "package-lock.json").exists(), "incomplete fixture should omit package-lock.json")
+
     print("ok: go base image and fixture match runtime spec, workflow, local path, and release plumbing")
     return 0
 

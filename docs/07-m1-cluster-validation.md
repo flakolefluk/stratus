@@ -16203,3 +16203,62 @@ Shipped `docs/39` Phase 6:
   (+1 Go/Rust deploy capture dispatch), fixture `go test ./...` (7 feature
   tests), `scripts/test-go-image.py`, docs-check. Next: Phase 7 doctor rules +
   runtime summary (`docs/39`).
+
+## Laravel Go runtime Phase 7 — doctor rules and runtime summary (loop 880)
+
+Shipped `docs/39` Phase 7:
+
+- **Go version resolution:** `build::normalize_go_version` /
+  `resolve_go_version` accept `1.27` and patch versions (`1.27.5` -> `1.27`),
+  default to `1.27`, and reject unsupported `GO_VERSION` values with **422**
+  on build-plan and deploy preflight; `BuildRuntime::laravel_go_with` carries
+  the resolved base tag.
+- **Go doctor rules:** blockers for `APP_DEBUG=true` in production-like
+  environments, missing `APP_KEY`, unsupported `GO_VERSION`/`go.mod` `go`
+  directive, and `DB_CONNECTION=sqlite`; warnings for `SERVER_HOST` not
+  `0.0.0.0`, `CACHE_STORE=memory` with the scheduler enabled
+  (`OnOneRunner`/`WithoutOverlapping` locks), replica-local cache/session/
+  database queue state, local filesystem uploads, `BROADCAST_CONNECTION=log`
+  with Reverb attached, missing `go.sum`/`package-lock.json`, missing
+  `go.laravel.com` (or legacy `github.com/laravel/go-framework`) dependency,
+  missing `go` directive, and sensitive values in the spec; info guidance for
+  Go build steps (`npm ci`/`npm run build`/`CGO_ENABLED=0 go build`), queue/
+  schedule commands, and trusted proxies. `repository_facts` now fetches
+  `go.mod` alongside `composer.json`.
+- **Runtime summary:** `RuntimeSummary.go_version` is populated for Laravel Go
+  (null for Rust/PHP) and surfaced in the API/OpenAPI, generated Rust client,
+  dashboard Runtime panel, CLI `doctor` (`go=1.27`), and MCP
+  `environment_doctor`.
+- **Negative fixtures:** `deploy/images/go/fixtures/negative/unsupported-app`
+  (Go 1.24, no `go.laravel.com`, no `go.sum`/`package-lock.json`) and
+  `incomplete-app` (Go 1.27 + `go.laravel.com`, missing lockfiles), asserted
+  by `scripts/test-go-image.py`.
+- **Live kind verification:** throwaway `loop880-go` (`laravel-go`) with
+  `loop880-prod` (`CACHE_STORE=memory`, `GO_VERSION=1.22`,
+  `FILESYSTEM_DISK=local`, `scheduler: true`):
+  - Doctor returned **blockers** (1 blocker / 2 warnings / 3 info) with
+    `unsupported_go_version` (`GO_VERSION=1.22 ... use 1.27`),
+    `memory_cache_scheduler_locks`, and `local_filesystem`.
+  - `GET /api/applications/loop880-go/build-plan?environment=loop880-prod`
+    and `POST /api/environments/loop880-prod/deploy` both returned **422**
+    `Go version \`1.22\` is not available in the base image matrix; use 1.27`.
+  - After patching to `CACHE_STORE=database`, `FILESYSTEM_DISK=s3`,
+    `scheduler=false`, doctor returned **ok** (0/0/3) and runtime summary
+    `go_version: "1.27"` with `/usr/local/bin/app` schedule/queue/deploy
+    commands and Go worker sizing text.
+  - `loop880-clean`: build-plan returned
+    `ghcr.io/flakolefluk/stratus/go:1.27-trixie`; CLI doctor printed
+    `runtime=laravel-go | go=1.27 | schedule=/usr/local/bin/app schedule:run |
+    queue=/usr/local/bin/app queue:work --queue=<name>` and status `ok`.
+  - `loop880-pinned` (`GO_VERSION=1.27.5`, `CACHE_STORE=memory`,
+    `scheduler: true`): doctor normalized `go_version: "1.27"` with the
+    `memory_cache_scheduler_locks` warning; build-plan returned the same
+    `go:1.27-trixie` base image.
+  - Cleanup: `DELETE /api/applications/loop880-go` **204**; apps `[siren]`,
+    6 default pods, 0 Jobs/CronJobs, health 200, staging HTTP/HTTPS 200, disk
+    **6.2 GiB** free on `/`.
+- **Tests/checks:** domain **70**, control-plane **418** (+4: Go version
+  build plan, Go version/memory lock doctor, Go repository rules, negative
+  fixtures), `cargo fmt --check`, `scripts/test-go-image.py`,
+  `npm run types:check` + `npm run build`, `make docs-check`. Next: Phase 8
+  previews and database branches (`docs/39`).

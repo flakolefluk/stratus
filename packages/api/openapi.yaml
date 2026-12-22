@@ -10007,6 +10007,8 @@ components:
           type: string
         php_version:
           type: [string, "null"]
+        go_version:
+          type: [string, "null"]
         server:
           type: [string, "null"]
         octane_workers:

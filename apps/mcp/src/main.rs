@@ -3368,7 +3368,7 @@ fn tools() -> Value {
         },
         {
             "name": "environment_doctor",
-            "description": "Check an environment's configuration against its runtime's doctor rules and return the effective runtime summary (server mode, workers, schedule/queue/deploy commands).",
+            "description": "Check an environment's configuration against its runtime's doctor rules and return the effective runtime summary (PHP/Go version, server mode, workers, schedule/queue/deploy commands).",
             "inputSchema": {
                 "type": "object",
                 "properties": { "environment": { "type": "string" } },

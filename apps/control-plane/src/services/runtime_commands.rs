@@ -15,6 +15,7 @@ use stratus_domain::RuntimeKind;
 pub struct RuntimeSummary {
     pub runtime: String,
     pub php_version: Option<String>,
+    pub go_version: Option<String>,
     pub server: Option<String>,
     pub octane_workers: Option<u32>,
     pub octane_workers_source: Option<String>,
@@ -95,6 +96,7 @@ pub fn runtime_summary(
             RuntimeSummary {
                 runtime: kind.as_str().to_string(),
                 php_version,
+                go_version: None,
                 server,
                 octane_workers,
                 octane_workers_source,
@@ -114,6 +116,7 @@ pub fn runtime_summary(
             RuntimeSummary {
                 runtime: kind.as_str().to_string(),
                 php_version: None,
+                go_version: None,
                 server: None,
                 octane_workers: None,
                 octane_workers_source: None,
@@ -130,9 +133,11 @@ pub fn runtime_summary(
             let deploy_command = deploy_explicit
                 .map(ToString::to_string)
                 .or_else(|| (!prebuilt).then(|| "/usr/local/bin/app migrate --force".to_string()));
+            let go_version = crate::services::build::resolve_go_version(runtime, Some(variables)).ok();
             RuntimeSummary {
                 runtime: kind.as_str().to_string(),
                 php_version: None,
+                go_version,
                 server: None,
                 octane_workers: None,
                 octane_workers_source: None,
@@ -142,7 +147,7 @@ pub fn runtime_summary(
                 health_path,
                 health_initial_delay_seconds,
                 health_period_seconds,
-                worker_sizing: "Queue workers inherit environment CPU/memory limits with a 90 s termination grace; durable workers stay awake.".to_string(),
+                worker_sizing: "Laravel Go serves from `/workspace` on `SERVER_HOST=0.0.0.0:8080` with `CGO_ENABLED=0`; queue workers inherit environment CPU/memory limits with a 90 s termination grace and stay awake.".to_string(),
             }
         }
     }
@@ -365,6 +370,7 @@ mod tests {
         let summary = runtime_summary("laravel-go", "goapp", &json!({}), &variables, false);
         assert_eq!(summary.runtime, "laravel-go");
         assert_eq!(summary.php_version, None);
+        assert_eq!(summary.go_version.as_deref(), Some("1.27"));
         assert_eq!(summary.server, None);
         assert_eq!(summary.schedule_command, "/usr/local/bin/app schedule:run");
         assert_eq!(summary.queue_command, "/usr/local/bin/app queue:work --queue=<name>");

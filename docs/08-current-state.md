@@ -1,6 +1,6 @@
 # Current state and session handoff
 
-> Snapshot: **2026-12-22** (loop 879). Local kind + live Hetzner host validation environment.
+> Snapshot: **2026-12-22** (loop 880). Local kind + live Hetzner host validation environment.
 > This file is the source of truth for resuming work after a context
 > compaction or a machine restart.
 >
@@ -22,15 +22,48 @@
 > wiring**; loop 877 shipped **Phase 4 committed Go fixture + live
 > build/deploy/rollback/scale-to-zero wake**; loop 878 shipped **Phase 5 Go
 > queues, workers, failed jobs, and deploy/rollback queue restart**; loop 879
-> shipped **Phase 6 Go scheduler and wake capture**; next candidate is
-> **Phase 7 Laravel Go doctor rules + runtime summary** (`docs/39`). Blocked:
+> shipped **Phase 6 Go scheduler and wake capture**; loop 880 shipped
+> **Phase 7 Go doctor rules + runtime summary**; next candidate is
+> **Phase 8 Laravel Go previews and database branches** (`docs/39`). Blocked:
 > public DNS-01 creds, real-cloud metadata denial, upstream Reverb Redis
 > presence, Terraform provider release/listing, time-gated vulnerability
-> exceptions. See **Laravel Go runtime Phase 6**, **Laravel Go runtime
-> Phase 5**, **Laravel Go runtime Phase 4**, **Laravel Go runtime Phase 3**,
-> **Laravel Go runtime Phase 2**, **Laravel Go runtime Phase 1**, **Laravel Go
-> runtime Phase 0**, **Laravel Go runtime plan (v0.4)**, and **Next actions**
-> below.
+> exceptions. See **Laravel Go runtime Phase 7**, **Laravel Go runtime Phase
+> 6**, **Laravel Go runtime Phase 5**, **Laravel Go runtime Phase 4**,
+> **Laravel Go runtime Phase 3**, **Laravel Go runtime Phase 2**, **Laravel Go
+> runtime Phase 1**, **Laravel Go runtime Phase 0**, **Laravel Go runtime plan
+> (v0.4)**, and **Next actions** below.
+
+## Laravel Go runtime Phase 7 doctor rules and runtime summary (2026-12-22, loop 880)
+
+- **Go version resolution:** `build::normalize_go_version`/`resolve_go_version`
+  accept `1.27` and patch versions (`1.27.5` -> `1.27`), default `1.27`, reject
+  unsupported `GO_VERSION` with **422** on build-plan/deploy preflight;
+  `BuildRuntime::laravel_go_with` carries the base tag.
+- **Go doctor rules:** blockers for `APP_DEBUG=true`, missing `APP_KEY`,
+  unsupported `GO_VERSION`/`go.mod` `go` directive, `DB_CONNECTION=sqlite`;
+  warnings for `SERVER_HOST`, `CACHE_STORE=memory` with scheduler enabled,
+  replica-local state, local uploads, `BROADCAST_CONNECTION=log` + Reverb,
+  missing `go.sum`/`package-lock.json`, missing `go.laravel.com` dependency,
+  missing `go` directive, sensitive spec values; info guidance for Go build
+  steps, queue/schedule, proxies. `repository_facts` fetches `go.mod`.
+- **Runtime summary:** `RuntimeSummary.go_version` populated for Go and
+  surfaced in OpenAPI/generated Rust client/dashboard/CLI (`go=1.27`)/MCP.
+- **Negative fixtures:** `deploy/images/go/fixtures/negative/{unsupported-app,
+  incomplete-app}` asserted by `scripts/test-go-image.py`.
+- **Live kind proof:** throwaway `loop880-go`/`loop880-prod` bad env doctor
+  blockers 1/warnings 2/info 3 (`unsupported_go_version`,
+  `memory_cache_scheduler_locks`, `local_filesystem`), build-plan + deploy
+  **422** (`Go version \`1.22\` ... use 1.27`), patched env doctor **ok** with
+  `go_version: "1.27"`; `loop880-clean` build-plan
+  `ghcr.io/flakolefluk/stratus/go:1.27-trixie` and CLI doctor
+  `runtime=laravel-go | go=1.27 | ...`; `loop880-pinned` (`GO_VERSION=1.27.5`)
+  normalized `1.27` with memory lock warning. Cleanup 204, apps `[siren]`,
+  6 default pods, 0 Jobs/CronJobs, health 200, staging HTTP/HTTPS 200, disk
+  **6.2 GiB** free `/`. Tests: domain **70**, control-plane **418** (+4),
+  `test-go-image.py`, `types:check`/`build`, `docs-check`. Control plane
+  rebuilt via watchdog on SSD and restarted detached with the local Go base
+  override (`STRATUS_BUILD_BASE_IMAGE_GO=host.docker.internal:5050/stratus/go:1.27-trixie`).
+  Next: Phase 8 Go previews and database branches (`docs/39`).
 
 ## Laravel Go runtime Phase 6 scheduler and wake capture (2026-12-22, loop 879)
 
@@ -627,7 +660,8 @@ build logs, cancel cleanup, and Siren acceptance. Details in `docs/07`;
    live build/deploy/rollback/scale-to-zero wake)~~ done loop 877;
    ~~v0.4 Phase 5 (Go queues, workers, failed jobs, deploy/rollback queue
    restart)~~ done loop 878; ~~v0.4 Phase 6 (Go scheduler and wake capture)~~
-   done loop 879. Next: v0.4 Phase 7 (Go doctor rules + runtime summary;
+   done loop 879; ~~v0.4 Phase 7 (Go doctor rules + runtime summary)~~ done
+   loop 880. Next: v0.4 Phase 8 (Go previews and database branches;
    `docs/39`).
    Upstream Redis-backed Reverb presence; Siren PR #1 is still open with
    preview ready (`siren:manual-23`) — merge/close when desired (merge
@@ -648,7 +682,9 @@ loop 877; Go queue worker/failed-job retry/retry-all/depth+purge/queue-restart
 live proof in loop 878 (control-plane 413, fixture 6; host disk 5.5 GiB free);
 Go scheduler `schedule:list --json` capture, CronJob heartbeat, and sleeping
 wake proof in loop 879 (domain 70, control-plane 414, fixture 7; host disk
-6.2 GiB free).
+6.2 GiB free); Go Phase 7 doctor rules, `GO_VERSION` 422/normalization,
+`go_version` runtime summary, and negative fixtures in loop 880 (domain 70,
+control-plane 418; host disk 6.2 GiB free).
 
 ## BuildKit cache reuse fix (2026-12-21, loop 859)
 

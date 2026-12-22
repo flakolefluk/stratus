@@ -146,6 +146,7 @@ export default function EnvironmentShow({
         runtime: {
             runtime: string;
             php_version: string | null;
+            go_version: string | null;
             server: string | null;
             octane_workers: number | null;
             octane_workers_source: string | null;
@@ -1308,6 +1309,12 @@ export default function EnvironmentShow({
                                 <>
                                     <dt>PHP version</dt>
                                     <dd className="ui-mono">{doctor.runtime.php_version}</dd>
+                                </>
+                            ) : null}
+                            {doctor.runtime.go_version ? (
+                                <>
+                                    <dt>Go version</dt>
+                                    <dd className="ui-mono">{doctor.runtime.go_version}</dd>
                                 </>
                             ) : null}
                             {doctor.runtime.server ? (

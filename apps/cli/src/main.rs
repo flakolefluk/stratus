@@ -5166,6 +5166,9 @@ async fn run(cli: Cli, client: Client, config: &RepoConfig) -> anyhow::Result<()
                     if let Some(version) = runtime["php_version"].as_str() {
                         parts.push(format!("php={version}"));
                     }
+                    if let Some(version) = runtime["go_version"].as_str() {
+                        parts.push(format!("go={version}"));
+                    }
                     if let Some(server) = runtime["server"].as_str() {
                         parts.push(format!("server={server}"));
                     }

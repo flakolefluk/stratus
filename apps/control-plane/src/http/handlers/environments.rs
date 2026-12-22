@@ -286,6 +286,10 @@ fn doctor_report(report: DoctorReport<'_>) -> serde_json::Value {
         replicas,
         resources,
         reverb_enabled,
+        scheduler_enabled: spec
+            .get("scheduler")
+            .and_then(serde_json::Value::as_bool)
+            .unwrap_or(false),
         image: spec
             .get("image")
             .and_then(serde_json::Value::as_str)

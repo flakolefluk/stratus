@@ -69,8 +69,12 @@ impl BuildRuntime {
     }
 
     pub fn laravel_go() -> Self {
+        Self::laravel_go_with("1.27")
+    }
+
+    pub fn laravel_go_with(go_version: impl Into<String>) -> Self {
         Self::LaravelGo {
-            go_version: "1.27".to_string(),
+            go_version: go_version.into(),
             node_version: "26".to_string(),
         }
     }

@@ -26,6 +26,8 @@ pub struct RepositoryFacts {
     pub files: Vec<String>,
     /// Raw `composer.json` text when the file exists and could be fetched.
     pub composer_json: Option<String>,
+    /// Raw `go.mod` text when the file exists and could be fetched.
+    pub go_mod: Option<String>,
 }
 
 /// The spec-derived inputs a report needs.
@@ -37,6 +39,8 @@ pub struct EnvironmentFacts<'a> {
     pub replicas: u32,
     pub resources: Vec<String>,
     pub reverb_enabled: bool,
+    /// Whether the scheduler CronJob is enabled on the environment spec.
+    pub scheduler_enabled: bool,
     /// Image currently on the environment spec (prebuilt or built), when one is set.
     pub image: Option<&'a str>,
     /// Whether that image was deployed as-is (prebuilt) rather than built.
@@ -433,6 +437,16 @@ fn diagnose_laravel_go(facts: &EnvironmentFacts<'_>) -> Vec<Check> {
         ));
     }
 
+    if let Some(raw) = facts.value("GO_VERSION")
+        && crate::services::build::normalize_go_version(raw).is_none()
+    {
+        blockers.push(check(
+            "unsupported_go_version",
+            "blocker",
+            format!("GO_VERSION={raw} is not supported by the Go base image matrix; use 1.27."),
+        ));
+    }
+
     if let Some(host) = facts.value("SERVER_HOST")
         && host != "0.0.0.0"
         && host != "::"
@@ -441,6 +455,14 @@ fn diagnose_laravel_go(facts: &EnvironmentFacts<'_>) -> Vec<Check> {
             "server_host",
             "warning",
             format!("SERVER_HOST is {host}; the container must listen on 0.0.0.0."),
+        ));
+    }
+
+    if facts.scheduler_enabled && facts.is("CACHE_STORE", "memory") {
+        warnings.push(check(
+            "memory_cache_scheduler_locks",
+            "warning",
+            "CACHE_STORE=memory with the scheduler enabled; OnOneRunner/WithoutOverlapping locks are per process. Use CACHE_STORE=database or Redis.",
         ));
     }
 
@@ -499,10 +521,20 @@ fn diagnose_laravel_go(facts: &EnvironmentFacts<'_>) -> Vec<Check> {
         ));
     }
 
+    if let Some(repository) = facts.repository {
+        go_repository_checks(repository, &mut blockers, &mut warnings);
+    }
+
     info.push(check(
         "queue_schedule_guidance",
         "info",
         "Queues default to `/usr/local/bin/app queue:work --queue=<name>` and the scheduler runs `/usr/local/bin/app schedule:run`; use a shared cache such as `UseCache(\"database\")` with `CACHE_STORE=database` for OnOneRunner/WithoutOverlapping and keep durable workers awake.",
+    ));
+
+    info.push(check(
+        "go_build_guidance",
+        "info",
+        "Builds run `npm ci` when package-lock.json exists, `npm run build` when package.json defines a build script, then `CGO_ENABLED=0 go build -o app .`; commit go.mod, go.sum, and package-lock.json for reproducible builds.",
     ));
 
     info.push(check(
@@ -514,6 +546,70 @@ fn diagnose_laravel_go(facts: &EnvironmentFacts<'_>) -> Vec<Check> {
     blockers.extend(warnings);
     blockers.extend(info);
     blockers
+}
+
+/// Laravel Go repository checks: go.mod directive/dependency, go.sum, and
+/// frontend lockfiles used by the generated Dockerfile.
+fn go_repository_checks(repository: &RepositoryFacts, blockers: &mut Vec<Check>, warnings: &mut Vec<Check>) {
+    let has = |name: &str| repository.files.iter().any(|file| file.eq_ignore_ascii_case(name));
+    if has("go.mod") && !has("go.sum") {
+        warnings.push(check(
+            "missing_go_sum",
+            "warning",
+            "go.sum is not committed; builds may fail checksum verification or resolve different dependency versions. Commit go.sum (`go mod tidy`).",
+        ));
+    }
+    if has("package.json") && !has("package-lock.json") {
+        warnings.push(check(
+            "missing_package_lock",
+            "warning",
+            "package.json has no committed package-lock.json; the Go build skips `npm ci` and frontend dependencies may be missing. Commit package-lock.json.",
+        ));
+    }
+
+    let Some(go_mod) = repository.go_mod.as_deref() else {
+        return;
+    };
+    match go_mod_version(go_mod) {
+        None => warnings.push(check(
+            "missing_go_version",
+            "warning",
+            "go.mod has no `go` directive; the Go base image defaults to 1.27. Add `go 1.27` to go.mod.",
+        )),
+        Some(version) if crate::services::build::normalize_go_version(&version).is_none() => {
+            blockers.push(check(
+                "unsupported_go_version",
+                "blocker",
+                format!(
+                    "go.mod requires Go {version}; the Go base image matrix supports 1.27. Update go.mod or wait for a newer base image."
+                ),
+            ));
+        }
+        Some(_) => {}
+    }
+    let has_laravel_go = go_mod.lines().any(|line| {
+        let line = line.split("//").next().unwrap_or("").trim();
+        line.contains("go.laravel.com") || line.contains("github.com/laravel/go-framework")
+    });
+    if !has_laravel_go {
+        warnings.push(check(
+            "missing_laravel_go_dependency",
+            "warning",
+            "go.mod does not require go.laravel.com (or github.com/laravel/go-framework); the app may not be a Laravel Go application.",
+        ));
+    }
+}
+
+/// Extract the `go` directive version from `go.mod` text.
+fn go_mod_version(go_mod: &str) -> Option<String> {
+    go_mod.lines().find_map(|line| {
+        let line = line.split("//").next().unwrap_or("").trim();
+        let mut parts = line.split_whitespace();
+        match (parts.next(), parts.next()) {
+            (Some("go"), Some(version)) => Some(version.to_string()),
+            _ => None,
+        }
+    })
 }
 
 fn repository_checks(
@@ -672,6 +768,7 @@ mod tests {
             replicas: 1,
             resources: Vec::new(),
             reverb_enabled: false,
+            scheduler_enabled: false,
             image: None,
             prebuilt_image: false,
             deploy_command: None,
@@ -817,6 +914,7 @@ mod tests {
             replicas: 1,
             resources: Vec::new(),
             reverb_enabled: false,
+            scheduler_enabled: false,
             image: None,
             prebuilt_image: false,
             deploy_command: None,
@@ -1009,6 +1107,7 @@ mod tests {
                 })
                 .to_string(),
             ),
+            go_mod: None,
         };
         let mut facts = php_facts(&env);
         facts.reverb_enabled = true;
@@ -1048,6 +1147,7 @@ mod tests {
                 })
                 .to_string(),
             ),
+            go_mod: None,
         };
         let mut facts = php_facts(&env);
         facts.reverb_enabled = true;
@@ -1077,6 +1177,23 @@ mod tests {
         RepositoryFacts {
             files,
             composer_json: std::fs::read_to_string(root.join("composer.json")).ok(),
+            go_mod: std::fs::read_to_string(root.join("go.mod")).ok(),
+        }
+    }
+
+    fn go_fixture_repository(dir: &str) -> RepositoryFacts {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../deploy/images/go/fixtures")
+            .join(dir);
+        let mut files = std::fs::read_dir(&root)
+            .unwrap_or_else(|error| panic!("fixture {} unreadable: {error}", root.display()))
+            .map(|entry| entry.expect("fixture entry").file_name().to_string_lossy().to_string())
+            .collect::<Vec<_>>();
+        files.sort();
+        RepositoryFacts {
+            files,
+            composer_json: None,
+            go_mod: std::fs::read_to_string(root.join("go.mod")).ok(),
         }
     }
 
@@ -1162,12 +1279,22 @@ mod tests {
 
         assert_eq!(
             ids(&checks),
-            vec!["secret_in_spec", "queue_schedule_guidance", "trust_proxies"]
+            vec![
+                "secret_in_spec",
+                "queue_schedule_guidance",
+                "go_build_guidance",
+                "trust_proxies"
+            ]
         );
         assert!(
             checks.iter().any(|check| check.id == "queue_schedule_guidance"
                 && check.message.contains("/usr/local/bin/app schedule:run")
                 && check.message.contains("UseCache(\"database\")"))
+        );
+        assert!(
+            checks
+                .iter()
+                .any(|check| check.id == "go_build_guidance" && check.message.contains("package-lock.json"))
         );
     }
 
@@ -1218,6 +1345,130 @@ mod tests {
             "broadcast_log_with_reverb",
         ] {
             assert!(ids(&checks).contains(&id), "missing {id}");
+        }
+        assert_eq!(status(&checks), "warnings");
+    }
+
+    #[test]
+    fn go_runtime_blocks_unsupported_go_version_and_warns_on_memory_scheduler_locks() {
+        let env = std::collections::BTreeMap::from([
+            ("APP_ENV".to_string(), "production".to_string()),
+            ("APP_KEY".to_string(), "base64:key".to_string()),
+            ("GO_VERSION".to_string(), "1.22".to_string()),
+            ("CACHE_STORE".to_string(), "memory".to_string()),
+            ("FILESYSTEM_DISK".to_string(), "s3".to_string()),
+        ]);
+        let mut facts = php_facts(&env);
+        facts.scheduler_enabled = true;
+        let checks = super::diagnose_for("laravel-go", &facts);
+
+        let version = checks
+            .iter()
+            .find(|check| check.id == "unsupported_go_version")
+            .expect("unsupported Go version blocker");
+        assert_eq!(version.severity, "blocker");
+        assert!(version.message.contains("use 1.27"));
+        let memory = checks
+            .iter()
+            .find(|check| check.id == "memory_cache_scheduler_locks")
+            .expect("memory cache scheduler lock warning");
+        assert_eq!(memory.severity, "warning");
+        assert!(memory.message.contains("CACHE_STORE=database"));
+        assert_eq!(status(&checks), "blockers");
+    }
+
+    #[test]
+    fn go_repository_checks_version_dependency_and_lockfiles() {
+        let env = std::collections::BTreeMap::from([
+            ("APP_ENV".to_string(), "production".to_string()),
+            ("APP_KEY".to_string(), "base64:key".to_string()),
+            ("FILESYSTEM_DISK".to_string(), "s3".to_string()),
+        ]);
+        let clean = RepositoryFacts {
+            files: vec![
+                "go.mod".to_string(),
+                "go.sum".to_string(),
+                "package.json".to_string(),
+                "package-lock.json".to_string(),
+            ],
+            composer_json: None,
+            go_mod: Some("module app\n\ngo 1.27\n\nrequire go.laravel.com v0.5.0\n".to_string()),
+        };
+        let mut facts = php_facts(&env);
+        facts.repository = Some(&clean);
+        let checks = super::diagnose_for("laravel-go", &facts);
+        for id in [
+            "missing_go_sum",
+            "missing_package_lock",
+            "missing_go_version",
+            "unsupported_go_version",
+            "missing_laravel_go_dependency",
+        ] {
+            assert!(!ids(&checks).contains(&id), "unexpected {id}");
+        }
+
+        let gaps = RepositoryFacts {
+            files: vec!["go.mod".to_string(), "package.json".to_string()],
+            composer_json: None,
+            go_mod: Some("module app\n\ngo 1.24\n\nrequire github.com/gin-gonic/gin v1.10.0\n".to_string()),
+        };
+        let mut facts = php_facts(&env);
+        facts.repository = Some(&gaps);
+        let checks = super::diagnose_for("laravel-go", &facts);
+        for id in [
+            "missing_go_sum",
+            "missing_package_lock",
+            "unsupported_go_version",
+            "missing_laravel_go_dependency",
+        ] {
+            assert!(ids(&checks).contains(&id), "missing {id}");
+        }
+        assert_eq!(status(&checks), "blockers");
+
+        let no_directive = RepositoryFacts {
+            files: vec!["go.mod".to_string(), "go.sum".to_string()],
+            composer_json: None,
+            go_mod: Some("module app\n\nrequire go.laravel.com v0.5.0\n".to_string()),
+        };
+        let mut facts = php_facts(&env);
+        facts.repository = Some(&no_directive);
+        let checks = super::diagnose_for("laravel-go", &facts);
+        assert!(ids(&checks).contains(&"missing_go_version"));
+        assert!(!ids(&checks).contains(&"unsupported_go_version"));
+    }
+
+    #[test]
+    fn go_negative_fixtures_report_doctor_findings() {
+        let env = std::collections::BTreeMap::from([
+            ("APP_ENV".to_string(), "production".to_string()),
+            ("APP_KEY".to_string(), "base64:key".to_string()),
+            ("FILESYSTEM_DISK".to_string(), "s3".to_string()),
+        ]);
+        let unsupported = go_fixture_repository("negative/unsupported-app");
+        assert!(unsupported.files.iter().all(|file| file != "go.sum"));
+        let mut facts = php_facts(&env);
+        facts.repository = Some(&unsupported);
+        let checks = super::diagnose_for("laravel-go", &facts);
+        assert!(ids(&checks).contains(&"unsupported_go_version"));
+        assert!(ids(&checks).contains(&"missing_laravel_go_dependency"));
+        assert!(ids(&checks).contains(&"missing_go_sum"));
+        assert!(ids(&checks).contains(&"missing_package_lock"));
+        assert_eq!(status(&checks), "blockers");
+
+        let incomplete = go_fixture_repository("negative/incomplete-app");
+        assert!(incomplete.files.iter().all(|file| file != "go.sum"));
+        let mut facts = php_facts(&env);
+        facts.repository = Some(&incomplete);
+        let checks = super::diagnose_for("laravel-go", &facts);
+        for id in ["missing_go_sum", "missing_package_lock"] {
+            assert!(ids(&checks).contains(&id), "missing {id}");
+        }
+        for id in [
+            "unsupported_go_version",
+            "missing_go_version",
+            "missing_laravel_go_dependency",
+        ] {
+            assert!(!ids(&checks).contains(&id), "unexpected {id}");
         }
         assert_eq!(status(&checks), "warnings");
     }

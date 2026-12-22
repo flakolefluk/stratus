@@ -272,7 +272,10 @@ pub fn validate_base_image_manifest(
             let server = resolve_php_runtime(runtime.as_str(), variables)?;
             BuildRuntime::laravel_php_with(php_version, server)
         }
-        RuntimeKind::LaravelGo => BuildRuntime::laravel_go(),
+        RuntimeKind::LaravelGo => {
+            let go_version = resolve_go_version(runtime.as_str(), variables)?;
+            BuildRuntime::laravel_go_with(go_version)
+        }
     };
     pinned_base_image_for(&spec_runtime, path).map(|_| ())
 }
@@ -357,6 +360,51 @@ pub fn resolve_php_runtime(runtime: &str, variables: Option<&BTreeMap<String, St
 
 /// Doctor and deploy fix message for a Laravel PHP environment missing `APP_KEY`.
 pub const PHP_MISSING_APP_KEY_MESSAGE: &str = "APP_KEY is not set; sessions, encryption, and cookies fail at boot. Set APP_KEY (`php artisan key:generate --show`) as an environment secret.";
+
+/// Default Go version when the environment does not pin `GO_VERSION`.
+pub const DEFAULT_GO_VERSION: &str = "1.27";
+
+/// Normalize a Go version to the base-image `major.minor` tag.
+///
+/// Accepts exact supported minors (`1.27`) and Go patch versions (`1.27.5` ->
+/// `1.27`). Versions outside the shipped base-image matrix are rejected so a
+/// deploy fails before BuildKit pulls a missing tag.
+pub fn normalize_go_version(raw: &str) -> Option<String> {
+    let raw = raw.trim().trim_start_matches("go");
+    let mut parts = raw.split('.');
+    let major = parts.next()?;
+    let minor = parts.next()?;
+    if parts.any(|part| part.is_empty() || !part.chars().all(|character| character.is_ascii_digit())) {
+        return None;
+    }
+    if !major.chars().all(|character| character.is_ascii_digit())
+        || !minor.chars().all(|character| character.is_ascii_digit())
+    {
+        return None;
+    }
+    let version = format!("{major}.{minor}");
+    matches!(version.as_str(), "1.27").then_some(version)
+}
+
+/// Resolve the Go base-image version for a runtime from environment settings.
+///
+/// Laravel PHP/Rust ignore `GO_VERSION`. Laravel Go reads `GO_VERSION` from
+/// the environment variables and defaults to `1.27`; unsupported values return
+/// a clear error instead of building against a missing base tag.
+pub fn resolve_go_version(runtime: &str, variables: Option<&BTreeMap<String, String>>) -> Result<String, String> {
+    if RuntimeKind::parse(runtime) != Some(RuntimeKind::LaravelGo) {
+        return Ok(DEFAULT_GO_VERSION.to_string());
+    }
+    let Some(raw) = variables
+        .and_then(|variables| variables.get("GO_VERSION"))
+        .map(|value| value.trim())
+        .filter(|value| !value.is_empty())
+    else {
+        return Ok(DEFAULT_GO_VERSION.to_string());
+    };
+    normalize_go_version(raw)
+        .ok_or_else(|| format!("Go version `{raw}` is not available in the base image matrix; use 1.27"))
+}
 
 /// Doctor and deploy fix message for a Laravel Go environment missing `APP_KEY`.
 pub const GO_MISSING_APP_KEY_MESSAGE: &str = "APP_KEY is not set; sessions, encryption, and cookies fail at boot. Set APP_KEY (`./app key:generate --show`) as an environment secret.";
@@ -561,6 +609,8 @@ fn plan_for_runtime_with_manifest(
             spec.config_cache = config_cache_override(runtime.as_str(), |key| std::env::var(key).ok());
         }
         RuntimeKind::LaravelGo => {
+            let go_version = resolve_go_version(runtime.as_str(), build_env)?;
+            spec.runtime = BuildRuntime::laravel_go_with(go_version);
             let env = build_env.cloned().unwrap_or_default();
             spec.build_env = non_secret_build_env(&env);
         }
@@ -1207,6 +1257,39 @@ mod tests {
 
         let keys = vec!["APP_KEY".to_string()];
         assert_eq!(resolve_php_app_key("php-laravel", &empty, &keys), Ok(()));
+    }
+
+    #[test]
+    fn go_plan_uses_configured_go_version_and_rejects_unsupported() {
+        let env = BTreeMap::from([("GO_VERSION".to_string(), "1.27.5".to_string())]);
+        let plan = plan_for_runtime_with_env(
+            "laravel-go",
+            "acme-go",
+            "abc1234",
+            "acme-go",
+            "registry.test/acme",
+            None,
+            None,
+            Some(&env),
+        )
+        .expect("go plan");
+        assert_eq!(plan.base_image, "ghcr.io/flakolefluk/stratus/go:1.27-trixie");
+        assert_eq!(resolve_go_version("laravel-go", Some(&env)).unwrap(), "1.27");
+
+        let bad = BTreeMap::from([("GO_VERSION".to_string(), "1.22".to_string())]);
+        let error = plan_for_runtime_with_env(
+            "laravel-go",
+            "acme-go",
+            "abc1234",
+            "acme-go",
+            "registry.test/acme",
+            None,
+            None,
+            Some(&bad),
+        )
+        .expect_err("unsupported Go version");
+        assert!(error.contains("use 1.27"));
+        assert_eq!(resolve_go_version("laravel-rust", Some(&bad)).unwrap(), "1.27");
     }
 
     #[test]

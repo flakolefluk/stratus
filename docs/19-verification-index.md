@@ -520,6 +520,7 @@
 | 877 | Laravel Go runtime Phase 4 fixture, live build/deploy, rollback, wake (2026-12-22) | 16032 |
 | 878 | Laravel Go runtime Phase 5 queues, workers, failed jobs, restart (2026-12-22) | 16091 |
 | 879 | Laravel Go runtime Phase 6 scheduler and wake capture (2026-12-22) | 16151 |
+| 880 | Laravel Go runtime Phase 7 doctor rules and runtime summary (2026-12-22) | 16207 |
 
 The handoff and live state are in `docs/08-current-state.md`; the fleet
 runbook is `docs/14-agent-fleet-operations.md` and the failure-recovery runbook

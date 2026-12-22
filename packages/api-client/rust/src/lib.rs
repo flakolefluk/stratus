@@ -810,6 +810,7 @@ pub struct DoctorCheck {
 pub struct RuntimeSummary {
     pub runtime: String,
     pub php_version: Option<String>,
+    pub go_version: Option<String>,
     pub server: Option<String>,
     pub octane_workers: Option<i64>,
     pub octane_workers_source: Option<String>,

@@ -337,6 +337,7 @@ impl GithubClient {
             .build()
             .map_err(|error| error.to_string())?;
         let (listing_path, composer_path) = contents_paths(repository, root_directory, "composer.json");
+        let (_, go_mod_path) = contents_paths(repository, root_directory, "go.mod");
         let entries = self
             .get_with(&http, &listing_path, "application/vnd.github+json")
             .await?;
@@ -358,8 +359,19 @@ impl GithubClient {
         } else {
             None
         };
+        let go_mod = if files.iter().any(|file| file == "go.mod") {
+            self.get_with(&http, &go_mod_path, "application/vnd.github.raw+json")
+                .await
+                .ok()
+        } else {
+            None
+        };
 
-        Ok(crate::services::doctor::RepositoryFacts { files, composer_json })
+        Ok(crate::services::doctor::RepositoryFacts {
+            files,
+            composer_json,
+            go_mod,
+        })
     }
 
     async fn get_with(&self, http: &reqwest::Client, path: &str, accept: &str) -> Result<String, String> {
