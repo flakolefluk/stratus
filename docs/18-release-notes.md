@@ -1,10 +1,98 @@
 # Release notes
 
-> Two release passes: the Laravel PHP runtime preview (loops 780-815) and the
-> agent-first fleet surface (loops 634-706). ADR-0010 is the agent decision
-> record; ADR-0011 enables Laravel PHP development for v0.3. `docs/14` is the
-> fleet runbook; `docs/16` is the generated interface reference; `docs/37` is
-> the Laravel PHP runtime plan.
+## v0.1.0 — 2026-12-22
+
+**Stratus v0.1.0** is the first tagged release: a self-hosted, open-source
+Laravel Cloud on Kubernetes that you own. v0.1 supports **Laravel Rust
+applications only**.
+
+### Highlights
+
+- **Environments and deployments:** zero-downtime rollouts, health checks,
+  rollback, retry, cancel, restart, staged config, sealed snapshots, doctor
+  rules, scale-to-zero, scheduler, queue workers, autoscaling, canaries, and
+  deployment history with live build logs.
+- **Managed resources:** Postgres (bundled CNPG or external), MySQL (bundled
+  or external), Valkey, queues, S3-compatible buckets, Reverb WebSockets, read
+  replicas, PITR, backups, restores, verification, schedules, metrics sidecars,
+  and resource attachments to environments/previews.
+- **Previews and Git flow:** native GitHub PR preview builds from webhooks,
+  deploy-on-push for matching environment branches, automatic GitHub webhook
+  registration (`stratus previews-setup`), PR preview comments with
+  URL/status/commit updates, fork-PR safety gate, preview database branches,
+  TTL cleanup, and dashboard preview links/logs.
+- **Builds:** isolated in-cluster BuildKit Jobs with a shared cache PVC,
+  Cargo `build-dir` cache reuse (warm preview builds ~2 minutes on the
+  acceptance host), registry push, configurable cache limit/GC, and digest
+  pinning support via release manifests.
+- **Edge and TLS:** host routing, gateway TLS, internal CA, Let's Encrypt
+  HTTP-01 ACME, cert-manager bridge, custom domains, `forceHttps`, security
+  headers, rate limits, CIDR allowlists, response cache, wake proxy, and
+  route telemetry.
+- **Agent-first operations:** scoped API tokens with budgets, client/IP pins,
+  human-only approvals with signed links, single-use retry, audit, usage
+  attribution, retrying signed webhooks, remote MCP (`read`/`deploy`/`admin`
+  profiles), CLI, OpenAPI, and Terraform provider.
+- **Dashboard:** dark operator theme with form-first workflows for
+  applications, environments, resources, deployments, previews, approvals,
+  tokens, usage, audit, and platform maintenance.
+- **Supply chain and install:** multi-arch GHCR runtime images and base images,
+  keyless cosign signatures, CycloneDX SBOM attestations, Trivy vulnerability
+  gate, signed OCI Helm chart, one-command k3s installer, release manifest,
+  checksums, release bundle, and offline release verifier.
+
+### Verified on a real host
+
+The v0.1.0 acceptance run on a Hetzner CX23 VPS (2 vCPU / 4 GB, Ubuntu 24.04,
+k3s) verified the one-command install (82s), public Let's Encrypt TLS, Siren
+production deployment with managed Postgres/Valkey/queue/Reverb, backup and
+restore, agent deployment/action approvals, signed approval webhooks/page,
+remote MCP profiles, native PR previews and PR comments, deploy-on-push,
+BuildKit cache reuse, and `doctor` with 0 blockers / 0 warnings. Full records
+are in `docs/07` and `docs/23`.
+
+### Compatibility and known limitations
+
+- **Runtime:** Laravel Rust only in v0.1; Laravel PHP (FPM/Octane, PHP 8.5/8.6)
+  is a v0.3 preview and is not part of the v0.1 support contract.
+- **Multi-node/HA:** single-node validation is complete; multi-node and
+  Postgres HA operator validation require additional hardware. Shared Reverb
+  presence across replicas is pinned to one pod until upstream Redis-backed
+  presence lands. Use external managed MySQL for MySQL HA.
+- **Custom domains:** public ACME HTTP-01 works on wildcard `sslip.io` hosts;
+  DNS-01 against a real provider needs your domain + DNS credentials.
+- **Supply chain exceptions:** 24 documented vulnerability exceptions remain
+  until 2027-03-18 (22 npm-bundled `tar@7.5.22` advisories and trixie-unfixed
+  `libxml2`/`linux-libc-dev`); see `docs/38`.
+- **Terraform provider:** resources and release workflow are shipped; the
+  provider release workflow and registry listing have not been run yet.
+- **Hardware note:** 8 GB RAM is recommended for cold Laravel Rust builds;
+  warm builds reuse the BuildKit cache.
+
+### Install
+
+See `docs/12-first-install.md` for prerequisites and install, and
+`docs/38-releasing-and-publishing.md` for verifying the release bundle,
+signatures, and SBOM attestations.
+
+```sh
+helm upgrade --install stratus \
+  oci://ghcr.io/flakolefluk/stratus/charts/stratus \
+  --version 0.1.0 --namespace stratus-system --create-namespace \
+  --set domain=apps.example.com \
+  --set ingress.host=console.apps.example.com \
+  --set secrets.dashboardPassword='choose-a-long-password' \
+  --set gateway.tls.acme.enabled=true \
+  --set gateway.tls.acme.email=ops@example.com
+```
+
+---
+
+> Earlier release-note passes: the Laravel PHP runtime preview (loops 780-815)
+> and the agent-first fleet surface (loops 634-706). ADR-0010 is the agent
+> decision record; ADR-0011 enables Laravel PHP development for v0.3. `docs/14`
+> is the fleet runbook; `docs/16` is the generated interface reference;
+> `docs/37` is the Laravel PHP runtime plan.
 
 ## Publishing and supply chain (loops 826-829; pre-release tags and release workflow 830-834)
 

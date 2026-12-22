@@ -101,9 +101,9 @@ the optional prerequisites; `STRATUS_PREFLIGHT_STRICT=1` makes them fatal.
 After k3s, `deploy/install/k3s.sh` installs CNPG, cert-manager, runs preflight,
 and installs the chart. The installer defaults to the published GHCR images
 (`ghcr.io/flakolefluk/stratus/{control-plane,operator,gateway,wake-proxy,mcp}`);
-the chart's default tag is `0.1.0` for the first tagged release (no release
-exists yet), so for pre-release `main` builds pass a `sha-<full commit SHA>`
-tag or the five digest env vars (`STRATUS_IMAGE_DIGEST`,
+the chart's default tag is `0.1.0` for the v0.1.0 release; for development
+`main` builds pass a `sha-<full commit SHA>` tag or the five digest env vars
+(`STRATUS_IMAGE_DIGEST`,
 `STRATUS_OPERATOR_IMAGE_DIGEST`, `STRATUS_GATEWAY_IMAGE_DIGEST`,
 `STRATUS_WAKE_PROXY_IMAGE_DIGEST`, `STRATUS_MCP_IMAGE_DIGEST`). Set the
 repository overrides to install from a mirror:
@@ -212,10 +212,11 @@ The `Images` workflow also publishes the Helm chart to
 `oci://ghcr.io/flakolefluk/stratus/charts/stratus` on chart/release changes
 (or `workflow_dispatch`) as a unique dev prerelease
 `<chart-version>-dev.g<full commit SHA>` (for example
-`0.1.0-dev.g<sha>`), signing it keyless with cosign. Version `0.1.0` is
-reserved for the first tagged release and is not published yet. Or publish
-your own copy with `make chart-publish` (after `helm registry login ghcr.io`
-with `packages:write`) and install it with its version or digest:
+`0.1.0-dev.g<sha>`), signing it keyless with cosign. Version `0.1.0` is the
+first tagged release; for a development chart use the unique dev prerelease.
+Or publish your own copy with `make chart-publish` (after
+`helm registry login ghcr.io` with `packages:write`) and install it with its
+version or digest:
 
 ```sh
 make chart-publish

@@ -1,10 +1,9 @@
 # Releasing and publishing
 
-> **Status: pre-release.** No release git tags and no GitHub Releases exist
-> yet. `main` publishes development artifacts to GHCR; semantic version tags
-> are reserved for tagged releases. `.github/workflows/release.yml` implements
-> the tag-triggered release workflow (validated offline, not yet exercised on
-> GitHub). This document records how publishing works today, how to consume
+> **Status:** v0.1.0 is the first tagged release. `main` publishes
+> development artifacts to GHCR; semantic version tags are immutable release
+> artifacts. `.github/workflows/release.yml` implements the tag-triggered
+> release workflow. This document records how publishing works, how to consume
 > and verify artifacts, and the release procedure.
 
 Related docs: [`docs/12-first-install.md`](12-first-install.md) for installing
@@ -26,10 +25,9 @@ registry).
 | Base images (`rust:1.100-trixie`, `php:*-trixie`) | Toolchain tags rebuilt on base-image changes | Same toolchain tags; record digests in the release manifest |
 | GitHub Release / git tag | None | Annotated tag `vX.Y.Z` + GitHub Release with artifacts and checksums |
 
-**`0.1.0` is not a release yet.** Tags such as `ghcr.io/flakolefluk/stratus/control-plane:0.1.0`
-and `charts/stratus:0.1.0` that exist in GHCR were created before the
-pre-release tag policy and are legacy dev artifacts; they are not immutable
-release artifacts. New dev pushes never publish a chart-version tag.
+**`v0.1.0` is the first tagged release.** Legacy pre-policy runtime/chart
+`0.1.0` tags were retired (see section 4); new dev pushes never publish a
+chart-version tag or a `0.1.0` runtime tag.
 
 ## 2. How publishing works today
 
@@ -465,9 +463,8 @@ tag is the only `0.1.0` artifact.
 
 ## 5. Cutting a release
 
-> **No releases exist yet; the workflow is implemented and offline-tested but
-> has not run on GitHub.** Do not push a `v*` tag until the release commit is
-> ready and the legacy `0.1.0` tags are cleaned up.
+> **v0.1.0 is the first tagged release.** Do not push a `v*` tag until the
+> release commit is ready and the legacy `0.1.0` tags are cleaned up.
 
 1. **Prepare the release commit on `main`**
    - Update `deploy/helm/stratus/Chart.yaml` `version` and `appVersion` to
