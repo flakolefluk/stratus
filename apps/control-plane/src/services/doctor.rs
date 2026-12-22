@@ -502,7 +502,7 @@ fn diagnose_laravel_go(facts: &EnvironmentFacts<'_>) -> Vec<Check> {
     info.push(check(
         "queue_schedule_guidance",
         "info",
-        "Queues default to `/usr/local/bin/app queue:work --queue=<name>` and the scheduler runs `/usr/local/bin/app schedule:run`; use shared database cache locks for OnOneRunner/WithoutOverlapping and keep durable workers awake.",
+        "Queues default to `/usr/local/bin/app queue:work --queue=<name>` and the scheduler runs `/usr/local/bin/app schedule:run`; use a shared cache such as `UseCache(\"database\")` with `CACHE_STORE=database` for OnOneRunner/WithoutOverlapping and keep durable workers awake.",
     ));
 
     info.push(check(
@@ -1166,7 +1166,8 @@ mod tests {
         );
         assert!(
             checks.iter().any(|check| check.id == "queue_schedule_guidance"
-                && check.message.contains("/usr/local/bin/app schedule:run"))
+                && check.message.contains("/usr/local/bin/app schedule:run")
+                && check.message.contains("UseCache(\"database\")"))
         );
     }
 

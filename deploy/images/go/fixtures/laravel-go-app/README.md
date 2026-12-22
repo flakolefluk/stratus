@@ -15,7 +15,9 @@ flow (`docs/39-laravel-go-runtime-plan.md`, Phase 4).
 - `GET /api/version` returns the framework and Go versions.
 - Migrations create the framework cache/jobs/sessions tables plus
   `fixture_events`; `fixture:heartbeat` inserts an event and is scheduled every
-  minute.
+  minute. `schedule:run` runs it (covered by feature tests), and deploys capture
+  `schedule:list --json` into `scheduleWakeTimes` so sleeping environments wake
+  when due.
 - No `package.json`, so the generated Dockerfile skips Node and builds the Go
   binary only.
 

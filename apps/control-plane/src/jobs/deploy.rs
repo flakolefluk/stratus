@@ -192,7 +192,14 @@ where
         run.apply(DeployEvent::HealthPassed)?;
         persist(self.store, self.deployment_id, &run).await?;
 
-        if stratus_domain::RuntimeKind::parse(self.runtime) == Some(stratus_domain::RuntimeKind::LaravelPhp) {
+        if stratus_domain::RuntimeKind::parse(self.runtime)
+            .is_some_and(|runtime| {
+                matches!(
+                    runtime,
+                    stratus_domain::RuntimeKind::LaravelPhp | stratus_domain::RuntimeKind::LaravelGo
+                )
+            })
+        {
             match self.target.capture_schedule(&build.image).await {
                 Ok(Some(expressions)) => {
                     tracing::info!(
@@ -540,6 +547,70 @@ mod tests {
         assert_eq!(state, DeploymentState::Succeeded);
         assert!(target.calls.lock().unwrap().contains(&"capture_schedule"));
         assert!(target.calls.lock().unwrap().contains(&"restart_workers"));
+    }
+
+    #[tokio::test]
+    async fn go_deploy_captures_schedule_and_rust_does_not() {
+        let plan = plan();
+        let backend = FakeBuildBackend::default();
+        let target = FakeTarget::default();
+        let store = FakeStore::default();
+        let context = PathBuf::from("/workspace");
+
+        let job = DeployJob {
+            deployment_id: 7,
+            application: "gofx",
+            environment: "production",
+            runtime: "laravel-go",
+            notifications_url: None,
+            notifications_secret: None,
+            notifications_email: None,
+            notifications_slack: None,
+            previous_image: None,
+            previous_config: None,
+            plan: &plan,
+            context: &context,
+            backend: &backend,
+            target: &target,
+            store: &store,
+        };
+        assert_eq!(job.run().await.unwrap(), DeploymentState::Succeeded);
+        assert!(target.calls.lock().unwrap().contains(&"capture_schedule"));
+
+        let target = FakeTarget::default();
+        let store = FakeStore::default();
+        let job = job_with_runtime(&plan, &backend, &target, &store, &context, "siren", "laravel-rust");
+        assert_eq!(job.run().await.unwrap(), DeploymentState::Succeeded);
+        assert!(!target.calls.lock().unwrap().contains(&"capture_schedule"));
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn job_with_runtime<'a>(
+        plan: &'a BuildPlan,
+        backend: &'a FakeBuildBackend,
+        target: &'a FakeTarget,
+        store: &'a FakeStore,
+        context: &'a Path,
+        application: &'a str,
+        runtime: &'a str,
+    ) -> DeployJob<'a, FakeBuildBackend, FakeTarget, FakeStore> {
+        DeployJob {
+            deployment_id: 7,
+            application,
+            environment: "production",
+            runtime,
+            notifications_url: None,
+            notifications_secret: None,
+            notifications_email: None,
+            notifications_slack: None,
+            previous_image: None,
+            previous_config: None,
+            plan,
+            context,
+            backend,
+            target,
+            store,
+        }
     }
 
     #[tokio::test]

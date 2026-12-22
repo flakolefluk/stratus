@@ -1059,6 +1059,9 @@ impl DeployTarget for OperatorDeployTarget {
     }
 
     async fn capture_schedule(&self, image: &str) -> Result<Option<Vec<String>>, String> {
+        let Some(command) = crate::services::runtime_commands::schedule_capture_command(&self.runtime) else {
+            return Ok(None);
+        };
         let Some(environment) = self
             .environments()
             .get_opt(&self.environment)
@@ -1114,7 +1117,6 @@ impl DeployTarget for OperatorDeployTarget {
             .unwrap_or_default()
             .as_nanos();
         let name = format!("{}-schedule-{stamp}", self.environment);
-        let command = vec!["php".to_string(), "artisan".to_string(), "schedule:list".to_string()];
         let job = Job {
             metadata: ObjectMeta {
                 name: Some(name.clone()),

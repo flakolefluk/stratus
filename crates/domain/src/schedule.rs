@@ -185,9 +185,49 @@ pub fn format_utc(epoch_seconds: i64) -> String {
     format!("{year:04}-{month:02}-{day:02}T{hour:02}:{minute:02}:{second:02}Z")
 }
 
-/// Extract unique 5-field cron expressions from `php artisan schedule:list`
-/// output (Laravel/Symfony table rows and plain whitespace rows both work).
+/// Extract unique 5-field cron expressions from `schedule:list` output.
+///
+/// Laravel PHP prints a table (Laravel/Symfony rows); Laravel Go supports
+/// `schedule:list --json` (an array of `{"expression": ...}` objects). Both
+/// are accepted, with the text table as the fallback when JSON is absent or
+/// malformed.
 pub fn parse_schedule_list(output: &str) -> Vec<String> {
+    let json = parse_schedule_list_json(output);
+    if !json.is_empty() {
+        return json;
+    }
+    parse_schedule_list_text(output)
+}
+
+fn parse_schedule_list_json(output: &str) -> Vec<String> {
+    let mut expressions = Vec::new();
+    let mut rest = output;
+    while let Some(index) = rest.find("\"expression\"") {
+        rest = &rest[index + "\"expression\"".len()..];
+        let Some(after_colon) = rest.trim_start().strip_prefix(':') else {
+            continue;
+        };
+        let Some(after_quote) = after_colon.trim_start().strip_prefix('"') else {
+            continue;
+        };
+        let Some(end) = after_quote.find('"') else {
+            continue;
+        };
+        let expression = &after_quote[..end];
+        if !valid_cron(expression) {
+            continue;
+        }
+        if expressions.len() >= 64 {
+            return expressions;
+        }
+        if !expressions.iter().any(|existing| existing == expression) {
+            expressions.push(expression.to_string());
+        }
+    }
+    expressions
+}
+
+fn parse_schedule_list_text(output: &str) -> Vec<String> {
     let mut expressions = Vec::new();
 
     for line in output.lines() {
@@ -243,6 +283,39 @@ fixture nightly 0 3 * * * Next Due: 8 hours from now
         assert_eq!(
             parse_schedule_list("fixture schedule: no scheduled commands\n"),
             Vec::<String>::new()
+        );
+    }
+
+    #[test]
+    fn parses_go_schedule_list_json_with_warning_and_dedupes() {
+        let output = "\
+Cache store `memory` keeps its locks in one process, so `WithoutOverlapping` and `OnOneRunner` can't see the other runs of the scheduler. Set `CACHE_STORE=database`, or call `UseCache` with a shared store.
+[
+  {
+    \"expression\": \"* * * * *\",
+    \"command\": \"/usr/local/bin/app fixture:heartbeat\",
+    \"description\": \"fixture:heartbeat\",
+    \"next_due_date\": \"2026-12-22 14:45:00 +00:00\",
+    \"next_due_date_human\": \"1 minute from now\",
+    \"timezone\": \"UTC\",
+    \"has_mutex\": false,
+    \"repeat_seconds\": null,
+    \"environments\": [],
+    \"on_one_server\": false
+  },
+  {\"expression\": \"15 1 * * *\", \"command\": \"/usr/local/bin/app nightly\"},
+  {\"expression\": \"* * * * *\", \"command\": \"/usr/local/bin/app other\"},
+  {\"expression\": \"bad cron\", \"command\": \"ignored\"}
+]
+";
+        assert_eq!(
+            parse_schedule_list(output),
+            vec!["* * * * *".to_string(), "15 1 * * *".to_string()]
+        );
+        assert_eq!(parse_schedule_list("[]\n"), Vec::<String>::new());
+        assert_eq!(
+            parse_schedule_list("{\"expression\": \"0 3 * * *\"}"),
+            vec!["0 3 * * *".to_string()]
         );
     }
 

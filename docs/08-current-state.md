@@ -1,6 +1,6 @@
 # Current state and session handoff
 
-> Snapshot: **2026-12-22** (loop 878). Local kind + live Hetzner host validation environment.
+> Snapshot: **2026-12-22** (loop 879). Local kind + live Hetzner host validation environment.
 > This file is the source of truth for resuming work after a context
 > compaction or a machine restart.
 >
@@ -14,21 +14,61 @@
 > at scale + retention tiers. Fresh-host PHP/Laravel acceptance passed (loop
 > 868) and findings were fixed (loop 869). All temporary servers/firewalls
 > were deleted; only `stratus-acceptance` remains (now v0.3.0, console/Siren
-> 200, `/api/health` version `0.3.0`). Local disk ~2.4 GiB free; host root ~13
+> 200, `/api/health` version `0.3.0`). Local disk ~6.2 GiB free; host root ~13
 > GiB free. **v0.4 is Laravel Go runtime** (`docs/39-laravel-go-runtime-plan.md`,
 > ADR-0013): loop 873 shipped **Phase 0 runtime abstraction**; loop 874 shipped
 > **Phase 1 Go base image**; loop 875 shipped **Phase 2 Go build plan +
 > generated Dockerfile**; loop 876 shipped **Phase 3 Go deploy lifecycle
 > wiring**; loop 877 shipped **Phase 4 committed Go fixture + live
 > build/deploy/rollback/scale-to-zero wake**; loop 878 shipped **Phase 5 Go
-> queues, workers, failed jobs, and deploy/rollback queue restart**; next
-> candidate is **Phase 6 Go scheduler and wake capture** (`docs/39`). Blocked:
+> queues, workers, failed jobs, and deploy/rollback queue restart**; loop 879
+> shipped **Phase 6 Go scheduler and wake capture**; next candidate is
+> **Phase 7 Laravel Go doctor rules + runtime summary** (`docs/39`). Blocked:
 > public DNS-01 creds, real-cloud metadata denial, upstream Reverb Redis
 > presence, Terraform provider release/listing, time-gated vulnerability
-> exceptions. See **Laravel Go runtime Phase 5**, **Laravel Go runtime
-> Phase 4**, **Laravel Go runtime Phase 3**, **Laravel Go runtime Phase 2**,
-> **Laravel Go runtime Phase 1**, **Laravel Go runtime Phase 0**, **Laravel Go
-> runtime plan (v0.4)**, and **Next actions** below.
+> exceptions. See **Laravel Go runtime Phase 6**, **Laravel Go runtime
+> Phase 5**, **Laravel Go runtime Phase 4**, **Laravel Go runtime Phase 3**,
+> **Laravel Go runtime Phase 2**, **Laravel Go runtime Phase 1**, **Laravel Go
+> runtime Phase 0**, **Laravel Go runtime plan (v0.4)**, and **Next actions**
+> below.
+
+## Laravel Go runtime Phase 6 scheduler and wake capture (2026-12-22, loop 879)
+
+- **Scheduler wake capture:** `runtime_commands::schedule_capture_command`
+  picks PHP `php artisan schedule:list` vs Go `/usr/local/bin/app schedule:list
+  --json` (Rust `None`); deploy capture now runs for both PHP and Go and is
+  best-effort. `parse_schedule_list` in `crates/domain/src/schedule.rs` parses
+  the verified `go.laravel.com v0.5.0` JSON array (`{"expression": ...}`,
+  warning-prefix tolerant, deduped/validated) and falls back to the PHP
+  text-table/plain-row parser. Go scheduler defaults remain
+  `/usr/local/bin/app schedule:run` and `/usr/local/bin/app schedule:list`;
+  doctor guidance names `UseCache("database")` + `CACHE_STORE=database` for
+  `OnOneRunner`/`WithoutOverlapping`. Fixture adds
+  `TestScheduleRunRunsHeartbeat`; READMEs and `scripts/test-go-image.py`
+  updated.
+- **Live kind proof:** throwaway `loop879-go` (git daemon commit `b507d38`) +
+  external `loop879-db` (Postgres `loop879_go`) + env `loop879-prod`
+  (`QUEUE_CONNECTION/CACHE_STORE/SESSION_DRIVER=database`, `scheduler: true`,
+  `FIXTURE_RELEASE=v1`, 256Mi): deployment 421 succeeded (4 migrations);
+  control plane logged `captured schedule wake times ... count=1`; CR stored
+  `scheduleWakeTimes: ["* * * * *"]`, `schedulerCommand:
+  ["/usr/local/bin/app","schedule:run"]`; status API showed wake times/count 1
+  and `schedule_next_wake_at`; CronJob `loop879-prod-scheduler-*` ran
+  `/usr/local/bin/app schedule:run`, `/fixture` returned events `["heartbeat"]`,
+  `db_ok=true`, Go `go1.27.5` / framework `0.5.0`; `POST .../schedule` returned
+  `/usr/local/bin/app schedule:list` and its Job log printed
+  `fixture:heartbeat  * * * * *`; patching `scaleToZero: true, replicas: 0`
+  woke the sleeping environment at the due cron (`spec.replicas=1`,
+  operator `waking sleeping environment for scheduled task`).
+- **Verification/cleanup:** domain **70**, control-plane **414**, fixture
+  `go test ./...` 7 feature tests, `test-go-image.py`, `cargo fmt --check`.
+  Rebuilt release control plane via watchdog on SSD (82 s), restarted detached
+  with local Go override. Cleanup 204 (no loop879 resources/pods/Jobs/CRs),
+  DB dropped, Zot manifest deleted (catalog `[siren, stratus/buildkit,
+  stratus/go, stratus/php, stratus/rust]`), node image removed, git daemon
+  stopped, temp/caches removed; 6 default pods, 0 Jobs/CronJobs, apps
+  `[siren]`, health 200, staging HTTP/HTTPS 200, disk **6.2 GiB** free `/`.
+  Next: Phase 7 Laravel Go doctor rules + runtime summary (`docs/39`).
 
 ## Laravel Go runtime Phase 5 queues, workers, failed jobs (2026-12-22, loop 878)
 
@@ -586,8 +626,9 @@ build logs, cancel cleanup, and Siren acceptance. Details in `docs/07`;
    lifecycle wiring)~~ done loop 876; ~~v0.4 Phase 4 (committed Go fixture +
    live build/deploy/rollback/scale-to-zero wake)~~ done loop 877;
    ~~v0.4 Phase 5 (Go queues, workers, failed jobs, deploy/rollback queue
-   restart)~~ done loop 878. Next: v0.4 Phase 6 (Go scheduler and wake
-   capture; `docs/39`).
+   restart)~~ done loop 878; ~~v0.4 Phase 6 (Go scheduler and wake capture)~~
+   done loop 879. Next: v0.4 Phase 7 (Go doctor rules + runtime summary;
+   `docs/39`).
    Upstream Redis-backed Reverb presence; Siren PR #1 is still open with
    preview ready (`siren:manual-23`) — merge/close when desired (merge
    triggers the verified push deploy).
@@ -604,7 +645,10 @@ and acceptance host upgraded in loop 871; domain tests 64, control-plane tests
 401, docs-check and chart-check green. Laravel Go fixture tests 4 +
 `test-go-image.py` and live kind build/deploy/rollback/scale-to-zero wake in
 loop 877; Go queue worker/failed-job retry/retry-all/depth+purge/queue-restart
-live proof in loop 878 (control-plane 413, fixture 6; host disk 5.5 GiB free).
+live proof in loop 878 (control-plane 413, fixture 6; host disk 5.5 GiB free);
+Go scheduler `schedule:list --json` capture, CronJob heartbeat, and sleeping
+wake proof in loop 879 (domain 70, control-plane 414, fixture 7; host disk
+6.2 GiB free).
 
 ## BuildKit cache reuse fix (2026-12-21, loop 859)
 

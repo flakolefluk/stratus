@@ -47,6 +47,17 @@ func TestHeartbeatCommandRecordsAnEvent(t *testing.T) {
 		AssertJSONPath("events", []any{"heartbeat"})
 }
 
+func TestScheduleRunRunsHeartbeat(t *testing.T) {
+	client := tests.New(t)
+
+	client.Command("schedule:run").AssertSuccessful()
+	client.AssertDatabaseHas("fixture_events", map[string]any{"event": "heartbeat"})
+	client.GetJSON("/fixture").
+		AssertOK().
+		AssertJSONPath("scheduler", "fixture:heartbeat every minute").
+		AssertJSONPath("events", []any{"heartbeat"})
+}
+
 func TestQueueJobRecordsAnEvent(t *testing.T) {
 	client := tests.New(t)
 

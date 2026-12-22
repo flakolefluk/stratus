@@ -16147,3 +16147,59 @@ Shipped `docs/39` Phase 5:
   command, Go purge companion keys), `cargo fmt --check`; fixture
   `go test ./...` (6 feature tests); `scripts/test-go-image.py`; docs-check.
   Next: Phase 6 scheduler and wake capture (`docs/39`).
+
+## Laravel Go runtime Phase 6 — scheduler and wake capture (loop 879)
+
+Shipped `docs/39` Phase 6:
+
+- **Domain parser:** `parse_schedule_list` now extracts `"expression"` values
+  from Laravel Go `schedule:list --json` (the verified `go.laravel.com v0.5.0`
+  shape: array of objects with `expression`, `command`, `description`,
+  `next_due_date`, `next_due_date_human`, `timezone`, `has_mutex`,
+  `repeat_seconds`, `environments`, `on_one_server`), tolerates console
+  warning prefixes, dedupes/validates expressions, and falls back to the PHP
+  text-table/plain-row parser when no JSON expressions are present.
+- **Control plane:** `runtime_commands::schedule_capture_command` selects
+  `php artisan schedule:list` for PHP and `/usr/local/bin/app schedule:list
+  --json` for Laravel Go (Rust returns `None`); deploy capture runs for PHP and
+  Go, patches `spec.scheduleWakeTimes`, and remains best-effort. Go doctor
+  guidance now names `UseCache("database")` + `CACHE_STORE=database` for
+  `OnOneRunner`/`WithoutOverlapping`.
+- **Fixture:** added `TestScheduleRunRunsHeartbeat` (SQLite feature test that
+  `schedule:run` records a heartbeat event); `scripts/test-go-image.py`
+  snapshot-checks it; fixture and Go-base READMEs updated.
+- **Live kind verification:** throwaway `loop879-go` (`laravel-go`, local git
+  daemon commit `b507d38`) with external `loop879-db` (Postgres `loop879_go` on
+  `stratus-postgres`), env `loop879-prod` (`loop879.siren.local`,
+  `QUEUE_CONNECTION=database`, `CACHE_STORE=database`, `SESSION_DRIVER=database`,
+  `FIXTURE_RELEASE=v1`, `scheduler: true`, 256Mi):
+  - Deployment **421** succeeded (`host.docker.internal:5050/loop879-go:manual-421`,
+    4 migrations); control-plane log `captured schedule wake times
+    deployment_id=421 environment="loop879-prod" count=1`; Environment CR
+    stored `scheduleWakeTimes: ["* * * * *"]`, `schedulerCommand:
+    ["/usr/local/bin/app","schedule:run"]`; `GET /api/environments/loop879-prod/status`
+    returned `schedule_wake_times: ["* * * * *"]`, count 1, and
+    `schedule_next_wake_at: "2026-12-22T17:44:00Z"`.
+  - Gateway `/up` 200 and `/fixture` reported framework `laravel-go`, laravel
+    `0.5.0`, go `go1.27.5`, `queue_connection=database`,
+    `cache_store=database`, `session_driver=database`, `db_ok=true`,
+    migrations 4, events `["heartbeat"]` from the scheduler CronJob
+    (`loop879-prod-scheduler-29966023` Complete) running
+    `["/usr/local/bin/app","schedule:run"]` on `* * * * *`.
+  - `POST /api/environments/loop879-prod/schedule` returned
+    `/usr/local/bin/app schedule:list`; command Job log printed
+    `fixture:heartbeat  * * * * *  2026-12-22 17:44:00`.
+  - Patching the CR to `scaleToZero: true, replicas: 0` woke the sleeping Go
+    environment at the due captured UTC cron (`spec.replicas=1`, deployment
+    1/1 ready, operator log `waking sleeping environment for scheduled task
+    environment=loop879-prod`).
+  - Cleanup: `DELETE /api/applications/loop879-go` **204**; `loop879_go`
+    dropped; Zot `loop879-go` manifest deleted (catalog back to `[siren,
+    stratus/buildkit, stratus/go, stratus/php, stratus/rust]`); node fixture
+    image removed; git daemon stopped; temp repo/Go caches removed; 6 default
+    pods, 0 Jobs/CronJobs, apps `[siren]`, health 200, staging HTTP/HTTPS 200,
+    disk **6.2 GiB** free on `/`.
+- **Tests:** domain **70** (+1 JSON/warning parser test), control plane **414**
+  (+1 Go/Rust deploy capture dispatch), fixture `go test ./...` (7 feature
+  tests), `scripts/test-go-image.py`, docs-check. Next: Phase 7 doctor rules +
+  runtime summary (`docs/39`).

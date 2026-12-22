@@ -239,6 +239,25 @@ pub fn schedule_list_command(runtime: &str, spec: &Value, application: &str) -> 
     format!("{binary} schedule:list")
 }
 
+/// Deploy-time `schedule:list` capture command. PHP prints the table; Go uses
+/// JSON so expression extraction is deterministic. Runtimes without capture
+/// return `None`.
+pub fn schedule_capture_command(runtime: &str) -> Option<Vec<String>> {
+    match RuntimeKind::parse(runtime) {
+        Some(RuntimeKind::LaravelPhp) => Some(vec![
+            "php".to_string(),
+            "artisan".to_string(),
+            "schedule:list".to_string(),
+        ]),
+        Some(RuntimeKind::LaravelGo) => Some(vec![
+            "/usr/local/bin/app".to_string(),
+            "schedule:list".to_string(),
+            "--json".to_string(),
+        ]),
+        _ => None,
+    }
+}
+
 /// Command run by the dashboard/API "run scheduler" action.
 pub fn scheduler_run_command(runtime: &str, spec: &Value) -> String {
     let configured = spec
@@ -257,8 +276,8 @@ mod tests {
     use std::collections::BTreeMap;
 
     use super::{
-        queue_command, queue_restart_command, runtime_summary, schedule_list_command, scheduler_command,
-        scheduler_run_command,
+        queue_command, queue_restart_command, runtime_summary, schedule_capture_command, schedule_list_command,
+        scheduler_command, scheduler_run_command,
     };
     use serde_json::json;
 
@@ -320,6 +339,23 @@ mod tests {
             schedule_list_command("laravel-go", &json!({}), "goapp"),
             "/usr/local/bin/app schedule:list"
         );
+        assert_eq!(
+            schedule_capture_command("laravel-go"),
+            Some(vec![
+                "/usr/local/bin/app".to_string(),
+                "schedule:list".to_string(),
+                "--json".to_string()
+            ])
+        );
+        assert_eq!(
+            schedule_capture_command("php-laravel"),
+            Some(vec![
+                "php".to_string(),
+                "artisan".to_string(),
+                "schedule:list".to_string()
+            ])
+        );
+        assert_eq!(schedule_capture_command("laravel-rust"), None);
         assert_eq!(
             scheduler_run_command("laravel-go", &json!({})),
             "/usr/local/bin/app schedule:run"

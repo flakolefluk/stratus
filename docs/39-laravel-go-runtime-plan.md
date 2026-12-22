@@ -6,7 +6,8 @@
 > loop 875; Phase 3 (deploy lifecycle wiring) shipped in loop 876; Phase 4
 > (committed fixture + live build/deploy) shipped in loop 877; Phase 5
 > (queues and workers) shipped in loop 878; Phase 6 (scheduler and wake
-> capture) is next.
+> capture) shipped in loop 879; Phase 7 (doctor rules + runtime summary) is
+> next.
 > Laravel Go is beta: this plan targets Go 1.27+, module `go.laravel.com`,
 > starter `github.com/laravel/go` (0.x), framework `github.com/laravel/go-framework`
 > (latest tag `v0.5.0`, 2026-12-22). Pin fixtures and docs to tested versions;
@@ -112,7 +113,7 @@ live kind verification where applicable. Estimated total: **~16–24 loops**.
 | 3 | **Deploy lifecycle wiring** | **Shipped loop 876:** `runtime_env_defaults` (`APP_ENV`/`APP_DEBUG`/`APP_URL` + Go `APP_BASE_PATH=/workspace`, `SERVER_HOST=0.0.0.0`, `SERVER_PORT=8080`, safe empty `DB_CONNECTION`) used by environment creation, previews, and deploy rollout; generated `APP_KEY` at creation + missing-`APP_KEY` 422 deploy preflight/doctor blocker (`./app key:generate --show`, honors pending env and `envFrom` secrets); managed/external/preview URL + `DB_*`/`REDIS_*` aliases and explicit `QUEUE_CONNECTION`/`CACHE_STORE`/`SESSION_DRIVER`/`BROADCAST_CONNECTION` passthrough verified; doctor runtime summary; tests. | 2 |
 | 4 | **Committed fixture + live build/deploy** | **Shipped loop 877:** `deploy/images/go/fixtures/laravel-go-app` (minimal `go.laravel.com v0.5.0` app with `go.mod`/`go.sum`, `/up`, `/`, `/fixture` reporting Go/framework/DB/migrations/events/failed-jobs/queue/cache/session/scheduler/env, SQLite-backed tests, framework + `fixture_events` migrations, `fixture:heartbeat` command and schedule); in-cluster git build, default `/usr/local/bin/app migrate --force`, `/up` HTTP/HTTPS 200, `/fixture` live DB/queue/cache reporting, logs, zero-downtime v1→v2 redeploy, rollback, scale-to-zero wake (13s); cleanup. | 2–3 |
 | 5 | **Queues and workers** | **Shipped loop 878:** Go queues default to `/usr/local/bin/app queue:work --queue=<name>` (explicit overrides win); worker Deployments inherit environment sizing, non-root/no-escalation, and 90 s grace; deploy/rollback run runtime-specific `queue:restart` as a best-effort one-shot Job (`/usr/local/bin/app queue:restart` for Go, `php artisan queue:restart` for PHP) so shared-cache workers exit after the current job; failed-jobs list works from the shared table and Go retry/retry-all exec `/usr/local/bin/app queue:retry <job_id>` in a running environment app pod (container selection skips sidecars; framework handles database/Redis/SQS payload and key layout); Redis purge also clears Go's companion queue keys; fixture dispatches `RecordFixtureEvent` and `FailFixtureEvent` via `/fixture/queue` and `/fixture/fail`; live with managed Postgres + managed Valkey verified queue processing, failure recording, retry, retry-all, depth/purge, and worker restart. | 2 |
-| 6 | **Scheduler and wake capture** | Default `/usr/local/bin/app schedule:run`; runtime-aware `schedule:run`/`schedule:list`/`schedule:work` commands; deploy-time `schedule:list --json` parser → `scheduleWakeTimes` (verify JSON schema; fallback parser if needed); operator sleeping-env wake at due UTC cron; fixture scheduled task and sleeping-env wake; `OnOneRunner`/`WithoutOverlapping` + `UseCache("database")` doctor guidance. | 2 |
+| 6 | **Scheduler and wake capture** | **Shipped loop 879:** Laravel Go defaults to `/usr/local/bin/app schedule:run` in the scheduler CronJob and `schedule:list` on API/dashboard commands; deploy capture uses runtime-aware commands (PHP `php artisan schedule:list`, Go `/usr/local/bin/app schedule:list --json`); `parse_schedule_list` accepts the verified framework JSON array of `{"expression": ...}` objects (tolerating console warning prefixes) with the PHP text-table fallback, feeding `scheduleWakeTimes`; operator sleeping-env wake at due UTC cron verified on the Go fixture (captured `["* * * * *"]`, CronJob heartbeat event, operator `waking sleeping environment for scheduled task`); Go doctor guidance names `UseCache("database")` + `CACHE_STORE=database` for `OnOneRunner`/`WithoutOverlapping`; fixture feature test for `schedule:run`. | 2 |
 | 7 | **Doctor rules + runtime summary** | Go-specific checks: missing/unsupported Go version, `APP_KEY`, `APP_DEBUG=true`, `SERVER_HOST` not `0.0.0.0`, `QUEUE_CONNECTION=database` with multiple replicas, `CACHE_STORE=memory` with scheduler locks, `FILESYSTEM_DISK=local` with uploads, `BROADCAST_CONNECTION=log` with Reverb attached, missing `go.laravel.com` dependency, package/lockfile build guidance; effective runtime summary on API/dashboard/CLI/MCP; negative fixtures; tests. | 1–2 |
 | 8 | **Previews and database branches** | Preview build from PR branch, preview env/secret inheritance, branch DB copy/refresh/drop + `DATABASE_URL`/aliases, host routing, PR comment/webhook flow, cleanup; stock fixture preview acceptance on kind. | 1–2 |
 | 9 | **Managed Reverb + WebSockets** | Reverb attachment runs `/usr/local/bin/app reverb:start` for `laravel-go`; inject `REVERB_*`/`PUSHER_*`/`VITE_REVERB_*`; fixture channel subscribe/ping/pong + publish/fan-out through gateway; single-process caveat documented. | 1–2 |
@@ -145,12 +146,18 @@ live kind verification where applicable. Estimated total: **~16–24 loops**.
    deploy/rollback, failed-jobs list/retry via control-plane exec, fixture
    queued job + failed job + retry; live with managed Valkey and Postgres~~
    Done loop 878.
-7. **Phase 6 (next):** scheduler and wake capture — default
-   `/usr/local/bin/app schedule:run`; runtime-aware `schedule:run`/`schedule:list`/`schedule:work`
-   commands; deploy-time `schedule:list --json` parser -> `scheduleWakeTimes`
-   (verify JSON schema; fallback parser if needed); operator sleeping-env wake
-   at due UTC cron; fixture scheduled task and sleeping-env wake;
-   `OnOneRunner`/`WithoutOverlapping` + `UseCache("database")` doctor guidance.
+7. ~~**Phase 6:** scheduler and wake capture — default
+   `/usr/local/bin/app schedule:run`; runtime-aware `schedule:list`; deploy-time
+   `schedule:list --json` parser -> `scheduleWakeTimes`; operator sleeping-env
+   wake at due UTC cron; fixture scheduled task and sleeping-env wake;
+   `OnOneRunner`/`WithoutOverlapping` + `UseCache("database")` doctor
+   guidance~~ Done loop 879.
+8. **Phase 7 (next):** doctor rules + runtime summary — Go-specific checks
+   (unsupported Go version, `APP_DEBUG=true`, `SERVER_HOST` not `0.0.0.0`,
+   `CACHE_STORE=memory` with scheduler locks, `FILESYSTEM_DISK=local` uploads,
+   `BROADCAST_CONNECTION=log` with Reverb attached, missing `go.laravel.com`
+   dependency, package/lockfile build guidance), effective runtime summary on
+   API/dashboard/CLI/MCP, negative fixtures, tests.
 
 ## 6. Decisions and risks
 
@@ -178,11 +185,14 @@ live kind verification where applicable. Estimated total: **~16–24 loops**.
   BuildKit secret. Go compiles to `/workspace/app` as uid 1000 and the
   generated runtime stage installs `/usr/local/bin/app` (the build stage
   cannot write `/usr/local/bin` as non-root).
-- **Scheduler JSON:** verify `schedule:list --json` shape on the pinned
-  framework version before writing the parser; keep a tolerant fallback for
-  `schedule:list -v` and record the cron expressions in `scheduleWakeTimes`.
-  Sub-minute tasks (`EveryTenSeconds`) do not map to 5-field cron; document
-  that they keep the process alive and cannot wake a sleeping environment.
+- **Scheduler JSON:** verified on the pinned framework version (`v0.5.0`):
+  `schedule:list --json` prints an array of objects with `expression`,
+  `command`, `description`, `next_due_date`, `timezone`, `has_mutex`,
+  `repeat_seconds`, `environments`, and `on_one_server`; the parser extracts
+  `expression` values (tolerating warning prefixes) and falls back to the
+  text-table/plain-row parser used for PHP. Sub-minute tasks (`EveryTenSeconds`)
+  keep the process alive and cannot wake a sleeping environment via 5-field
+  cron.
 - **`APP_KEY`:** Laravel Go uses `./app key:generate --show`; ensure the
   generic auto-APP_KEY path and missing-APP_KEY preflight work for
   `laravel-go` (do not assume PHP-only code paths).

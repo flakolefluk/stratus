@@ -238,6 +238,7 @@ def main() -> int:
     check("TestHealthAndIndexRespond" in feature, "Go fixture health/index test")
     check("TestFixtureReportsDatabaseQueueSchedulerAndEnv" in feature, "Go fixture reports test")
     check("TestHeartbeatCommandRecordsAnEvent" in feature, "Go fixture heartbeat test")
+    check("TestScheduleRunRunsHeartbeat" in feature, "Go fixture schedule:run test")
     check("TestQueueJobRecordsAnEvent" in feature, "Go fixture queue test")
     check("TestFailingJobIsRecordedAndRetried" in feature, "Go fixture failed-job retry test")
     check("TestVersionEndpointReportsGoAndFramework" in feature, "Go fixture version test")
@@ -246,6 +247,7 @@ def main() -> int:
     docs_plan = (ROOT / "docs" / "39-laravel-go-runtime-plan.md").read_text()
     check("deploy/images/go/fixtures/laravel-go-app" in docs_plan, "docs/39 references the Go fixture")
     check("Phase 4" in docs_plan, "docs/39 records Phase 4")
+    check("Phase 6" in docs_plan, "docs/39 records Phase 6")
 
     print("ok: go base image and fixture match runtime spec, workflow, local path, and release plumbing")
     return 0
