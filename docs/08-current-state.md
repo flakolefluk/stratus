@@ -1,38 +1,50 @@
 # Current state and session handoff
 
-> Snapshot: **2026-12-22** (loop 870). Local kind + live Hetzner host validation environment.
+> Snapshot: **2026-12-22** (loop 871). Local kind + live Hetzner host validation environment.
 > This file is the source of truth for resuming work after a context
 > compaction or a machine restart.
 >
-> **Compaction handoff:** loop 870 shipped cost-model refinements,
+> **Compaction handoff:** loop 871 published **`v0.3.0`** (annotated tag
+> `v0.3.0` on `43803db8`, Release workflow `51100214893` success, GitHub
+> Release with 7 assets, bundle verified offline, GHCR digests match) and
+> upgraded `stratus-acceptance` from published v0.2.0 to published v0.3.0
+> chart/images (Helm revision 16, migration applied, data/deployments/images/
+> webhook secret preserved; backup `/root/stratus-backup-20261222T154710Z.sql`).
+> `main` is clean (loop 871 release prep `3dd9e839` + Rust client regen
+> `43803db8`, plus docs follow-up). Loop 870 shipped cost-model refinements,
 > audit/usage export at scale + retention tiers, and refreshed the acceptance
-> host to published v0.2.0 digest-pinned chart/images; remaining v0.3 scope is
-> release prep. `main` is clean (loop 870 commit on top of `3f96b970`; CI
-> `51074400515` and Images `51074400700` green). **`v0.2.0` is released** —
-> annotated tag `v0.2.0` on `9157f9d2`, Release workflow `51055278907`
-> success, GitHub Release `https://github.com/flakolefluk/stratus/releases/tag/v0.2.0`
-> with 7 assets; bundle verified offline, GHCR digests match, `make
-> ghcr-rehearsal` passed. **Fresh-host PHP/Laravel acceptance on published
-> v0.2.0 passed** (loop 868) on a temporary Hetzner cpx32 host, and its three
-> findings are fixed (loop 869, commit `3f96b970`): build-time `.env` values
-> are quoted for Laravel dotenv; failed-jobs exec selects the database
-> container (skipping the exporter sidecar) and control-plane RBAC grants
-> `pods/exec` `get`; `stratus-build-cache` is a `pre-install` hook PVC with
-> resource-policy keep so `helm install --wait` no longer blocks. All
-> temporary servers/firewalls were deleted; the Hetzner account has only
-> `stratus-acceptance` running (original 3-rule firewall, no extra Primary
-> IPs/volumes/snapshots/networks; it still runs the verified pre-release
-> acceptance build `f08b7f2`; console/Siren production/preview 200). Local
-> disk ~5.1 GiB free; host root ~11 GiB free (72% used, node
-> `DiskPressure=False`); no preview build Jobs; local dev control-plane and
-> operator running against kind; `stratus-acceptance` now runs the published
-> v0.2.0 chart/images. Remaining v0.3 scope: release prep (version bump 0.3.0,
-> notes/CHANGELOG, CI, tag/Release — owner go-ahead). Blocked: public DNS-01
-> creds,
-> real-cloud metadata denial, upstream Reverb Redis presence, Terraform
-> provider release/listing, time-gated vulnerability exceptions. See **Fix
-> fresh-host PHP acceptance findings**, **Fresh-host PHP/Laravel acceptance**,
-> and **Next actions** below.
+> host to published v0.2.0. Fresh-host PHP/Laravel acceptance passed (loop
+> 868) and findings were fixed (loop 869). All temporary servers/firewalls
+> were deleted; only `stratus-acceptance` remains (now v0.3.0, console/Siren
+> 200, `/api/health` version `0.3.0`). Local disk ~5 GiB free; host root ~13
+> GiB free. v0.4 is not defined; remaining unblocked work is optional
+> follow-ups (upstream Reverb Redis presence, provider-specific external
+> DB/cache adapters). Blocked: public DNS-01 creds, real-cloud metadata
+> denial, upstream Reverb Redis presence, Terraform provider release/listing,
+> time-gated vulnerability exceptions. See **v0.3.0 release and acceptance
+> host upgrade**, **Cost model, scaled exports, and retention tiers**, and
+> **Next actions** below.
+
+## v0.3.0 release and acceptance host upgrade (2026-12-22, loop 871)
+
+- Release prep: bumped all first-party versions/default image tags to `0.3.0`;
+  added v0.3.0 release notes and v0.3 upgrade notes (retention-tier migration);
+  regenerated Rust API client; CI `51098346272` green on `43803db8`; offline
+  docs/chart/release/upgrade/dry-run/GHCR checks passed.
+- Published: annotated tag `v0.3.0` on `43803db8e531cc54ed5f07c8713eca9d3b85c960`;
+  Release workflow `51100214893` success; GitHub Release `Stratus 0.3.0` with
+  7 assets; bundle verified offline (SBOM 779 components, secret scan clean
+  over 768 files); GHCR `0.3.0` digests match manifest (chart `206e47c5…`,
+  control-plane `9941a61d…`, operator `c5386772…`, gateway `b5589425…`,
+  wake-proxy `ed99de5d…`, mcp `88b1d8a2…`).
+- Host upgrade: DB backup `/root/stratus-backup-20261222T154710Z.sql` (sha256
+  `b94c40d9…`), values backup `/root/stratus-values.yaml.bak-v030`; updated
+  `/root/stratus-values.yaml` to v0.3.0 digests; `helm upgrade` to published
+  chart `0.3.0` (digest `206e47c5…`, revision 16). Migration applied
+  `retention_tier`/`usage_retention_days`; webhook secret hash unchanged
+  (`ad3c3a4e…`); data preserved (1 app, 1 env, 13 deployments, 0 previews,
+  149 audit rows, 1 token); production still `siren:manual-25`; console
+  `/up` 200, `/api/health` version `0.3.0`, Siren `/`, `/feed`, `/up` 200.
 
 ## Cost model, scaled exports, and retention tiers (2026-12-22, loop 870)
 
@@ -370,8 +382,8 @@ build logs, cancel cleanup, and Siren acceptance. Details in `docs/07`;
    ghcr-rehearsal` verified; loop 867).
 4. ~~Fresh-host PHP validation on Hetzner (v0.3 preview)~~ Done loop 868;
    findings fixed loop 869; ~~cost-model refinements and audit/usage
-   export/retention tiers~~ done loop 870. Remaining v0.3 scope: release prep
-   (version bump 0.3.0, notes/CHANGELOG, CI, tag/Release — owner go-ahead).
+   export/retention tiers~~ done loop 870; ~~v0.3.0 release and acceptance host
+   upgrade~~ done loop 871. Next: define v0.4 scope if desired.
    Upstream Redis-backed Reverb presence; Siren PR #1 is still open with
    preview ready (`siren:manual-23`) — merge/close when desired (merge
    triggers the verified push deploy).
@@ -383,8 +395,9 @@ CI `51074400515` and Images `51074400700` green on `3f96b970`;
 `verify-release.py` passed on the v0.2.0 bundle; GHCR `0.2.0` digests match
 the manifest; `make ghcr-rehearsal` passed; fresh-host v0.2.0 PHP acceptance
 and fix verification recorded in loops 868-869; cost model, scaled exports,
-and retention tiers in loop 870; domain tests 64, control-plane tests 401,
-docs-check and chart-check green.
+and retention tiers in loop 870; v0.3.0 release workflow `51100214893` success
+and acceptance host upgraded in loop 871; domain tests 64, control-plane tests
+401, docs-check and chart-check green.
 
 ## BuildKit cache reuse fix (2026-12-21, loop 859)
 

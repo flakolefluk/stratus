@@ -15801,3 +15801,40 @@ these fixes: cost-model refinements and audit/usage export/retention tiers.
   Siren production `/`, `/feed`, `/up` 200, merged PR #1 preview gone (404).
   Root free ~8.7 GiB. Additional adapters and the upstream Reverb Redis
   prototype were not started.
+
+## v0.3.0 release and acceptance host upgrade (2026-12-22, loop 871)
+
+- **Release prep:** bumped first-party versions/default image tags to `0.3.0`
+  across Cargo manifests/locks, CLI/MCP/control-plane, OpenAPI + Rust client,
+  Helm charts/values/READMEs, k3s installer, dashboard fallback, and release/
+  install/rehearsal tests; added v0.3.0 release notes and v0.3 upgrade notes
+  (retention-tier migration), refreshed docs, and regenerated `CHANGELOG.md`.
+  CI `51098346272` green on `43803db8` (after regenerating the Rust API client
+  to match the new OpenAPI schema).
+- **Release published:** annotated tag `v0.3.0` on
+  `43803db8e531cc54ed5f07c8713eca9d3b85c960`; Release workflow `51100214893`
+  success; GitHub Release `https://github.com/flakolefluk/stratus/releases/tag/v0.3.0`
+  (`Stratus 0.3.0`, 7 assets, not draft/prerelease). Downloaded the bundle to
+  `/tmp/stratus-release-v0.3.0`; `scripts/verify-release.py --expect-version
+  0.3.0 --expect-tag v0.3.0 --expect-commit 43803db8…` passed (manifest,
+  SHA256SUMS, bundle 6 files, SBOM 779 components, secret scan clean over 768
+  files). GHCR `0.3.0` digests match the manifest: chart `206e47c5…`,
+  control-plane `9941a61d…`, operator `c5386772…`, gateway `b5589425…`,
+  wake-proxy `ed99de5d…`, mcp `88b1d8a2…`; base images `rust` `67152a1b…`,
+  `php-8.5-fpm` `ae7e55df…`, `php-8.5-octane` `6db0333d…`, `php-8.6-fpm`
+  `b6417d8b…`, `php-8.6-octane` `52ed3bd3…`.
+- **Acceptance host upgrade:** backed up the control-plane DB to
+  `/root/stratus-backup-20261222T154710Z.sql` (sha256 `b94c40d9…`) and values
+  to `/root/stratus-values.yaml.bak-v030`; updated `/root/stratus-values.yaml`
+  to v0.3.0 digests and ran `helm upgrade` to the published chart `0.3.0`
+  (pulled digest `206e47c5…`, revision 16). Migration init applied the new
+  organization columns (`retention_tier`, `usage_retention_days`); pods healthy
+  (control-plane + scheduler sidecar, operator leader Lease on the new pod,
+  gateway, MCP, Postgres, Valkey, registry, BuildKit); webhook secret hash
+  unchanged (`ad3c3a4e…`); data preserved (1 application, 1 environment, 13
+  deployments, 0 previews, 149 audit rows, 1 API token); production still runs
+  `siren:manual-25`; console `/up` 200, `/api/health` version `0.3.0`, Siren
+  `/`, `/feed`, `/up` 200; host root ~13 GiB free.
+- **Follow-ups:** v0.4 is not defined; blocked items remain upstream Reverb
+  Redis presence, public DNS-01 credentials, real-cloud metadata denial,
+  Terraform provider release/listing, and time-gated vulnerability exceptions.

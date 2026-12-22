@@ -5,6 +5,8 @@
 
 ## 2026-12-22
 
+- Regenerate Rust API client for v0.3.0 OpenAPI (43803db8)
+- Prepare v0.3.0 release (3dd9e839)
 - Record acceptance host refresh to published v0.2.0 (f251ea34)
 - Add cost model, scaled exports, and retention tiers (c290e6be)
 - Prepare compaction handoff after PHP acceptance fixes (e886f97a)
@@ -439,5 +441,3 @@
 - Require membership for the member directory (52fa2677)
 - Prepare the 514 handoff (834eadb4)
 - Check the helper scripts in local CI (92071081)
-- Sign the published chart with cosign (eaf3ff6f)
-- Add a local environment doctor (2756410e)

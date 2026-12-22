@@ -4,7 +4,9 @@
 
 **Stratus v0.3.0 — Second runtime** adds the Laravel PHP runtime, usage cost
 pricing, and scaled audit/usage exports with retention tiers. It builds on the
-published v0.2.0 line and verifies the **v0.2.0 → v0.3.0 upgrade path**.
+published v0.2.0 line and verifies the **v0.2.0 → v0.3.0 upgrade path**
+(published 2026-12-22, tag `v0.3.0` on `43803db8`, Release workflow
+`51100214893`).
 
 ### Highlights
 
@@ -18,6 +20,9 @@ published v0.2.0 line and verifies the **v0.2.0 → v0.3.0 upgrade path**.
   wake. Fresh-host PHP/Laravel acceptance on published v0.2.0 passed (loop
   868); its findings were fixed in loop 869 (build `.env` quoting, failed-jobs
   exec container + `pods/exec` RBAC, `helm --wait` build-cache hook PVC).
+- **Upgrade and host validation:** the acceptance host was upgraded in place
+  from published v0.2.0 to v0.3.0 with data, deployments, images, and webhook
+  secrets preserved; the retention-tier migration applied on rollout.
 - **Cost model:** opt-in micro-USD pricing for compute, scheduler, queue,
   database, cache, and API requests (`STRATUS_*_COST_MICROS_*`). Usage totals,
   per-application and per-environment reports, dashboard, CLI, CSVs, OpenAPI,

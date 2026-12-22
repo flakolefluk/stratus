@@ -2,9 +2,8 @@
 
 > Status-driven, not date-driven. Each item links to the loop that shipped it
 > where applicable. Blocked items need a decision, credentials, or hardware.
-> Last refreshed at loop 869 (2026-12-22) after the v0.1.0 release, the
-> published v0.1.0 → v0.2 upgrade rehearsals (kind + real host), and the
-> multi-node/HA validation.
+> Last refreshed at loop 871 (2026-12-22) after the v0.1.0, v0.2.0, and
+> v0.3.0 releases and the acceptance host upgrade.
 
 ## v0.1 — Laravel Rust, self-hosted (released 2026-12-22)
 
@@ -150,8 +149,15 @@ and multi-node/HA validation passed.
   loop 870: per-organization usage + audit exports with batched audit reads
   and S3 multipart uploads; `standard`/`extended`/`compliance` retention tiers
   plus audit/usage overrides with tier-aware pruning.
-- v0.3 release prep (version bump 0.3.0, release notes/CHANGELOG, CI, tag/
-  Release — owner go-ahead).
+- ~~v0.3 release prep and release.~~ Done loop 871: version bump, release
+  notes/CHANGELOG, CI `51098346272` green, annotated tag `v0.3.0` on
+  `43803db8`, Release workflow `51100214893` success, bundle verified, GHCR
+  digests match, acceptance host upgraded from v0.2.0 with data preserved.
+
+**Release status:** **`v0.3.0` released 2026-12-22** (annotated tag `v0.3.0`
+on `43803db8`, Release workflow `51100214893` success, GitHub Release with 7
+assets; bundle verified offline, GHCR digests match; acceptance host upgraded
+to revision 16 with data preserved).
 
 ## v1.0 — stable contracts
 

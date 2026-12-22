@@ -19,7 +19,7 @@
 |---|---|---|---|
 | **v0.1 / M1** | Siren deploys from GitHub to a real VPS | **Released:** `v0.1.0` tagged and published 2026-12-22 (cold install, TLS, Siren, previews, MCP, backups, agent approvals verified live; signed digest-pinned chart/images; kind + second-host v0.1 → v0.2 upgrade rehearsals passed) | none; custom-domain DNS-01 optional |
 | **v0.2** | ship it to a stranger | **Released:** `v0.2.0` tagged and published 2026-12-22 (release prep + HA/leader-election commit; kind + real-host upgrade rehearsals and multi-node/HA validation passed; bundle verified, GHCR digests match, `make ghcr-rehearsal` passed) | none |
-| **v0.3** | PHP/Laravel preview + agent fleet | PHP/Laravel fresh-host acceptance passed on published v0.2.0 (loop 868) and findings fixed (loop 869); cost model and audit/usage export + retention tiers done (loop 870); remaining scope: v0.3 release prep | none; v0.3 release not started |
+| **v0.3** | PHP/Laravel preview + agent fleet | **Released:** `v0.3.0` tagged and published 2026-12-22 (tag `v0.3.0` on `43803db8`, Release workflow `51100214893`; PHP/Laravel runtime + fresh-host acceptance/fixes, cost model, audit/usage exports + retention tiers, acceptance host upgraded with data preserved) | none |
 | **v1.0** | multi-target parity | shared Reverb presence, real-cloud metadata denial test, real DNS-01 provider proof | upstream crate, real host, DNS creds |
 
 **Real-host status:** Stratus ran the complete v0.1.0 acceptance on a real
@@ -212,9 +212,8 @@ adapters and a dedicated MySQL operator are not built.
    `9157f9d2`, Release workflow `51055278907`, bundle + GHCR digests +
    `make ghcr-rehearsal` verified). ~~Fresh-host PHP acceptance~~ Done loop 868.
 2. ~~Fix fresh-host PHP findings~~ Done loop 869. ~~Cost model refinements and
-   audit/usage export/retention tiers~~ Done loop 870. Next: v0.3 release prep
-   (version bump 0.3.0, release notes/CHANGELOG, CI, tag/Release — owner
-   go-ahead).
+   audit/usage export/retention tiers~~ Done loop 870. ~~v0.3.0 release and
+   acceptance host upgrade~~ Done loop 871. Next: define v0.4 scope if desired.
 3. **Owner domain + DNS credentials** → public DNS-01/custom-domain proof.
 4. **Upstream Reverb presence** (or contribute Redis-backed presence) for
    horizontal WebSockets.

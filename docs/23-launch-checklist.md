@@ -15,7 +15,7 @@
   `ghcr.io/flakolefluk/stratus/*` with SBOM/secret-scan artifacts and keyless
   attestations; the chart publishes unique `<chart>-dev.g<sha>` prereleases
   (loop 826/827/829, ADR-0008). Publishing and release procedures are
-  documented in `docs/38-releasing-and-publishing.md`; `v0.1.0` and `v0.2.0` are released.
+  documented in `docs/38-releasing-and-publishing.md`; `v0.1.0`, `v0.2.0`, and `v0.3.0` are released.
   Manual dispatch of `images.yml` supports `images=<targets>` and
   `force_all=true` so recovery rebuilds only what is needed (loop 842).
   Optional base-image digest pinning reads `release.base_images` from a
@@ -240,6 +240,7 @@
 - [x] Record the acceptance run in `docs/07` (loop 856).
 - [x] Freeze/tag `v0.1.0` and publish the GitHub Release — owner approved 2026-12-22; tag `v0.1.0` on `82a0acf`, Release workflow `50945452319` success, release bundle verified, GHCR rehearsal passed.
 - [x] Freeze/tag `v0.2.0` and publish the GitHub Release — owner approved 2026-12-22; tag `v0.2.0` on `9157f9d2`, Release workflow `51055278907` success, release bundle verified offline, GHCR `0.2.0` digests match the manifest, `make ghcr-rehearsal` passed (loop 867).
+- [x] Freeze/tag `v0.3.0` and publish the GitHub Release — owner approved 2026-12-22; tag `v0.3.0` on `43803db8`, Release workflow `51100214893` success, GitHub Release with 7 assets, release bundle verified offline, GHCR `0.3.0` digests match the manifest, acceptance host upgraded from v0.2.0 with data preserved (loop 871).
 
 ## Known non-blockers
 
