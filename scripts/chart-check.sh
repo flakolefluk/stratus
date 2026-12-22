@@ -40,7 +40,7 @@ docs = YAML.load_stream(File.read(ARGV[0])).compact
 deployments = docs.select { |d| d.is_a?(Hash) && d["kind"] == "Deployment" }.to_h { |d| [d.dig("metadata", "name"), d] }
 mcp = deployments["stratus-mcp"] or raise "missing stratus-mcp Deployment"
 image = mcp.dig("spec", "template", "spec", "containers", 0, "image")
-raise "mcp default image wrong: #{image.inspect}" unless image == "ghcr.io/flakolefluk/stratus/mcp:0.1.0"
+raise "mcp default image wrong: #{image.inspect}" unless image == "ghcr.io/flakolefluk/stratus/mcp:0.2.0"
 service = docs.find { |d| d.is_a?(Hash) && d["kind"] == "Service" && d.dig("metadata", "name") == "stratus-mcp" }
 raise "missing stratus-mcp Service" unless service
 ingress = docs.find { |d| d.is_a?(Hash) && d["kind"] == "Ingress" && d.dig("metadata", "name") == "stratus-console" }
@@ -275,7 +275,7 @@ expected.each do |name, image|
   spec = deployment.dig("spec", "template", "spec") || {}
   images = ((spec["containers"] || []) + (spec["initContainers"] || [])).map { |c| c["image"] }
   raise "#{name}: expected only #{image}, got #{images.inspect}" unless images == [image] || (name == "stratus-control-plane" && images == [image, image, image])
-  raise "#{name}: still references a tag" if images.any? { |i| i.include?(":0.1.0") }
+  raise "#{name}: still references a tag" if images.any? { |i| i.include?(":0.2.0") }
 end
 operator_env = deployments.fetch("stratus-operator").dig("spec", "template", "spec", "containers", 0, "env") || []
 wake = operator_env.find { |e| e["name"] == "STRATUS_WAKE_PROXY_IMAGE" }

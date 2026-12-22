@@ -509,18 +509,18 @@ def main() -> int:
         conflict.unlink()
 
     tag_result = subprocess.run(
-        [sys.executable, str(VERIFY_RELEASE_TAG), "--tag", "v0.1.0", "--chart", str(ROOT / "deploy/helm/stratus/Chart.yaml")],
+        [sys.executable, str(VERIFY_RELEASE_TAG), "--tag", "v0.2.0", "--chart", str(ROOT / "deploy/helm/stratus/Chart.yaml")],
         cwd=ROOT,
         text=True,
         capture_output=True,
     )
-    check(tag_result.returncode == 0, f"verify-release-tag should accept v0.1.0: {tag_result.stderr}")
-    check(tag_result.stdout.strip() == "0.1.0", f"unexpected release version output: {tag_result.stdout!r}")
+    check(tag_result.returncode == 0, f"verify-release-tag should accept v0.2.0: {tag_result.stderr}")
+    check(tag_result.stdout.strip() == "0.2.0", f"unexpected release version output: {tag_result.stdout!r}")
     with tempfile.TemporaryDirectory() as tmp:
         chart = pathlib.Path(tmp) / "Chart.yaml"
-        chart.write_text('apiVersion: v2\nversion: 0.1.0\n')
+        chart.write_text('apiVersion: v2\nversion: 0.2.0\n')
         mismatch = subprocess.run(
-            [sys.executable, str(VERIFY_RELEASE_TAG), "--tag", "v0.2.0", "--chart", str(chart)],
+            [sys.executable, str(VERIFY_RELEASE_TAG), "--tag", "v0.3.0", "--chart", str(chart)],
             cwd=ROOT,
             text=True,
             capture_output=True,
@@ -681,8 +681,8 @@ def main() -> int:
         result = run_script(CHART_SIGN, [], env)
         check(result.returncode == 0, f"chart-sign key failed: {result.stderr}")
         calls = log.read_text().splitlines()
-        check(f"{stub} sign --key {key} --yes --tlog-upload=false --allow-insecure-registry 127.0.0.1:5050/stratus/stratus:0.1.0" == calls[0], f"unexpected chart key sign args: {calls[0]}")
-        check(f"{stub} verify --key {public} --insecure-ignore-tlog=true --allow-insecure-registry 127.0.0.1:5050/stratus/stratus:0.1.0" == calls[1], f"unexpected chart key verify args: {calls[1]}")
+        check(f"{stub} sign --key {key} --yes --tlog-upload=false --allow-insecure-registry 127.0.0.1:5050/stratus/stratus:0.2.0" == calls[0], f"unexpected chart key sign args: {calls[0]}")
+        check(f"{stub} verify --key {public} --insecure-ignore-tlog=true --allow-insecure-registry 127.0.0.1:5050/stratus/stratus:0.2.0" == calls[1], f"unexpected chart key verify args: {calls[1]}")
 
         # assemble-release.sh verifies release images/chart with the release
         # identity, verifies main-published base images with the main identity,

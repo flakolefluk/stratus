@@ -3,8 +3,16 @@
 > Generated from the git history (most recent 400 commits). Loop numbers
 > appear in `docs/07-m1-cluster-validation.md`; the handoff is in `docs/08`.
 
+## 2026-12-22
+
+- Refresh roadmap and gap inventory after v0.1.0 release (c28360e)
+- Run upgrade rehearsal against published v0.1.0 chart (da2e022)
+
 ## 2026-12-21
 
+- Prepare compaction handoff after v0.1.0 release (36b7079)
+- Record v0.1.0 release verification and fix GHCR rehearsal for auth-required release (812f1a7)
+- Prepare v0.1.0 release (82a0acf)
 - Fix push deploy note and refresh current state snapshot (e33d7fe)
 - Record push deploy verification in current state (4035922)
 - Verify GitHub push deploy live and refresh gap inventory (d8be190)
@@ -433,8 +441,3 @@
 - Document the typed SDK models (371c880)
 - Generate typed Rust models for SDK response schemas (45b1443)
 - Fix the CI lint findings and keep the local target lean (ad7afa9)
-- Add a local CI runner and format the generated client (2d5b502)
-- Record the CI billing block (85afa8a)
-- Prepare the 505 handoff (72850fb)
-- Require audit:read for audit log access (057feb8)
-- Generate a CycloneDX SBOM from every lockfile (0e28d24)

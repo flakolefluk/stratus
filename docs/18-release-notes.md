@@ -1,5 +1,79 @@
 # Release notes
 
+## v0.2.0 — 2026-12-22
+
+**Stratus v0.2.0 — Real environment** is the second tagged release. It
+consolidates the v0.2 scope (workers/queues, scheduler, managed
+Postgres/Valkey, env/secrets, S3, health/rollback, deploy hooks/webhooks,
+native previews, backups/restore, signed multi-arch images/chart, bundled
+Zot/BuildKit) into the release line and verifies the published
+**v0.1.0 → v0.2.0 upgrade path**.
+
+### Highlights
+
+- **Release and upgrade engineering:** published `v0.1.0` OCI chart + release
+  images resolve by digest and verify keyless; the upgrade rehearsal backs up
+  and restores the control-plane database, checks sealed keys/org secrets/data
+  survive, verifies the no-op migration path, rolls back, and simulates a
+  pending migration (forward-only rollback) on kind. `scripts/rehearse-upgrade.sh`
+  defaults to the published v0.1.0 source; offline coverage added.
+- **Preview and Git flow refinements:** native PR preview builds, deploy-on-push
+  for matching environment branches (live-verified), automatic GitHub webhook
+  registration (`stratus previews-setup`), PR preview comments with
+  URL/status/commit updates, fork-PR safety gate, preview database branches,
+  TTL cleanup.
+- **Build performance and disk safety:** Laravel Rust Cargo `build-dir`
+  (`/usr/local/cargo/build`) is cached, buildkitd GC is capped, and old layer
+  snapshots are pruned after each cached build (`buildctl prune --keep-storage`)
+  with configurable `build.cache.maxMb` (default 5000 MB) and a six-hourly
+  safety prune. Warm preview builds are ~2 minutes on the acceptance host
+  (cold ~15 minutes).
+- **Real-host acceptance (Hetzner CX23, 2 vCPU / 4 GB, k3s):** one-command
+  install, public Let's Encrypt TLS, Siren production with managed
+  Postgres/Valkey/queue/Reverb, backups/restore, agent approvals and signed
+  webhooks/page, remote MCP profiles, live build logs, doctor 0 blockers /
+  0 warnings.
+
+### Upgrade from v0.1.0
+
+No new database migrations are required for v0.2.0. Follow
+`docs/28-upgrade-guide.md`:
+
+```sh
+./scripts/backup-control-plane.sh backup
+kubectl apply --server-side --force-conflicts -f deploy/helm/stratus/crds/stratus.yaml
+helm upgrade stratus oci://ghcr.io/flakolefluk/stratus/charts/stratus \
+  --version 0.2.0 -n stratus-system -f my-values.yaml --atomic --timeout 10m
+```
+
+Pin the v0.2.0 chart/images by digest from `release-manifest.json` and verify
+signatures with `scripts/cosign-release.sh verify`/`verify-sbom` (release
+workflow identity `release.yml@refs/tags/v0.2.0`). The chart preserves
+`APP_KEY`/`STRATUS_SECRET_KEY` across upgrades; keep `controlPlane.replicas=1`
+until the migrate init container finishes.
+
+### Compatibility and known limitations
+
+- **Runtime:** Laravel Rust only; Laravel PHP (FPM/Octane, PHP 8.5/8.6) remains
+  a v0.3 preview.
+- **HA / multi-node:** single-node validation is complete; second-host upgrade
+  rehearsal and multi-node/HA validation (extra nodes, Postgres HA operator
+  choice, operator leader election) remain blocked on a second host and a
+  Postgres HA operator decision. Shared Reverb presence across replicas stays
+  pinned to one pod until upstream Redis-backed presence lands. Use external
+  managed MySQL for MySQL HA.
+- **Custom domains:** public ACME HTTP-01 works on wildcard `sslip.io` hosts;
+  DNS-01 against a real provider needs domain + DNS credentials.
+- **Supply chain exceptions:** 24 documented vulnerability exceptions remain
+  until 2027-03-18 (22 npm-bundled `tar@7.5.22` advisories and trixie-unfixed
+  `libxml2`/`linux-libc-dev`); see `docs/38`.
+- **Terraform provider:** resources and release workflow are shipped; the
+  provider release workflow and registry listing have not been run yet.
+- **Hardware note:** 8 GB RAM is recommended for cold Laravel Rust builds;
+  warm builds reuse the BuildKit cache.
+
+---
+
 ## v0.1.0 — 2026-12-22
 
 **Stratus v0.1.0** is the first tagged release: a self-hosted, open-source

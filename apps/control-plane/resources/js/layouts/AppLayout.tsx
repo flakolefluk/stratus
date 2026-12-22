@@ -180,7 +180,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
                             <span className="app-status-dot" />
                             Control plane
                         </span>
-                        <span>v{props.version ?? '0.1.0'}</span>
+                        <span>v{props.version ?? '0.2.0'}</span>
                     </div>
                     <div className="app-sidebar-actions">
                         <a className="app-sidebar-action" href="/docs" title="API documentation">

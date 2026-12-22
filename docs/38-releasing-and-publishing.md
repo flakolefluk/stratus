@@ -1,10 +1,11 @@
 # Releasing and publishing
 
-> **Status:** v0.1.0 is the first tagged release. `main` publishes
-> development artifacts to GHCR; semantic version tags are immutable release
-> artifacts. `.github/workflows/release.yml` implements the tag-triggered
-> release workflow. This document records how publishing works, how to consume
-> and verify artifacts, and the release procedure.
+> **Status:** v0.1.0 was the first tagged release (2026-12-22); v0.2.0 is the
+> current release candidate (release commit prepared, tag/release pending).
+> `main` publishes development artifacts to GHCR; semantic version tags are
+> immutable release artifacts. `.github/workflows/release.yml` implements the
+> tag-triggered release workflow. This document records how publishing works,
+> how to consume and verify artifacts, and the release procedure.
 
 Related docs: [`docs/12-first-install.md`](12-first-install.md) for installing
 a cluster, [`docs/18-release-notes.md`](18-release-notes.md) for release

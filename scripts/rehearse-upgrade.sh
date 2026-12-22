@@ -42,6 +42,7 @@ PORT="${STRATUS_UPGRADE_PORT:-18011}"
 PG_URL="${STRATUS_UPGRADE_PG_URL:-postgres://postgres:postgres@stratus-postgres.default.svc.cluster.local:5432/${DATABASE}?sslmode=disable}"
 VALKEY_URL="${STRATUS_UPGRADE_REDIS_URL:-redis://stratus-valkey.default.svc.cluster.local:6379}"
 V02_TAG="${STRATUS_UPGRADE_V02_TAG:-v0.2}"
+V02_VERSION="${STRATUS_UPGRADE_V02_VERSION:-0.2.0}"
 V01_SOURCE="${STRATUS_UPGRADE_V01_SOURCE:-published}"
 V01_VERSION="${STRATUS_UPGRADE_V01_VERSION:-0.1.0}"
 GHCR_REGISTRY="${STRATUS_GHCR_REGISTRY:-ghcr.io/flakolefluk/stratus}"
@@ -262,14 +263,14 @@ else
   V01_CHART_REF="$V01_CHART"
 fi
 
-cp -R "$V01_CHART" "$TMP/chart-0.2.0"
+cp -R "$V01_CHART" "$TMP/chart-${V02_VERSION}"
 sed -i.bak \
-  -e 's/^version: 0\.1\.0$/version: 0.2.0/' \
-  -e 's/^appVersion: "0\.1\.0"$/appVersion: "0.2.0"/' \
-  "$TMP/chart-0.2.0/Chart.yaml"
-rm -f "$TMP/chart-0.2.0/Chart.yaml.bak"
-grep -q '^version: 0.2.0$' "$TMP/chart-0.2.0/Chart.yaml" || fail "could not bump chart version"
-V02_CHART="$TMP/chart-0.2.0"
+  -e "s/^version: .*/version: ${V02_VERSION}/" \
+  -e "s/^appVersion: .*/appVersion: \"${V02_VERSION}\"/" \
+  "$TMP/chart-${V02_VERSION}/Chart.yaml"
+rm -f "$TMP/chart-${V02_VERSION}/Chart.yaml.bak"
+grep -q "^version: ${V02_VERSION}$" "$TMP/chart-${V02_VERSION}/Chart.yaml" || fail "could not set chart version ${V02_VERSION}"
+V02_CHART="$TMP/chart-${V02_VERSION}"
 
 write_values() {
   local file="$1" mode="$2" tag="$3"

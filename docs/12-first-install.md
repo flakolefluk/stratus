@@ -101,7 +101,7 @@ the optional prerequisites; `STRATUS_PREFLIGHT_STRICT=1` makes them fatal.
 After k3s, `deploy/install/k3s.sh` installs CNPG, cert-manager, runs preflight,
 and installs the chart. The installer defaults to the published GHCR images
 (`ghcr.io/flakolefluk/stratus/{control-plane,operator,gateway,wake-proxy,mcp}`);
-the chart's default tag is `0.1.0` for the v0.1.0 release; for development
+the chart's default tag is `0.2.0` for the v0.2.0 release; for development
 `main` builds pass a `sha-<full commit SHA>` tag or the five digest env vars
 (`STRATUS_IMAGE_DIGEST`,
 `STRATUS_OPERATOR_IMAGE_DIGEST`, `STRATUS_GATEWAY_IMAGE_DIGEST`,
@@ -139,8 +139,8 @@ required; an empty value would disable the console login.
 Official images are published by the `Images` workflow to
 `ghcr.io/flakolefluk/stratus/{control-plane,operator,gateway,wake-proxy,mcp}`
 (tags: moving dev alias `main` and immutable `sha-<full commit SHA>`; version
-tags such as `0.1.0` are reserved for tagged releases published by the tag
-`Release` workflow and none have been published yet) along with the base images
+tags such as `0.2.0` are reserved for tagged releases published by the tag
+`Release` workflow) along with the base images
 `ghcr.io/flakolefluk/stratus/rust:1.100-trixie` and
 `ghcr.io/flakolefluk/stratus/php:{8.5,8.6}-{fpm,octane}-trixie`. The chart
 defaults to these repositories; override the tag/digest for a mirror, a
@@ -150,12 +150,12 @@ For a local build or mirror, build and push the five images and point the
 chart at them:
 
 ```sh
-docker build -f apps/control-plane/Dockerfile -t registry.example.com/stratus/control-plane:0.1.0 .
-docker build -f services/operator/Dockerfile    -t registry.example.com/stratus/operator:0.1.0 .
-docker build -f services/gateway/Dockerfile     -t registry.example.com/stratus/gateway:0.1.0 .
-docker build -f services/wake-proxy/Dockerfile  -t registry.example.com/stratus/wake-proxy:0.1.0 .
-docker build -f apps/mcp/Dockerfile             -t registry.example.com/stratus/mcp:0.1.0 .
-docker push registry.example.com/stratus/control-plane:0.1.0
+docker build -f apps/control-plane/Dockerfile -t registry.example.com/stratus/control-plane:0.2.0 .
+docker build -f services/operator/Dockerfile    -t registry.example.com/stratus/operator:0.2.0 .
+docker build -f services/gateway/Dockerfile     -t registry.example.com/stratus/gateway:0.2.0 .
+docker build -f services/wake-proxy/Dockerfile  -t registry.example.com/stratus/wake-proxy:0.2.0 .
+docker build -f apps/mcp/Dockerfile             -t registry.example.com/stratus/mcp:0.2.0 .
+docker push registry.example.com/stratus/control-plane:0.2.0
 # ...push the other four
 ```
 
@@ -212,8 +212,8 @@ The `Images` workflow also publishes the Helm chart to
 `oci://ghcr.io/flakolefluk/stratus/charts/stratus` on chart/release changes
 (or `workflow_dispatch`) as a unique dev prerelease
 `<chart-version>-dev.g<full commit SHA>` (for example
-`0.1.0-dev.g<sha>`), signing it keyless with cosign. Version `0.1.0` is the
-first tagged release; for a development chart use the unique dev prerelease.
+`0.2.0-dev.g<sha>`), signing it keyless with cosign. Version `0.2.0` is the
+current release; for a development chart use the unique dev prerelease.
 Or publish your own copy with `make chart-publish` (after
 `helm registry login ghcr.io` with `packages:write`) and install it with its
 version or digest:
@@ -221,7 +221,7 @@ version or digest:
 ```sh
 make chart-publish
 helm upgrade --install stratus oci://ghcr.io/flakolefluk/stratus/charts/stratus \
-  --version 0.1.0-dev.g<full-commit-sha> --namespace stratus-system --create-namespace ...
+  --version 0.2.0-dev.g<full-commit-sha> --namespace stratus-system --create-namespace ...
 ```
 
 Verify keyless signatures before installing. The `Images` workflow signs every
@@ -456,10 +456,10 @@ being retired.
 Build and inspect the documentation for the chart version locally:
 
 ```sh
-make docs-site     # writes dist/docs/0.1.0/ and dist/stratus-docs-0.1.0.tar.gz
+make docs-site     # writes dist/docs/0.2.0/ and dist/stratus-docs-0.2.0.tar.gz
 make docs-check    # offline tests + link/anchor/determinism check
 python3 -m http.server 8090 --bind 127.0.0.1 -d dist/docs
-# open http://127.0.0.1:8090/0.1.0/ and /0.1.0/changelog.html
+# open http://127.0.0.1:8090/0.2.0/ and /0.2.0/changelog.html
 ```
 
 `chart-publish.sh` builds the same archive and attaches it to the release

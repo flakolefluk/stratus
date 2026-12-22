@@ -108,19 +108,20 @@ release images from GHCR, verifies their keyless release-workflow signatures,
 and installs the chart digest-pinned in a probe namespace with auth disabled
 only for the throwaway probe. It seeds an
 organization/application/token/org secret, backs up and restores the database,
-upgrades a temporary 0.2.0 chart copy built from the current repository with
-the published images retagged `v0.2`, verifies the migrate init container
-(`No pending migrations found.`), keys, and data, rolls back, then repeats with
-one simulated pending migration and verifies that rollback leaves the migrated
-schema in place. It cleans up its release, namespace, databases, and image tags
-on exit.
+upgrades the current repository chart (`0.2.0`; override with
+`STRATUS_UPGRADE_V02_VERSION`) with the published images retagged `v0.2`,
+verifies the migrate init container (`No pending migrations found.`), keys,
+and data, rolls back, then repeats with one simulated pending migration and
+verifies that rollback leaves the migrated schema in place. It cleans up its
+release, namespace, databases, and image tags on exit. v0.2.0 adds no new
+migrations, so the no-op path is the expected production upgrade path.
 
 Use `STRATUS_UPGRADE_V01_SOURCE=local` to install the repository chart with
 kind `stratus/*:local` images instead (offline/local-image path).
 `STRATUS_UPGRADE_VERIFY_SIGNATURES=0` skips cosign verification for pre-signing
 probes. The rehearsal reuses the same image content for both chart revisions
 and simulates one pending migration; build current Linux images before
-rehearsing a full migration jump for a real v0.2.0 release. Offline coverage:
+rehearsing a full migration jump for a future release. Offline coverage:
 `scripts/test-upgrade-rehearsal.py`.
 
 ## 6. Upgrading agents
