@@ -15348,3 +15348,27 @@ dependency graph and the build-dir ended up in the image layer.
     `build.cache.maxMb: 5000` then set and verified in `stratus-config`),
     preview `/` returned 200 (`Siren Demo status`), and PR #1 comment updated
     to `Status: ready · cdd43ca`.
+
+
+### GitHub push -> production deploy live verification and docs refresh (2026-12-22, loop 860)
+
+- Cloned production into a temporary environment `push-deploy-test`
+  (`push-deploy.apps.49-12-105-22.sslip.io`, branch patched to
+  `test/stratus-push-deploy`, `APP_URL` patched, secrets copied) and pushed
+  empty commit `0ded916` to a new `test/stratus-push-deploy` branch. GitHub
+  delivered the `push` webhook (`status=OK`, HTTP `200`); Stratus matched the
+  environment and created deployment 24 for commit `0ded916`, built
+  `siren:manual-24`, and rolled it out (`succeeded`, rollout `complete`).
+  `https://push-deploy.apps.49-12-105-22.sslip.io/up` and `/` both returned
+  `200`. The build was cold because the six-hourly cache safety prune had just
+  run at 00:00 UTC with the cache over the new 5000 MB limit; after the build
+  the per-build prune left the cache at ~4.4 GiB (under limit).
+- Cleanup: `DELETE /api/environments/push-deploy-test` returned `204`; deleted
+  the remote/local test branch. Verified only `production` and `siren-pr-1`
+  environments remain, with no push-deploy pods/services/deployments/certs/
+  secrets and no build Jobs; node `DiskPressure=False`, host root ~6.5 GiB
+  free.
+- Docs housekeeping: refreshed `docs/10-feature-gap-inventory.md` (snapshot
+  loop 859, real-host acceptance/MCP marked Done, remaining v0.1 gate is owner
+  release approval, blocked table trimmed) and the UI note in
+  `docs/23-launch-checklist.md`.

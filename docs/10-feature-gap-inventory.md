@@ -1,7 +1,7 @@
 # Feature gap inventory — distance to feature complete
 
-> Snapshot at **loop 855 (2026-12-21)**, status-verified against the tree and
-> live kind validation. `docs/08-current-state.md` is the authoritative handoff
+> Snapshot at **loop 859 (2026-12-22)**, status-verified against the tree,
+> live kind validation, and the Hetzner real-host acceptance run. `docs/08-current-state.md` is the authoritative handoff
 > and `docs/23-launch-checklist.md` is the release gate checklist.
 >
 > - **Done** — shipped, tested, verified (kind unless noted).
@@ -14,19 +14,20 @@
 
 | Target | Meaning | Remaining surface | Blocker |
 |---|---|---|---|
-| **v0.1 / M1** | Siren deploys from GitHub to a real VPS | cold-install acceptance, public TLS/DNS, fresh-host remote MCP E2E, owner-tagged `v0.1.0` | host + domain/DNS + owner approval |
+| **v0.1 / M1** | Siren deploys from GitHub to a real VPS | owner-tagged `v0.1.0` (cold install, TLS, Siren, previews, MCP, backups, agent approvals all verified live) | owner approval; custom-domain DNS-01 optional |
 | **v0.3** | PHP/Laravel preview + agent fleet | no known code gaps; PHP runtime preview and fleet surface shipped and exercised on kind | fresh-host PHP validation rides v0.1 |
 | **v1.0** | multi-target parity | multi-node Postgres HA validation, shared Reverb presence, real-cloud metadata denial test, real DNS-01 provider proof | hardware, upstream crate, real host, DNS creds |
 
-**Structural gap:** Stratus still has never run on a real cloud host that
-isn't this Mac. Every local acceptance loop (install, CNPG, Zot, BuildKit,
-Siren, PHP fixtures, DR drill, agent fleet) is green on kind, and loop 854
-rehearsed the one-command installer on a fresh Ubuntu 24.04 VM with published
-GHCR digests and fixed six fresh-host bugs (CNPG server-side apply, BuildKit
-AppArmor, console certificate issuer, gateway Service/Traefik edge routing,
-gateway TLS, installer rollout waits). The first real-host install with public
-DNS/ACME is the remaining v0.1 gate. Everything else in this file is either a bounded
-follow-up or explicitly blocked.
+**Real-host status:** Stratus runs on a real Hetzner CX23 VPS
+(`stratus-acceptance`, `49.12.105.22`) with public Let's Encrypt TLS, Siren
+production, managed Postgres/Valkey/queue/Reverb, native PR preview builds
+with automatic GitHub webhooks and PR comments, BuildKit cache reuse (~2 min
+warm builds), backups/restore, agent approvals/webhooks, and remote MCP.
+Loops 855-859 verified the full cold-install acceptance and fixed the
+fresh-host/preview/cache issues. The remaining v0.1 gate is owner approval to
+freeze and publish `v0.1.0`; optional public DNS-01 on the owner's domain is
+still blocked on domain/DNS credentials. Everything else in this file is
+either a bounded follow-up or explicitly blocked.
 
 ---
 
@@ -37,11 +38,11 @@ on a 2 vCPU / 4 GB VPS in < 10 min".
 
 | # | Gap | Status | Evidence / next action |
 |---|---|---|---|
-| 1 | **Real-host cold install** | **In progress — real host running** | Loop 855 installed on Hetzner CX23 (`49.12.105.22`) in 82s with published GHCR digests, 8/8 pods, and a public **Let's Encrypt** console certificate via ACME HTTP-01 on `console.apps.49-12-105-22.sslip.io`; login/dashboard/health/MCP 401 verified publicly. Remaining acceptance: connect private Siren GitHub repo, deploy Siren + managed resources/preview/backup-restore/agent approval/webhooks; optionally switch to owner domain. Record final run in `docs/07`. |
-| 2 | **Public TLS + DNS** | **Blocked — domain/DNS** | Internal CA (`stratus-ca`) and chart-managed cert-manager issuer (ACME with DNS-01 rendering) are verified on kind; Let's Encrypt/public DNS-01 needs a real domain and provider credentials. Live probe: custom-domain HTTP→HTTPS, `forceHttps`, apex/`www.` SANs, cert rotation. |
+| 1 | **Real-host cold install** | **Done** | Loop 855 installed on Hetzner CX23 (`49.12.105.22`) in 82s with published GHCR digests and a public **Let's Encrypt** console certificate via ACME HTTP-01; loop 856 verified auth, operator/RBAC, scheduler, cert backfill, backups/restore, Reverb, previews, agent approvals, MCP, live logs, and Siren; loops 857-859 added native PR previews/deploy-on-push, automatic GitHub webhooks/comments, and BuildKit cache reuse (~2 min warm builds). Details in `docs/07`; `docs/23` gates ticked except the release tag. |
+| 2 | **Public TLS + DNS** | **Blocked — domain/DNS** | Internal CA (`stratus-ca`), ACME HTTP-01 on `sslip.io` with Let's Encrypt, and chart-managed cert-manager issuer (ACME with DNS-01 rendering) are verified; public DNS-01 on the owner's domain needs domain + provider credentials. Live probe: custom-domain HTTP→HTTPS, `forceHttps`, apex/`www.` SANs, cert rotation. |
 | 3 | **First `v0.1.0` tag / GitHub Release** | **Blocked — owner approval** | Publishing, native amd64/arm64 builds, keyless signing, SBOM attestation, scanning, chart OCI prereleases, release dry-run and release verifier are shipped (loops 826-838, 849, 851). No tags or Releases exist; tag only after owner approves after cold-install acceptance. |
-| 4 | **Fresh-host remote MCP E2E** | **Blocked — host (rides #1)** | Chart-managed `stratus/mcp` Deployment/Service at console ingress `/mcp` with `STRATUS_MCP_URL`/`STRATUS_TRUSTED_HOSTS` verified on kind (loop 848): initialize, tool catalog, bearer/scope/budget/client-pin, approval flow with human-only decide and single-use retry, usage attribution. Fresh-host half runs during cold-install acceptance. |
-| 5 | **Real-cluster isolation + cloud metadata denial** | **Blocked — host (rides #1)** | gVisor/Kata classes, digest-pinned image policy, egress policy on Calico, and RuntimeClass plumbing for build/command/scheduler/app pods are verified on kind. Real cloud metadata endpoint denial must be tested on a real cloud node. |
+| 4 | **Fresh-host remote MCP E2E** | **Done** | Chart-managed `stratus/mcp` Deployment/Service at console ingress `/mcp` verified on the Hetzner host (loop 856): initialize, tool catalog, bearer/scope/budget/client-pin, approval flow with human-only decide and single-use retry, usage attribution; profiles read/deploy/admin exercised. |
+| 5 | **Real-cluster isolation + cloud metadata denial** | **Blocked — real cloud node** | gVisor/Kata classes, digest-pinned image policy, egress policy on Calico, and RuntimeClass plumbing for build/command/scheduler/app pods are verified on kind. Real cloud metadata endpoint denial must be tested on a cloud node with egress enforcement. |
 
 **Resolved since the loop-530 snapshot:** images published to GHCR on native
 amd64/arm64 runners with registry build cache and trixie base images (loops
@@ -166,7 +167,6 @@ adapters and a dedicated MySQL operator are not built.
 
 | Item | Blocker |
 |---|---|
-| First install + fresh-host acceptance | Needs a real host/cloud account and DNS (Oracle free tier needs Visa/MC; use prepaid/Amex-friendly VPS) |
 | Public ACME / DNS-01 end-to-end | Needs a real domain + DNS provider credentials |
 | First `v0.1.0` tag / GitHub Release | Owner approval after cold-install acceptance |
 | Multi-node / HA validation | Needs a second node (~9 GB) and Postgres HA operator choice |
@@ -178,11 +178,12 @@ adapters and a dedicated MySQL operator are not built.
 
 ## 6. Suggested order
 
-1. **Real host + domain/DNS** — cold install, ACME, Siren deploy, backup/restore,
-   fresh-host MCP + agent approval, record in `docs/07`.
-2. **Owner approval → `v0.1.0` tag and Release** (tag workflow verifies and
-   publishes the release bundle).
-3. **Second node + Postgres HA operator** → multi-node/HA validation.
+1. **Owner approval → `v0.1.0` tag and Release** (tag workflow verifies and
+   publishes the release bundle). Cold install, ACME HTTP-01, Siren deploy,
+   previews, backup/restore, fresh-host MCP, and agent approvals are already
+   verified on the Hetzner host.
+2. **Second node + Postgres HA operator** → multi-node/HA validation.
+3. **Owner domain + DNS credentials** → public DNS-01/custom-domain proof.
 4. **Upstream Reverb presence** (or contribute Redis-backed presence) for
    horizontal WebSockets.
 5. **Optional follow-ups:** Terraform provider release/listing; npm tar 8.x and

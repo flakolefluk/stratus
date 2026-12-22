@@ -212,8 +212,9 @@
   button with consistent row/form alignment; dense settings/create forms have
   labels/hints/help/error states, switches, grouped panels, tables, empty
   states, responsive sidebar drawer, accessible focus rings. **Owner approved
-  the UI for v0.1 on 2026-12-18;** remaining `v0.1.0` gates are host/domain
-  acceptance and fresh-install remote MCP verification.
+  the UI for v0.1 on 2026-12-18;** host/domain acceptance and fresh-install
+  remote MCP verification are complete (loops 856-859); the remaining
+  `v0.1.0` gate is owner approval to freeze/tag/publish.
 - [x] Fresh host, fresh cluster, published images, domain + TLS, Siren deploy,
   database, cache, queue, Reverb, preview, backup/restore, agent deploy with an
   approval, usage + webhook verification (loop 856; `docs/07`).
