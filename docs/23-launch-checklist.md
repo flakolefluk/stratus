@@ -222,7 +222,7 @@
   `make ci` now includes the Terraform provider Go checks, `make docs-check`
   passed, and the run is recorded in `docs/07`).
 - [x] Record the acceptance run in `docs/07` (loop 856).
-- [ ] Freeze/tag `v0.1.0` and publish the GitHub Release — owner approval gate.
+- [x] Freeze/tag `v0.1.0` and publish the GitHub Release — owner approved 2026-12-22; tag `v0.1.0` on `82a0acf`, Release workflow `50945452319` success, release bundle verified, GHCR rehearsal passed.
 
 ## Known non-blockers
 

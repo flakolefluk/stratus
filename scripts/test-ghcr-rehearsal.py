@@ -170,6 +170,7 @@ def main() -> int:
             "--set buildkit.enabled=false",
             "--set ingress.enabled=false",
             "--set ingress.host=console.ghcr.local",
+            "--set controlPlane.env.STRATUS_AUTH_REQUIRED=false",
         ):
             check(flag in helm_call, f"helm should pass {flag}")
         check(any(c.startswith("kubectl") and "run ghcr-probe-operator-smoke" in c for c in calls), "operator smoke pod should run")

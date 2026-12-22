@@ -101,8 +101,16 @@ resolve_digest() {
 }
 
 verify_signature() {
-  local reference="$1"
-  STRATUS_COSIGN="$COSIGN" bash "$ROOT/scripts/cosign-release.sh" verify "$reference" \
+  local reference="$1" identity="${STRATUS_COSIGN_IDENTITY_REGEXP:-}"
+  if [ -z "$identity" ]; then
+    if [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+      identity='^https://github\.com/flakolefluk/stratus/\.github/workflows/release\.yml@refs/tags/v'"${VERSION}"'$'
+    else
+      identity='^https://github\.com/flakolefluk/stratus/\.github/workflows/images\.yml@refs/heads/main$'
+    fi
+  fi
+  STRATUS_COSIGN="$COSIGN" STRATUS_COSIGN_IDENTITY_REGEXP="$identity" \
+    bash "$ROOT/scripts/cosign-release.sh" verify "$reference" \
     || fail "cosign verification failed for $reference"
 }
 
@@ -145,6 +153,8 @@ if psql_admin -tAc "select 1 from pg_database where datname='${DATABASE}'" | gre
 fi
 psql_admin -c "create database \"${DATABASE}\"" >/dev/null
 
+# Throwaway local rehearsal: no public ingress and no token bootstrap, so
+# smoke-check /api/health without the production default bearer gate.
 step "install signed chart oci://${CHART_REPO}@${CHART_DIGEST} in ${NAMESPACE}"
 helm upgrade --install "$RELEASE" "oci://${CHART_REPO}@${CHART_DIGEST}" \
   --namespace "$NAMESPACE" --create-namespace \
@@ -152,6 +162,7 @@ helm upgrade --install "$RELEASE" "oci://${CHART_REPO}@${CHART_DIGEST}" \
   --set ingress.enabled=false \
   --set ingress.host="console.${DOMAIN}" \
   --set secrets.dashboardPassword="$PASSWORD" \
+  --set controlPlane.env.STRATUS_AUTH_REQUIRED=false \
   --set image.repository="$CP_REPO" --set image.digest="$CP_DIGEST" \
   --set operator.enabled=false \
   --set operator.image.repository="$OP_REPO" --set operator.image.digest="$OP_DIGEST" \

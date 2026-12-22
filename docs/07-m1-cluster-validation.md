@@ -15372,3 +15372,41 @@ dependency graph and the build-dir ended up in the image layer.
   loop 859, real-host acceptance/MCP marked Done, remaining v0.1 gate is owner
   release approval, blocked table trimmed) and the UI note in
   `docs/23-launch-checklist.md`.
+
+
+### v0.1.0 release published (2026-12-22, loop 861)
+
+- Prepared release commit `82a0acf` (v0.1.0 release notes, regenerated
+  CHANGELOG, install/release docs), CI run `50943943739` green, annotated tag
+  `v0.1.0` pushed. Release workflow run `50945452319` completed **success**:
+  validated the tag, built/signed/attested/scanned all five multi-arch runtime
+  images, published and signed the Helm chart `0.1.0`, verified base images,
+  assembled and verified the release bundle, and published GitHub Release
+  `v0.1.0` at
+  `https://github.com/flakolefluk/stratus/releases/tag/v0.1.0`
+  (`Stratus 0.1.0`, 7 assets: `release-manifest.json`, `sbom.cdx.json`,
+  `secret-scan.json`, `SHA256SUMS`, `stratus-0.1.0-release.tar.gz`,
+  `stratus-0.1.0.tgz`, `stratus-docs-0.1.0.tar.gz`).
+- Downloaded the release assets and ran
+  `python3 scripts/verify-release.py --expect-version 0.1.0 --expect-tag v0.1.0
+  --expect-commit 82a0acf21004a1f7183de381740a96a6c11e8865
+  stratus-0.1.0-release.tar.gz`: verified manifest, `SHA256SUMS`, bundle (6
+  files), SBOM (779 components), secret scan clean over 762 files. GHCR
+  `0.1.0` tags match the manifest digests:
+  - control-plane `sha256:5422549a13e91b0fd22f63d4c044becc1324b772211b0bd32d53ca77b033b089`
+  - operator `sha256:0565979e8e0c98033e3cb17269de710191958ef189810d51055993b8529b8f78`
+  - gateway `sha256:c68c640cb5a394ced27496b94e41430d1440f1fcd68d101a5cd410d6c3389ac0`
+  - wake-proxy `sha256:482415fcf4212512e2d46d96a31a4258e22dffd5e9e4b39e1e3ea75dfda1e880`
+  - mcp `sha256:ed162c9e9f3f54540c04fe9a9c7b6efb36a9048afb6254b49e7403584e4aaeeb`
+  - chart `sha256:3cacd41488683225e0a55ada9a4f8926f82b94eff5777982080a17fa7cc8ecd8`
+- `STRATUS_CHART_VERSION=0.1.0 STRATUS_IMAGE_TAG=0.1.0 make ghcr-rehearsal`
+  passed after fixing the rehearsal script for the auth-required chart default
+  and release-tag cosign identity: chart and five image signatures verified
+  keyless, chart installed pinned by digest, operator/wake-proxy smoke pods
+  started, console `/up` 200, `/api/health` 200
+  (`{"status":"ok","database":true,"organizations":0,"version":"0.1.0"}`),
+  gateway 404 for unknown host, cleanup removed release/namespace/database.
+  (The first rehearsal attempt failed on `/api/health` 401 because the chart
+  now requires auth by default; the rehearsal script now disables the bearer
+  gate only for its throwaway local smoke install and auto-selects the
+  release workflow identity for semver releases.)

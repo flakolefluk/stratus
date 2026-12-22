@@ -1,18 +1,25 @@
 # Current state and session handoff
 
-> Snapshot: **2026-12-22** (loop 860). Local kind + live Hetzner host validation environment.
+> Snapshot: **2026-12-22** (loop 861). Local kind + live Hetzner host validation environment.
 > This file is the source of truth for resuming work after a context
 > compaction or a machine restart.
 
-## Real-host Siren acceptance handoff (2026-12-22, loop 860)
+## Real-host Siren acceptance handoff (2026-12-22, loop 861)
 
-**Repo:** `main` at `d8be190` (push-deploy live verification + docs
-housekeeping; code/Images milestone `f08b7f2`, CI 50926721034, Images
-50926720888, control-plane digest
-`sha256:4e530e56b73009783382c6c94cccd90f42727ce7338bd38a61bc6e4fa18ffd89`,
-operator unchanged `sha256:ff15399e…`). Local target dirs were cleaned (local
-disk ~5.6 GiB free; rebuild with the watchdog/shared target dir). Local kind
-stack healthy.
+**Release:** **v0.1.0 published** on 2026-12-22 from commit `82a0acf`
+(annotated tag `v0.1.0`); Release workflow run `50945452319` success; GitHub
+Release `https://github.com/flakolefluk/stratus/releases/tag/v0.1.0`
+(`Stratus 0.1.0`, 7 assets). Release manifest/bundle verified offline
+(`verify-release.py`), GHCR `0.1.0` tags match manifest digests, and
+`make ghcr-rehearsal` passed against the release chart/images. Post-release
+main includes a rehearsal-script fix (auth-required smoke install + release
+cosign identity) and verification docs. Details in `docs/07`; `docs/23` all
+gates checked.
+
+**Repo:** `main` at `82a0acf` + post-release docs/rehearsal fix; release
+workflow `50945452319` green, CI `50943943739` green on the release commit.
+Local target dirs were cleaned (local disk ~5.6 GiB free; rebuild with the
+watchdog/shared target dir). Local kind stack healthy.
 
 **Live host (upgraded, verified):** Hetzner CX23 `stratus-acceptance`, IPv4
 `49.12.105.22`, fsn1, Ubuntu 24.04.5, 2 vCPU / 4 GB + 2 GiB swap, 40 GB disk.
@@ -63,16 +70,14 @@ build logs, cancel cleanup, and Siren acceptance. Details in `docs/07`;
 `docs/23` acceptance gates ticked except tag/release.
 
 **Next actions:**
-1. Owner approval to freeze/tag `v0.1.0` and publish the GitHub Release
-   (no tags/releases yet); optionally switch from `sslip.io`/placeholder ACME
-   email to the owner's domain first.
-2. BuildKit cache reuse and quota/disk safety are fixed and live-verified
-   (cold ~15m -> warm ~2m; per-build prune + configurable `build.cache.maxMb`,
-   currently 5000 MB on the host).
-3. GitHub push -> production deploy live-verified (temporary environment
-   `push-deploy-test`, deployment 24, `siren:manual-24`, `/up` and `/` 200,
-   cleaned up); docs/10 and docs/23 refreshed. Details in `docs/07`.
-4. When the host is no longer needed, delete the Hetzner server + Primary IPv4
+1. v0.1.0 is released. Remaining work is optional/post-v0.1: custom domain +
+   DNS-01 proof, multi-node/HA validation + Postgres HA operator choice,
+   real-cloud isolation/metadata denial, upstream Redis-backed Reverb
+   presence, Terraform provider release/listing, and pruning the 24
+   vulnerability exceptions when fixes land.
+2. Siren PR #1 is still open with preview ready (`siren:manual-23`); merge or
+   close when desired (merge triggers the verified push deploy).
+3. When the Hetzner host is no longer needed, delete the server + Primary IPv4
    and revoke Hetzner/GitHub/Stratus tokens.
 
 ## BuildKit cache reuse fix (2026-12-21, loop 859)

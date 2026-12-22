@@ -581,8 +581,10 @@ scripts/cosign-release.sh verify-sbom ghcr.io/flakolefluk/stratus/control-plane@
   cosign verification.
 - [x] Tag-triggered release workflow (`release.yml`) with immutable `vX.Y.Z`
   images/chart and a digest-pinned release manifest (`scripts/verify-release-tag.py`,
-  `scripts/assemble-release.sh`, `scripts/release-artifacts.py`; offline-tested,
-  no v* tag pushed yet).
+  `scripts/assemble-release.sh`, `scripts/release-artifacts.py`). First real
+  release: `v0.1.0` on `82a0acf`, workflow run `50945452319` success; release
+  bundle verified offline and `make ghcr-rehearsal` passed with the release
+  chart/images (see `docs/07`).
 - [x] Local release drill (`make release-dry-run`) against a throwaway local
   Zot repository with local-key cosign signing/attestation, stubbed image
   manifests, and manifest/bundle validation (loop 834).
