@@ -7,8 +7,22 @@ use hmac::{Hmac, KeyInit, Mac};
 use k8s_openapi::ByteString;
 use kube::api::Api;
 use sha2::{Digest, Sha256};
+use tokio::io::AsyncReadExt;
 
 type HmacSha256 = Hmac<Sha256>;
+
+fn amz_date_now() -> String {
+    let now = time::OffsetDateTime::now_utc();
+    format!(
+        "{:04}{:02}{:02}T{:02}{:02}{:02}Z",
+        now.year(),
+        u8::from(now.month()),
+        now.day(),
+        now.hour(),
+        now.minute(),
+        now.second()
+    )
+}
 
 pub struct S3Target {
     http: reqwest::Client,
@@ -113,7 +127,7 @@ impl S3Target {
         body: &[u8],
         content_type: Option<&str>,
     ) -> Result<reqwest::RequestBuilder, String> {
-        let amz_date = laravel::now().strftime("%Y%m%dT%H%M%SZ").to_string();
+        let amz_date = amz_date_now();
         let date = &amz_date[..8];
         let payload_hash = hex::encode(Sha256::digest(body));
         let path = self.path_for(key);
@@ -173,7 +187,7 @@ impl S3Target {
 
     /// Create a presigned GET URL valid for `expires` seconds (max seven days).
     pub fn presign_get(&self, key: &str, expires: u64) -> Result<String, String> {
-        let amz_date = laravel::now().strftime("%Y%m%dT%H%M%SZ").to_string();
+        let amz_date = amz_date_now();
 
         self.presign_get_at(key, expires, &amz_date)
     }
@@ -185,7 +199,7 @@ impl S3Target {
 
     /// Presign a PUT that is only valid when sent with `content_type`.
     pub fn presign_put_typed(&self, key: &str, expires: u64, content_type: Option<&str>) -> Result<String, String> {
-        let amz_date = laravel::now().strftime("%Y%m%dT%H%M%SZ").to_string();
+        let amz_date = amz_date_now();
 
         self.presign_at("PUT", key, expires, &amz_date, content_type)
     }
@@ -335,6 +349,141 @@ impl S3Target {
         Err(format!("S3 put failed ({status}): {}", truncate(&text)))
     }
 
+    /// Upload a file, switching to a multipart upload above 8 MiB so large
+    /// exports stay within bounded memory and a single request limit.
+    pub async fn put_file(&self, key: &str, path: &std::path::Path, content_type: &str) -> Result<(), String> {
+        let size = tokio::fs::metadata(path)
+            .await
+            .map_err(|error| error.to_string())?
+            .len();
+        if size <= MULTIPART_THRESHOLD {
+            let body = tokio::fs::read(path).await.map_err(|error| error.to_string())?;
+            return self.put(key, body, content_type).await;
+        }
+
+        self.put_multipart_file(key, path, content_type).await
+    }
+
+    async fn put_multipart_file(&self, key: &str, path: &std::path::Path, content_type: &str) -> Result<(), String> {
+        let initiate = self
+            .request(
+                "POST",
+                key,
+                &[("uploads".to_string(), String::new())],
+                b"",
+                Some(content_type),
+            )?
+            .send()
+            .await
+            .map_err(|error| error.to_string())?;
+        let status = initiate.status();
+        let body = initiate.text().await.unwrap_or_default();
+        if !status.is_success() {
+            return Err(format!("S3 multipart initiate failed ({status}): {}", truncate(&body)));
+        }
+        let Some(upload_id) = xml_value(&body, "UploadId") else {
+            return Err("S3 multipart initiate returned no UploadId".to_string());
+        };
+
+        let mut file = tokio::fs::File::open(path).await.map_err(|error| error.to_string())?;
+        let mut parts: Vec<(u32, String)> = Vec::new();
+        let mut part_number = 1_u32;
+
+        loop {
+            let mut buffer = vec![0_u8; MULTIPART_PART_SIZE];
+            let mut filled = 0;
+            while filled < buffer.len() {
+                let read = file
+                    .read(&mut buffer[filled..])
+                    .await
+                    .map_err(|error| error.to_string())?;
+                if read == 0 {
+                    break;
+                }
+                filled += read;
+            }
+            if filled == 0 {
+                break;
+            }
+            buffer.truncate(filled);
+
+            let response = match self.request(
+                "PUT",
+                key,
+                &[
+                    ("partNumber".to_string(), part_number.to_string()),
+                    ("uploadId".to_string(), upload_id.clone()),
+                ],
+                &buffer,
+                None,
+            ) {
+                Ok(request) => request.send().await.map_err(|error| error.to_string()),
+                Err(error) => Err(error),
+            };
+            let response = match response {
+                Ok(response) => response,
+                Err(error) => {
+                    self.abort_multipart(key, &upload_id).await;
+                    return Err(format!("S3 multipart part {part_number} failed: {error}"));
+                }
+            };
+            let status = response.status();
+            if !status.is_success() {
+                let text = response.text().await.unwrap_or_default();
+                self.abort_multipart(key, &upload_id).await;
+                return Err(format!(
+                    "S3 multipart part {part_number} failed ({status}): {}",
+                    truncate(&text)
+                ));
+            }
+            let etag = response
+                .headers()
+                .get("etag")
+                .and_then(|value| value.to_str().ok())
+                .map(str::to_string)
+                .unwrap_or_default();
+            parts.push((part_number, etag));
+            part_number += 1;
+        }
+
+        if parts.is_empty() {
+            self.abort_multipart(key, &upload_id).await;
+            return Err("S3 multipart upload had no parts".to_string());
+        }
+
+        let xml = complete_multipart_xml(&parts);
+        let response = self
+            .request(
+                "POST",
+                key,
+                &[("uploadId".to_string(), upload_id.clone())],
+                xml.as_bytes(),
+                Some("application/xml"),
+            )?
+            .send()
+            .await
+            .map_err(|error| error.to_string())?;
+        let status = response.status();
+        if status.is_success() {
+            return Ok(());
+        }
+        let text = response.text().await.unwrap_or_default();
+        self.abort_multipart(key, &upload_id).await;
+        Err(format!("S3 multipart complete failed ({status}): {}", truncate(&text)))
+    }
+
+    async fn abort_multipart(&self, key: &str, upload_id: &str) {
+        if let Ok(request) = self.request(
+            "DELETE",
+            key,
+            &[("uploadId".to_string(), upload_id.to_string())],
+            b"",
+            None,
+        ) {
+            let _ = request.send().await;
+        }
+    }
+
     /// Copy an object; returns its size in bytes.
     pub async fn copy(&self, from: &str, to: &str) -> Result<usize, String> {
         let bytes = self.get(from).await?;
@@ -473,6 +622,30 @@ fn parse_listing(xml: &str) -> Vec<serde_json::Value> {
     }
 
     rows
+}
+
+const MULTIPART_THRESHOLD: u64 = 8 * 1024 * 1024;
+const MULTIPART_PART_SIZE: usize = 8 * 1024 * 1024;
+
+fn xml_escape(value: &str) -> String {
+    value
+        .replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('"', "&quot;")
+        .replace('\'', "&apos;")
+}
+
+fn complete_multipart_xml(parts: &[(u32, String)]) -> String {
+    let mut xml = String::from("<CompleteMultipartUpload>");
+    for (number, etag) in parts {
+        xml.push_str(&format!(
+            "<Part><PartNumber>{number}</PartNumber><ETag>{}</ETag></Part>",
+            xml_escape(etag)
+        ));
+    }
+    xml.push_str("</CompleteMultipartUpload>");
+    xml
 }
 
 #[cfg(test)]
@@ -615,5 +788,117 @@ mod tests {
 
         assert!(put.contains("X-Amz-Signature="));
         assert_ne!(put, get);
+    }
+
+    #[test]
+    fn builds_complete_multipart_xml() {
+        let xml = complete_multipart_xml(&[(1, "\"abc\"".to_string()), (2, "\"def&ghi\"".to_string())]);
+
+        assert_eq!(
+            xml,
+            "<CompleteMultipartUpload><Part><PartNumber>1</PartNumber><ETag>&quot;abc&quot;</ETag></Part><Part><PartNumber>2</PartNumber><ETag>&quot;def&amp;ghi&quot;</ETag></Part></CompleteMultipartUpload>"
+        );
+    }
+
+    #[test]
+    fn parses_an_upload_id() {
+        let xml = "<InitiateMultipartUploadResult><UploadId>upload-123</UploadId></InitiateMultipartUploadResult>";
+        assert_eq!(xml_value(xml, "UploadId").as_deref(), Some("upload-123"));
+    }
+
+    #[tokio::test]
+    async fn put_file_uses_multipart_for_large_files() {
+        use std::io::{Read, Write};
+        use std::sync::{Arc, Mutex};
+
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind mock S3");
+        let address = listener.local_addr().expect("mock address");
+        let seen = Arc::new(Mutex::new(Vec::<String>::new()));
+        let seen_by_server = Arc::clone(&seen);
+        let server = std::thread::spawn(move || {
+            for stream in listener.incoming().take(4) {
+                let mut stream = stream.expect("accept");
+                let mut buffer = Vec::new();
+                let mut chunk = [0_u8; 8192];
+                let header_end;
+                loop {
+                    let read = stream.read(&mut chunk).expect("read headers");
+                    assert!(read > 0, "connection closed before headers");
+                    buffer.extend_from_slice(&chunk[..read]);
+                    if let Some(position) = buffer.windows(4).position(|window| window == b"\r\n\r\n") {
+                        header_end = position + 4;
+                        break;
+                    }
+                }
+                let headers = String::from_utf8_lossy(&buffer[..header_end]).to_string();
+                let request_line = headers.lines().next().unwrap_or_default().to_string();
+                let content_length = headers
+                    .lines()
+                    .find_map(|line| {
+                        let (name, value) = line.split_once(':')?;
+                        name.eq_ignore_ascii_case("content-length")
+                            .then(|| value.trim().parse::<usize>().ok())
+                            .flatten()
+                    })
+                    .unwrap_or(0);
+                let mut body = buffer[header_end..].to_vec();
+                while body.len() < content_length {
+                    let read = stream.read(&mut chunk).expect("read body");
+                    assert!(read > 0, "connection closed before body");
+                    body.extend_from_slice(&chunk[..read]);
+                }
+                seen_by_server.lock().expect("lock seen").push(request_line.clone());
+                let (status, extra, response_body) = if request_line.starts_with("POST ")
+                    && request_line.contains("uploads=")
+                {
+                    (
+                        "200 OK",
+                        "",
+                        "<InitiateMultipartUploadResult><UploadId>upload-1</UploadId></InitiateMultipartUploadResult>",
+                    )
+                } else if request_line.starts_with("PUT ") && request_line.contains("partNumber=1") {
+                    ("200 OK", "etag: \"part-one\"\r\n", "")
+                } else if request_line.starts_with("PUT ") && request_line.contains("partNumber=2") {
+                    ("200 OK", "etag: \"part-two\"\r\n", "")
+                } else if request_line.starts_with("POST ") && request_line.contains("uploadId=upload-1") {
+                    assert!(String::from_utf8_lossy(&body).contains("part-two"));
+                    ("200 OK", "", "")
+                } else {
+                    ("400 Bad Request", "", "")
+                };
+                let response = format!(
+                    "HTTP/1.1 {status}\r\ncontent-length: {}\r\n{extra}connection: close\r\n\r\n{response_body}",
+                    response_body.len()
+                );
+                stream.write_all(response.as_bytes()).expect("write response");
+                stream.flush().expect("flush");
+            }
+        });
+
+        let target = super::S3Target {
+            http: reqwest::Client::new(),
+            scheme: "http".to_string(),
+            host: address.to_string(),
+            region: "us-east-1".to_string(),
+            bucket: "data".to_string(),
+            access_key: "AKIAEXAMPLE".to_string(),
+            secret_key: "secret".to_string(),
+            path_style: true,
+        };
+        let path = std::env::temp_dir().join(format!("stratus-s3-multipart-{}.csv", std::process::id()));
+        let mut contents = vec![b'a'; super::MULTIPART_PART_SIZE];
+        contents.extend_from_slice(b"tail");
+        tokio::fs::write(&path, &contents).await.expect("write temp file");
+        let result = target.put_file("exports/big.csv", &path, "text/csv").await;
+        let _ = tokio::fs::remove_file(&path).await;
+        server.join().expect("mock server thread");
+        result.expect("multipart upload");
+
+        let seen = seen.lock().expect("lock seen");
+        assert_eq!(seen.len(), 4);
+        assert!(seen[0].starts_with("POST /data/exports/big.csv?uploads="));
+        assert!(seen[1].starts_with("PUT /data/exports/big.csv?partNumber=1&uploadId=upload-1"));
+        assert!(seen[2].starts_with("PUT /data/exports/big.csv?partNumber=2&uploadId=upload-1"));
+        assert!(seen[3].starts_with("POST /data/exports/big.csv?uploadId=upload-1"));
     }
 }

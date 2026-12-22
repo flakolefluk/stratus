@@ -510,6 +510,7 @@
 | 867 | v0.2.0 release published (2026-12-22) | 15583 |
 | 868 | Fresh-host PHP/Laravel acceptance on published v0.2.0 (2026-12-22) | 15613 |
 | 869 | Fix fresh-host PHP acceptance findings (2026-12-22) | 15731 |
+| 870 | Cost model, scaled exports, and retention tiers (2026-12-22) | 15760 |
 
 The handoff and live state are in `docs/08-current-state.md`; the fleet
 runbook is `docs/14-agent-fleet-operations.md` and the failure-recovery runbook

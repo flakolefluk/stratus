@@ -8122,10 +8122,14 @@ components:
           type: integer
         audit_retention_days:
           type: integer
-          description: Organization audit retention override (cannot exceed the platform window)
-        api_ip_allowlist:
-          type: string
-          maxLength: 4096
+          description: Organization audit retention override (cannot exceed the platform maximum)
+        retention_tier:
+          type: [string, "null"]
+          enum: [standard, extended, compliance, null]
+          description: Named retention tier (30, 90, or 365 days before platform caps)
+        usage_retention_days:
+          type: integer
+          description: Organization usage retention override (cannot exceed the platform maximum)
         api_ip_allowlist:
           type: [string, "null"]
           description: Comma-separated IPv4/IPv6 addresses or CIDR blocks allowed to use the API; empty allows every address.
@@ -8173,7 +8177,14 @@ components:
           type: integer
         audit_retention_days:
           type: integer
-          description: Organization audit retention override (cannot exceed the platform window)
+          description: Organization audit retention override (cannot exceed the platform maximum)
+        retention_tier:
+          type: string
+          enum: [standard, extended, compliance]
+          description: Named retention tier
+        usage_retention_days:
+          type: integer
+          description: Organization usage retention override (cannot exceed the platform maximum)
         max_compute_seconds:
           type: integer
           description: Rolling 30-day compute seconds cap
@@ -8217,6 +8228,11 @@ components:
         max_queue_worker_seconds:
           type: [integer, "null"]
         audit_retention_days:
+          type: [integer, "null"]
+        retention_tier:
+          type: [string, "null"]
+          enum: [standard, extended, compliance, null]
+        usage_retention_days:
           type: [integer, "null"]
         api_ip_allowlist:
           type: [string, "null"]
@@ -9091,6 +9107,22 @@ components:
                 type: integer
               reason:
                 type: string
+    Pricing:
+      type: object
+      description: Configured micro-USD rates; 0 means unpriced.
+      properties:
+        api_micros_per_1k_requests:
+          type: integer
+        compute_micros_per_replica_hour:
+          type: integer
+        scheduler_micros_per_hour:
+          type: integer
+        queue_micros_per_worker_hour:
+          type: integer
+        database_micros_per_gib_hour:
+          type: integer
+        cache_micros_per_mib_hour:
+          type: integer
     UsageTotal:
       type: object
       properties:
@@ -9104,6 +9136,12 @@ components:
           type: number
         monthly_forecast:
           type: number
+        price_micros:
+          type: integer
+          description: Configured hourly rate in micro-USD; 0 means unpriced.
+        cost_micros:
+          type: integer
+          description: Cost of the reported quantity in micro-USD.
     UsageReport:
       type: object
       properties:
@@ -9115,6 +9153,11 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/UsageTotal"
+        cost_micros:
+          type: integer
+          description: Sum of resource costs in micro-USD.
+        pricing:
+          $ref: "#/components/schemas/Pricing"
         applications:
           type: array
           items:
@@ -9128,6 +9171,8 @@ components:
                 type: array
                 items:
                   $ref: "#/components/schemas/UsageTotal"
+              cost_micros:
+                type: integer
     CurrentUsage:
       type: object
       properties:
@@ -9238,6 +9283,12 @@ components:
           type: integer
         requests_share:
           type: number
+        compute_cost_micros:
+          type: integer
+        api_cost_micros:
+          type: integer
+        cost_micros:
+          type: integer
     EnvironmentUsageReport:
       type: object
       properties:
@@ -9253,6 +9304,12 @@ components:
           type: integer
         unattributed_api_requests:
           type: integer
+        unattributed_api_cost_micros:
+          type: integer
+        cost_micros:
+          type: integer
+        pricing:
+          $ref: "#/components/schemas/Pricing"
         compute_boundary:
           type: string
         api_request_boundary:

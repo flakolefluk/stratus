@@ -30,8 +30,12 @@ pub struct Organization {
     pub usage_alert_threshold: i32,
     /// Bucket CR that receives this organization's daily usage CSV.
     pub export_bucket: Option<String>,
-    /// Organization-specific audit retention; must not exceed the platform window.
+    /// Organization-specific audit retention; must not exceed the platform maximum.
     pub audit_retention_days: Option<i32>,
+    /// Named retention tier (`standard`, `extended`, or `compliance`).
+    pub retention_tier: Option<String>,
+    /// Organization-specific usage retention; must not exceed the platform maximum.
+    pub usage_retention_days: Option<i32>,
     /// Comma-separated IPv4/IPv6 addresses and CIDR blocks allowed to call the
     /// API with this organization's tokens; empty allows every address.
     pub api_ip_allowlist: Option<String>,

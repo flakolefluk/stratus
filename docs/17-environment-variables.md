@@ -23,12 +23,19 @@
 | Variable | Used in |
 | --- | --- |
 | `STRATUS_API_USAGE_METERING` | `apps/control-plane/src/services/api_usage.rs` |
-| `STRATUS_API_COST_MICROS_PER_1K_REQUESTS` | `apps/control-plane/src/services/api_usage.rs` |
+| `STRATUS_API_COST_MICROS_PER_1K_REQUESTS` | `apps/control-plane/src/services/pricing.rs` |
+| `STRATUS_COMPUTE_COST_MICROS_PER_REPLICA_HOUR` | `apps/control-plane/src/services/pricing.rs` |
+| `STRATUS_SCHEDULER_COST_MICROS_PER_HOUR` | `apps/control-plane/src/services/pricing.rs` |
+| `STRATUS_QUEUE_COST_MICROS_PER_WORKER_HOUR` | `apps/control-plane/src/services/pricing.rs` |
+| `STRATUS_DATABASE_COST_MICROS_PER_GIB_HOUR` | `apps/control-plane/src/services/pricing.rs` |
+| `STRATUS_CACHE_COST_MICROS_PER_MIB_HOUR` | `apps/control-plane/src/services/pricing.rs` |
 | `STRATUS_API_USAGE_SPIKE_FACTOR` | `apps/control-plane/src/services/api_usage.rs` |
 | `STRATUS_API_USAGE_SPIKE_MIN_REQUESTS` | `apps/control-plane/src/services/api_usage.rs` |
-| `STRATUS_USAGE_RETENTION_DAYS` | `apps/control-plane/src/console/maintenance.rs`, `apps/control-plane/src/services/usage.rs` |
+| `STRATUS_USAGE_RETENTION_DAYS` | `apps/control-plane/src/console/maintenance.rs`, `apps/control-plane/src/services/retention.rs`, `apps/control-plane/src/services/usage.rs` |
+| `STRATUS_USAGE_RETENTION_MAX_DAYS` | `apps/control-plane/src/services/retention.rs` |
 | `STRATUS_NOTIFICATION_RETENTION_DAYS` | `apps/control-plane/src/console/maintenance.rs`, `apps/control-plane/src/services/notifications.rs` |
-| `STRATUS_AUDIT_RETENTION_DAYS` | `apps/control-plane/src/console/maintenance.rs`, `scripts/dev.sh` |
+| `STRATUS_AUDIT_RETENTION_DAYS` | `apps/control-plane/src/console/maintenance.rs`, `apps/control-plane/src/services/retention.rs`, `scripts/dev.sh` |
+| `STRATUS_AUDIT_RETENTION_MAX_DAYS` | `apps/control-plane/src/services/retention.rs` |
 | `STRATUS_EXPORT_BUCKET` | `apps/control-plane/src/console/maintenance.rs`, `apps/control-plane/src/services/exports.rs` |
 
 ## Clusters and deployment

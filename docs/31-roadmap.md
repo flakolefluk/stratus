@@ -142,10 +142,16 @@ and multi-node/HA validation passed.
   failed-jobs exec container + `pods/exec` RBAC on Kubernetes 1.37;
   `helm --wait` build-cache PVC as a pre-install hook. `docs/30` statuses
   refreshed.
-- Cost model refinements (compute/storage/request pricing, invoices optional).
-- Audit/usage export to customer buckets at scale; retention tiers.
+- ~~Cost model refinements (compute/storage/request pricing, invoices optional).~~
+  Done loop 870: compute, scheduler, queue, database, cache, and request
+  pricing in micro-USD across usage totals, environments, dashboard, CLI, and
+  CSV; invoices remain optional/out of scope.
+- ~~Audit/usage export to customer buckets at scale; retention tiers.~~ Done
+  loop 870: per-organization usage + audit exports with batched audit reads
+  and S3 multipart uploads; `standard`/`extended`/`compliance` retention tiers
+  plus audit/usage overrides with tier-aware pruning.
 - v0.3 release prep (version bump 0.3.0, release notes/CHANGELOG, CI, tag/
-  Release — owner go-ahead) after the remaining polish items are closed.
+  Release — owner go-ahead).
 
 ## v1.0 — stable contracts
 

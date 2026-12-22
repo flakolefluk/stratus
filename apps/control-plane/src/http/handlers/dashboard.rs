@@ -810,6 +810,10 @@ pub struct UpdateQuotas {
     export_bucket: Option<String>,
     /// Blank clears the organization override (platform default).
     audit_retention_days: Option<String>,
+    /// Named retention tier; blank uses the platform default.
+    retention_tier: Option<String>,
+    /// Blank clears the organization usage retention override.
+    usage_retention_days: Option<String>,
 }
 
 /// Update an organization's quotas from the dashboard (blank = unlimited).
@@ -900,18 +904,54 @@ pub async fn update_quotas(organization: Organization, Valid(form): Valid<Update
     let audit_retention_days = match form.audit_retention_days.as_deref().map(str::trim) {
         None | Some("") => None,
         Some(raw) => match raw.parse::<u32>() {
-            Ok(value) if value >= 1 && value <= crate::console::maintenance::retention_days() => Some(value as i32),
+            Ok(value) if value >= 1 && value <= crate::services::retention::platform_audit_max_days() => {
+                Some(value as i32)
+            }
             _ => {
                 return Ok((
                     StatusCode::UNPROCESSABLE_ENTITY,
                     format!(
                         "audit retention must be 1-{} days",
-                        crate::console::maintenance::retention_days()
+                        crate::services::retention::platform_audit_max_days()
                     ),
                 )
                     .into_response());
             }
         },
+    };
+    let usage_retention_days = match form.usage_retention_days.as_deref().map(str::trim) {
+        None | Some("") => None,
+        Some(raw) => match raw.parse::<u32>() {
+            Ok(value) if value >= 1 && value <= crate::services::retention::platform_usage_max_days() => {
+                Some(value as i32)
+            }
+            _ => {
+                return Ok((
+                    StatusCode::UNPROCESSABLE_ENTITY,
+                    format!(
+                        "usage retention must be 1-{} days",
+                        crate::services::retention::platform_usage_max_days()
+                    ),
+                )
+                    .into_response());
+            }
+        },
+    };
+    let retention_tier = match form
+        .retention_tier
+        .as_deref()
+        .map(str::trim)
+        .filter(|tier| !tier.is_empty())
+    {
+        None => None,
+        Some(tier) if crate::services::retention::valid_tier(tier) => Some(tier.to_ascii_lowercase()),
+        Some(tier) => {
+            return Ok((
+                StatusCode::UNPROCESSABLE_ENTITY,
+                format!("unknown retention tier `{tier}`; use standard, extended, or compliance"),
+            )
+                .into_response());
+        }
     };
 
     let mut organization = organization;
@@ -940,6 +980,8 @@ pub async fn update_quotas(organization: Organization, Valid(form): Valid<Update
             .map(|bucket| bucket.trim().to_string())
             .filter(|bucket| !bucket.is_empty()),
         audit_retention_days,
+        retention_tier,
+        usage_retention_days,
     })
     .await?;
 
@@ -1088,7 +1130,9 @@ pub async fn organization_detail(
                 "created_at": entry.created_at,
                 "bucket": metadata.get("bucket").cloned().unwrap_or(serde_json::Value::Null),
                 "usage": metadata.get("usage").cloned().unwrap_or(serde_json::Value::Null),
+                "audit": metadata.get("audit").cloned().unwrap_or(serde_json::Value::Null),
                 "records": metadata.get("records").cloned().unwrap_or(serde_json::Value::Null),
+                "audit_events": metadata.get("audit_events").cloned().unwrap_or(serde_json::Value::Null),
                 "days": metadata.get("days").cloned().unwrap_or(serde_json::Value::Null),
             })
         })

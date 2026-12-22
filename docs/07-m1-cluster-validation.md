@@ -15756,3 +15756,36 @@ these fixes: cost-model refinements and audit/usage export/retention tiers.
   clippy/tests (387), `scripts/chart-check.sh`, and docs checks; no live
   Hetzner host was re-provisioned (the acceptance host was deleted in loop
   868).
+
+## Cost model, scaled exports, and retention tiers (2026-12-22, loop 870)
+
+- **Cost model:** new `services/pricing.rs` reads micro-USD rates for API
+  requests (`STRATUS_API_COST_MICROS_PER_1K_REQUESTS`), compute
+  (`..._COMPUTE_COST_MICROS_PER_REPLICA_HOUR`), scheduler
+  (`..._SCHEDULER_COST_MICROS_PER_HOUR`), queue
+  (`..._QUEUE_COST_MICROS_PER_WORKER_HOUR`), database
+  (`..._DATABASE_COST_MICROS_PER_GIB_HOUR`), and cache
+  (`..._CACHE_COST_MICROS_PER_MIB_HOUR`). `UsageTotal`, `UsageReport`, and
+  `ApplicationUsage` expose `price_micros`/`cost_micros`; per-environment
+  compute/API costs and totals are included; dashboard Usage page, CLI
+  `usage`, CSV exports, OpenAPI, and the Rust client carry the new fields.
+  Invoices remain optional/out of scope.
+- **Exports at scale:** `exports:run` and the daily export task now write both
+  usage and audit CSVs for every organization with an `export_bucket`
+  (`exports/organizations/<slug>/{usage,audit}/<date>.csv`) in addition to the
+  platform bucket. Audit exports page through events in batches (no 100k cap),
+  stream rows to a temp file, and `S3Target::put_file` switches to S3
+  multipart uploads above 8 MiB. Organization export audit metadata and the
+  dashboard history include the audit key and event count.
+- **Retention tiers:** organizations gain `retention_tier`
+  (`standard` 30d, `extended` 90d, `compliance` 365d) and
+  `usage_retention_days` (migration `2027_03_21_000000_add_retention_tier_to_organizations_table`).
+  Effective audit/usage windows are the explicit override, else tier, else
+  platform default, capped by `STRATUS_AUDIT_RETENTION_MAX_DAYS` /
+  `STRATUS_USAGE_RETENTION_MAX_DAYS` (365). Scheduled pruning is tier-aware
+  (`services/retention.rs`); retention preview includes usage counts and
+  effective windows; API, dashboard, CLI, MCP, and docs expose the fields.
+- **Verification:** `cargo fmt --check`, control-plane clippy/tests (401 passed,
+  including pricing, retention-tier, export CSV, and multipart XML tests),
+  CLI/MCP/API-client checks, `npm run types:check`, docs-check, and
+  chart-check. No live host was changed for this loop.

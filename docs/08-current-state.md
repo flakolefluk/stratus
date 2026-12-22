@@ -1,11 +1,13 @@
 # Current state and session handoff
 
-> Snapshot: **2026-12-22** (loop 869). Local kind + live Hetzner host validation environment.
+> Snapshot: **2026-12-22** (loop 870). Local kind + live Hetzner host validation environment.
 > This file is the source of truth for resuming work after a context
 > compaction or a machine restart.
 >
-> **Compaction handoff:** no in-flight work. `main` is clean at `3f96b970`
-> (CI `51074400515` and Images `51074400700` green). **`v0.2.0` is released** —
+> **Compaction handoff:** loop 870 shipped cost-model refinements and
+> audit/usage export at scale + retention tiers; remaining v0.3 scope is
+> release prep. `main` is clean (loop 870 commit on top of `3f96b970`; CI
+> `51074400515` and Images `51074400700` green). **`v0.2.0` is released** —
 > annotated tag `v0.2.0` on `9157f9d2`, Release workflow `51055278907`
 > success, GitHub Release `https://github.com/flakolefluk/stratus/releases/tag/v0.2.0`
 > with 7 assets; bundle verified offline, GHCR digests match, `make
@@ -22,13 +24,30 @@
 > acceptance build `f08b7f2`; console/Siren production/preview 200). Local
 > disk ~5.1 GiB free; host root ~11 GiB free (72% used, node
 > `DiskPressure=False`); no preview build Jobs; local dev control-plane and
-> operator running against kind; no stale target dirs. Remaining v0.3 scope:
-> cost-model refinements, audit/usage export at scale + retention tiers, then
-> v0.3 release prep (owner go-ahead for tag). Blocked: public DNS-01 creds,
+> operator running against kind. Remaining v0.3 scope: release prep (version
+> bump 0.3.0, notes/CHANGELOG, CI, tag/Release — owner go-ahead). Blocked:
+> public DNS-01 creds,
 > real-cloud metadata denial, upstream Reverb Redis presence, Terraform
 > provider release/listing, time-gated vulnerability exceptions. See **Fix
 > fresh-host PHP acceptance findings**, **Fresh-host PHP/Laravel acceptance**,
 > and **Next actions** below.
+
+## Cost model, scaled exports, and retention tiers (2026-12-22, loop 870)
+
+- **Cost model:** `services/pricing.rs` prices API requests and compute,
+  scheduler, queue, database, and cache usage in micro-USD; usage totals,
+  applications, environments, dashboard, CLI, CSVs, OpenAPI, and Rust client
+  include costs.
+- **Exports at scale:** organization exports upload both usage and audit CSVs
+  (`exports/organizations/<slug>/{usage,audit}/<date>.csv`); audit reads are
+  batched without the 100k cap and streamed to temp files; S3 multipart upload
+  handles files above 8 MiB.
+- **Retention tiers:** organizations have `retention_tier`
+  (`standard`/`extended`/`compliance`), `audit_retention_days`, and
+  `usage_retention_days`, capped by platform max env vars; scheduled pruning
+  is tier-aware and retention preview shows usage counts and effective windows.
+- Verification: control-plane tests 401, CLI/MCP/API-client checks,
+  `npm run types:check`, docs-check, chart-check. No live host changed.
 
 ## Fix fresh-host PHP acceptance findings (2026-12-22, loop 869)
 
@@ -340,8 +359,8 @@ build logs, cancel cleanup, and Siren acceptance. Details in `docs/07`;
    Release workflow `51055278907`, bundle + GHCR digests + `make
    ghcr-rehearsal` verified; loop 867).
 4. ~~Fresh-host PHP validation on Hetzner (v0.3 preview)~~ Done loop 868;
-   its three findings are fixed in loop 869. Remaining v0.3 scope: cost-model
-   refinements, audit/usage export/retention tiers, then v0.3 release prep
+   findings fixed loop 869; ~~cost-model refinements and audit/usage
+   export/retention tiers~~ done loop 870. Remaining v0.3 scope: release prep
    (version bump 0.3.0, notes/CHANGELOG, CI, tag/Release — owner go-ahead).
    Upstream Redis-backed Reverb presence; Siren PR #1 is still open with
    preview ready (`siren:manual-23`) — merge/close when desired (merge
@@ -353,8 +372,9 @@ build logs, cancel cleanup, and Siren acceptance. Details in `docs/07`;
 CI `51074400515` and Images `51074400700` green on `3f96b970`;
 `verify-release.py` passed on the v0.2.0 bundle; GHCR `0.2.0` digests match
 the manifest; `make ghcr-rehearsal` passed; fresh-host v0.2.0 PHP acceptance
-and fix verification recorded in loops 868-869; domain tests 64, control-plane
-tests 387, docs-check and chart-check green.
+and fix verification recorded in loops 868-869; cost model, scaled exports,
+and retention tiers in loop 870; domain tests 64, control-plane tests 401,
+docs-check and chart-check green.
 
 ## BuildKit cache reuse fix (2026-12-21, loop 859)
 

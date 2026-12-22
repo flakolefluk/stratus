@@ -12,6 +12,7 @@ use serde::Serialize;
 use serde_json::Value;
 
 use crate::models::{ApiUsageRecord, Application, Environment, Organization, UsageRecord};
+use crate::services::pricing::Pricing;
 
 type UsageTotals = BTreeMap<(String, String), f64>;
 type ApplicationUsageTotals = BTreeMap<i64, (String, UsageTotals)>;
@@ -27,12 +28,18 @@ pub struct UsageTotal {
     pub daily_average: f64,
     /// Linear 30-day projection from the daily average.
     pub monthly_forecast: f64,
+    /// Configured hourly rate in micro-USD; 0 means unpriced.
+    pub price_micros: i64,
+    /// Cost of `quantity` at the configured rate, in micro-USD.
+    pub cost_micros: i64,
 }
 
-fn usage_total(kind: String, unit: String, quantity: f64, days: u32) -> UsageTotal {
+fn usage_total(kind: String, unit: String, quantity: f64, days: u32, pricing: &Pricing) -> UsageTotal {
     let daily_average = quantity / f64::from(days.max(1));
 
     UsageTotal {
+        price_micros: pricing.resource_rate_micros(&kind, &unit),
+        cost_micros: pricing.resource_cost_micros(&kind, &unit, quantity),
         kind,
         unit,
         quantity,
@@ -46,6 +53,8 @@ pub struct ApplicationUsage {
     pub application: String,
     pub organization_id: i64,
     pub totals: Vec<UsageTotal>,
+    /// Sum of this application's resource costs, in micro-USD.
+    pub cost_micros: i64,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -53,6 +62,9 @@ pub struct UsageReport {
     pub days: u32,
     pub records: usize,
     pub totals: Vec<UsageTotal>,
+    /// Sum of every resource total's cost, in micro-USD.
+    pub cost_micros: i64,
+    pub pricing: Pricing,
     pub applications: Vec<ApplicationUsage>,
 }
 
@@ -286,22 +298,33 @@ pub async fn report(
         }
     }
 
+    let pricing = Pricing::current();
+    let totals = totals
+        .into_iter()
+        .map(|((kind, unit), quantity)| usage_total(kind, unit, quantity, days, &pricing))
+        .collect::<Vec<_>>();
+    let cost_micros = totals.iter().map(|total| total.cost_micros).sum();
+
     Ok(UsageReport {
         days: days.max(1),
         records: counted,
-        totals: totals
-            .into_iter()
-            .map(|((kind, unit), quantity)| usage_total(kind, unit, quantity, days))
-            .collect(),
+        totals,
+        cost_micros,
+        pricing,
         applications: applications
             .into_iter()
-            .map(|(organization_id, (application, totals))| ApplicationUsage {
-                application,
-                organization_id,
-                totals: totals
+            .map(|(organization_id, (application, totals))| {
+                let totals = totals
                     .into_iter()
-                    .map(|((kind, unit), quantity)| usage_total(kind, unit, quantity, days))
-                    .collect(),
+                    .map(|((kind, unit), quantity)| usage_total(kind, unit, quantity, days, &pricing))
+                    .collect::<Vec<_>>();
+                let cost_micros = totals.iter().map(|total| total.cost_micros).sum();
+                ApplicationUsage {
+                    application,
+                    organization_id,
+                    totals,
+                    cost_micros,
+                }
             })
             .collect(),
     })
@@ -324,6 +347,9 @@ pub struct EnvironmentUsage {
     pub api_requests: i64,
     /// Share of all counted API requests, including unattributed ones.
     pub requests_share: f64,
+    pub compute_cost_micros: i64,
+    pub api_cost_micros: i64,
+    pub cost_micros: i64,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -333,6 +359,10 @@ pub struct EnvironmentUsageReport {
     pub compute_replica_seconds: f64,
     pub api_requests: i64,
     pub unattributed_api_requests: i64,
+    pub unattributed_api_cost_micros: i64,
+    /// Sum of environment costs plus unattributed API request cost.
+    pub cost_micros: i64,
+    pub pricing: Pricing,
     pub compute_boundary: &'static str,
     pub api_request_boundary: &'static str,
 }
@@ -343,13 +373,14 @@ pub fn environment_slug(subject: &str) -> Option<&str> {
 }
 
 pub fn empty_environment_report(days: u32) -> EnvironmentUsageReport {
-    finalize_environment_report(days, Vec::new(), 0)
+    finalize_environment_report(days, Vec::new(), 0, &Pricing::current())
 }
 
 fn finalize_environment_report(
     days: u32,
     mut environments: Vec<EnvironmentUsage>,
     unattributed_api_requests: i64,
+    pricing: &Pricing,
 ) -> EnvironmentUsageReport {
     environments.sort_by(|left, right| {
         right
@@ -365,7 +396,13 @@ fn finalize_environment_report(
     let total_compute: f64 = environments.iter().map(|row| row.compute_replica_seconds).sum();
     for row in &mut environments {
         row.requests_share = crate::services::api_usage::share(row.api_requests, total_requests);
+        row.compute_cost_micros =
+            pricing.resource_cost_micros("compute", "replica_seconds", row.compute_replica_seconds);
+        row.api_cost_micros = pricing.api_cost_micros(row.api_requests);
+        row.cost_micros = row.compute_cost_micros + row.api_cost_micros;
     }
+    let unattributed_api_cost_micros = pricing.api_cost_micros(unattributed);
+    let cost_micros = environments.iter().map(|row| row.cost_micros).sum::<i64>() + unattributed_api_cost_micros;
 
     EnvironmentUsageReport {
         days: days.max(1),
@@ -373,6 +410,9 @@ fn finalize_environment_report(
         compute_replica_seconds: total_compute,
         api_requests: total_requests,
         unattributed_api_requests: unattributed,
+        unattributed_api_cost_micros,
+        cost_micros,
+        pricing: *pricing,
         compute_boundary: COMPUTE_BOUNDARY,
         api_request_boundary: API_REQUEST_BOUNDARY,
     }
@@ -423,6 +463,9 @@ pub async fn environment_report(
                 compute_replica_seconds: 0.0,
                 api_requests: 0,
                 requests_share: 0.0,
+                compute_cost_micros: 0,
+                api_cost_micros: 0,
+                cost_micros: 0,
             },
         );
     }
@@ -485,29 +528,37 @@ pub async fn environment_report(
         days,
         rows.into_values().collect(),
         unattributed,
+        &Pricing::current(),
     ))
 }
 
 pub fn environment_usage_csv(report: &EnvironmentUsageReport) -> String {
     use crate::services::exports::csv_field;
 
-    let mut csv =
-        String::from("environment,application,organization_id,compute_replica_seconds,api_requests,requests_share\n");
+    let mut csv = String::from(
+        "environment,application,organization_id,compute_replica_seconds,compute_cost_micros,api_requests,api_cost_micros,cost_micros,requests_share\n",
+    );
     for row in &report.environments {
         csv.push_str(&format!(
-            "{},{},{},{:.2},{},{:.4}\n",
+            "{},{},{},{:.2},{},{},{},{},{:.4}\n",
             csv_field(&row.environment),
             csv_field(&row.application),
             row.organization_id,
             row.compute_replica_seconds,
+            row.compute_cost_micros,
             row.api_requests,
+            row.api_cost_micros,
+            row.cost_micros,
             row.requests_share
         ));
     }
     let unattributed_share = crate::services::api_usage::share(report.unattributed_api_requests, report.api_requests);
     csv.push_str(&format!(
-        "__unattributed__,,,0.00,{},{:.4}\n",
-        report.unattributed_api_requests, unattributed_share
+        "__unattributed__,,,0.00,0,{},{},{},{:.4}\n",
+        report.unattributed_api_requests,
+        report.unattributed_api_cost_micros,
+        report.unattributed_api_cost_micros,
+        unattributed_share
     ));
     csv
 }
@@ -637,11 +688,7 @@ async fn collect_current(
 
 /// Days to keep hourly usage buckets (`STRATUS_USAGE_RETENTION_DAYS`, 90).
 pub fn retention_days() -> u32 {
-    std::env::var("STRATUS_USAGE_RETENTION_DAYS")
-        .ok()
-        .and_then(|value| value.parse::<u32>().ok())
-        .filter(|days| *days > 0)
-        .unwrap_or(90)
+    crate::services::retention::platform_usage_default_days()
 }
 
 /// Delete resource and API usage buckets older than `days`. Returns
@@ -832,6 +879,9 @@ mod tests {
             compute_replica_seconds: compute,
             api_requests: requests,
             requests_share: 0.0,
+            compute_cost_micros: 0,
+            api_cost_micros: 0,
+            cost_micros: 0,
         }
     }
 
@@ -844,7 +894,12 @@ mod tests {
 
     #[test]
     fn environment_report_exposes_unattributed_requests() {
-        let report = finalize_environment_report(7, vec![row("production", 0.0, 1), row("staging", 7200.0, 3)], 6);
+        let report = finalize_environment_report(
+            7,
+            vec![row("production", 0.0, 1), row("staging", 7200.0, 3)],
+            6,
+            &Pricing::default(),
+        );
 
         assert_eq!(report.environments[0].environment, "staging");
         assert_eq!(report.environments[1].environment, "production");
@@ -857,13 +912,50 @@ mod tests {
 
     #[test]
     fn environment_csv_includes_the_unattributed_row() {
-        let report = finalize_environment_report(1, vec![row("staging", 3600.0, 2)], 1);
+        let report = finalize_environment_report(1, vec![row("staging", 3600.0, 2)], 1, &Pricing::default());
         let csv = environment_usage_csv(&report);
 
         assert!(csv.starts_with(
-            "environment,application,organization_id,compute_replica_seconds,api_requests,requests_share\n"
+            "environment,application,organization_id,compute_replica_seconds,compute_cost_micros,api_requests,api_cost_micros,cost_micros,requests_share\n"
         ));
-        assert!(csv.contains("staging,siren,1,3600.00,2,0.6667\n"));
-        assert!(csv.ends_with("__unattributed__,,,0.00,1,0.3333\n"));
+        assert!(csv.contains("staging,siren,1,3600.00,0,2,0,0,0.6667\n"));
+        assert!(csv.ends_with("__unattributed__,,,0.00,0,1,0,0,0.3333\n"));
+    }
+
+    #[test]
+    fn environment_report_prices_compute_and_requests() {
+        let pricing = Pricing {
+            api_micros_per_1k_requests: 500,
+            compute_micros_per_replica_hour: 1_000,
+            ..Pricing::default()
+        };
+        let report = finalize_environment_report(1, vec![row("staging", 3600.0, 2_000)], 1_000, &pricing);
+
+        assert_eq!(report.environments[0].compute_cost_micros, 1_000);
+        assert_eq!(report.environments[0].api_cost_micros, 1_000);
+        assert_eq!(report.environments[0].cost_micros, 2_000);
+        assert_eq!(report.unattributed_api_cost_micros, 500);
+        assert_eq!(report.cost_micros, 2_500);
+    }
+
+    #[test]
+    fn usage_total_prices_known_kinds_and_leaves_others_free() {
+        let pricing = Pricing {
+            compute_micros_per_replica_hour: 1_000,
+            ..Pricing::default()
+        };
+        let compute = usage_total(
+            "compute".to_string(),
+            "replica_seconds".to_string(),
+            3_600.0,
+            1,
+            &pricing,
+        );
+        let unknown = usage_total("mystery".to_string(), "units".to_string(), 3_600.0, 1, &pricing);
+
+        assert_eq!(compute.price_micros, 1_000);
+        assert_eq!(compute.cost_micros, 1_000);
+        assert_eq!(unknown.price_micros, 0);
+        assert_eq!(unknown.cost_micros, 0);
     }
 }

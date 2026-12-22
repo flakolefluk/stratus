@@ -19,12 +19,29 @@ type Total = {
     quantity: number;
     daily_average: number;
     monthly_forecast: number;
+    price_micros: number;
+    cost_micros: number;
 };
-type ApplicationUsage = { application: string; organization_id: number; totals: Total[] };
+type Pricing = {
+    api_micros_per_1k_requests: number;
+    compute_micros_per_replica_hour: number;
+    scheduler_micros_per_hour: number;
+    queue_micros_per_worker_hour: number;
+    database_micros_per_gib_hour: number;
+    cache_micros_per_mib_hour: number;
+};
+type ApplicationUsage = {
+    application: string;
+    organization_id: number;
+    totals: Total[];
+    cost_micros: number;
+};
 type Report = {
     days: number;
     records: number;
     totals: Total[];
+    cost_micros: number;
+    pricing: Pricing;
     applications: ApplicationUsage[];
 };
 type Current = {
@@ -63,6 +80,9 @@ type EnvironmentUsageRow = {
     compute_replica_seconds: number;
     api_requests: number;
     requests_share: number;
+    compute_cost_micros: number;
+    api_cost_micros: number;
+    cost_micros: number;
 };
 type EnvironmentUsage = {
     days: number;
@@ -70,6 +90,9 @@ type EnvironmentUsage = {
     compute_replica_seconds: number;
     api_requests: number;
     unattributed_api_requests: number;
+    unattributed_api_cost_micros: number;
+    cost_micros: number;
+    pricing: Pricing;
     compute_boundary: string;
     api_request_boundary: string;
 };
@@ -219,6 +242,11 @@ export default function Usage({
                     }
                 />
                 <StatCard
+                    label="Estimated cost"
+                    value={money(report.cost_micros + api.cost_micros)}
+                    meta="Resource usage plus API requests."
+                />
+                <StatCard
                     label="Compute"
                     value={environment_usage.compute_replica_seconds.toLocaleString()}
                     meta={`replica-seconds over ${environment_usage.days} day(s)`}
@@ -248,6 +276,7 @@ export default function Usage({
                                     <th className="text-right">Quantity</th>
                                     <th className="text-right">Daily avg</th>
                                     <th className="text-right">30-day forecast</th>
+                                    <th className="text-right">Cost</th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -263,6 +292,9 @@ export default function Usage({
                                         </td>
                                         <td className="text-right tabular-nums">
                                             {format(total.monthly_forecast)}
+                                        </td>
+                                        <td className="text-right tabular-nums">
+                                            {money(total.cost_micros)}
                                         </td>
                                     </tr>
                                 ))}
@@ -295,6 +327,9 @@ export default function Usage({
                                             .join(' · ')}
                                     </p>
                                 </div>
+                                <span className="text-[13px] tabular-nums text-[var(--ink)]">
+                                    {money(entry.cost_micros)}
+                                </span>
                             </div>
                         ))}
                     </div>
@@ -319,6 +354,7 @@ export default function Usage({
                                 <th className="text-right">Compute (replica-s)</th>
                                 <th className="text-right">API requests</th>
                                 <th className="text-right">Share</th>
+                                <th className="text-right">Cost</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -335,6 +371,7 @@ export default function Usage({
                                     <td className="text-right tabular-nums">
                                         {percent(row.requests_share)}
                                     </td>
+                                    <td className="text-right tabular-nums">{money(row.cost_micros)}</td>
                                 </tr>
                             ))}
                             {environment_usage.unattributed_api_requests > 0 && (
@@ -350,6 +387,9 @@ export default function Usage({
                                             environment_usage.unattributed_api_requests /
                                                 Math.max(1, environment_usage.api_requests),
                                         )}
+                                    </td>
+                                    <td className="text-right tabular-nums">
+                                        {money(environment_usage.unattributed_api_cost_micros)}
                                     </td>
                                 </tr>
                             )}

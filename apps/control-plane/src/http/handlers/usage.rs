@@ -138,38 +138,10 @@ pub async fn export(Query(query): Query<UsageQuery>) -> Response {
         Err(response) => return response,
     };
 
-    let mut csv = String::from("application,kind,unit,quantity,daily_average,monthly_forecast\n");
-    for application in &report.applications {
-        for total in &application.totals {
-            csv.push_str(&format!(
-                "{},{},{},{},{},{}\n",
-                application.application,
-                total.kind,
-                total.unit,
-                total.quantity,
-                total.daily_average,
-                total.monthly_forecast
-            ));
-        }
-    }
-    for total in &report.totals {
-        csv.push_str(&format!(
-            "__total__,{},{},{},{},{}\n",
-            total.kind, total.unit, total.quantity, total.daily_average, total.monthly_forecast
-        ));
-    }
-
-    let mut response = csv.into_response();
-    let headers = response.headers_mut();
-    headers.insert("content-type", "text/csv; charset=utf-8".parse().expect("valid header"));
-    headers.insert(
-        "content-disposition",
-        format!("attachment; filename=\"usage-{}-days.csv\"", report.days)
-            .parse()
-            .expect("valid header"),
-    );
-
-    response
+    crate::services::exports::csv_download(
+        crate::services::exports::usage_csv(&report),
+        &format!("usage-{}-days.csv", report.days),
+    )
 }
 
 #[laravel::query]

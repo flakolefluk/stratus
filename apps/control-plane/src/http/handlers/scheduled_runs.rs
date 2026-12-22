@@ -210,16 +210,37 @@ pub async fn retention_preview(days: u32) -> Result<Value, String> {
     let deployments = crate::services::deployment_retention::prune(days, true).await?;
     let (previews, preview_rows) = crate::services::previews::prune(days, None, None, true).await?;
     let metrics = crate::services::metric_samples::prune(days, true).await?;
+    let usage_resources = crate::models::UsageRecord::query()
+        .filter(crate::models::UsageRecord::recorded_at.lt(cutoff))
+        .count()
+        .await
+        .map_err(|error| error.to_string())?;
+    let usage_api = crate::models::ApiUsageRecord::query()
+        .filter(crate::models::ApiUsageRecord::period_start.lt(cutoff))
+        .count()
+        .await
+        .map_err(|error| error.to_string())?;
     let organization_retention = crate::models::Organization::query()
         .order_by(crate::models::Organization::slug.asc())
         .get()
         .await
         .unwrap_or_default()
         .into_iter()
-        .filter_map(|organization| {
-            organization
-                .audit_retention_days
-                .map(|days| json!({ "organization": organization.slug, "days": days }))
+        .filter(|organization| {
+            organization.audit_retention_days.is_some()
+                || organization.usage_retention_days.is_some()
+                || organization.retention_tier.is_some()
+        })
+        .map(|organization| {
+            json!({
+                "organization": organization.slug,
+                "days": organization.audit_retention_days,
+                "audit_retention_days": organization.audit_retention_days,
+                "usage_retention_days": organization.usage_retention_days,
+                "retention_tier": organization.retention_tier,
+                "effective_audit_days": crate::services::retention::effective_audit_days(&organization),
+                "effective_usage_days": crate::services::retention::effective_usage_days(&organization),
+            })
         })
         .collect::<Vec<_>>();
     let idempotency_keys = crate::models::ResourceIdempotencyKey::query()
@@ -249,6 +270,11 @@ pub async fn retention_preview(days: u32) -> Result<Value, String> {
             "tables": metrics["tables"].clone(),
         },
         "idempotency_keys": { "matched": idempotency_keys },
+        "usage": {
+            "matched": usage_resources + usage_api,
+            "resources": usage_resources,
+            "api": usage_api,
+        },
         "organization_retention": organization_retention,
     }))
 }

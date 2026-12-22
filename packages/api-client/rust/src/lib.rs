@@ -1761,7 +1761,18 @@ pub struct UsageReport {
     pub days: Option<i64>,
     pub records: Option<i64>,
     pub totals: Option<Vec<UsageTotal>>,
+    pub cost_micros: Option<i64>,
+    pub pricing: Option<Pricing>,
     pub applications: Option<Vec<serde_json::Value>>,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct Pricing {
+    pub api_micros_per_1k_requests: Option<i64>,
+    pub compute_micros_per_replica_hour: Option<i64>,
+    pub scheduler_micros_per_hour: Option<i64>,
+    pub queue_micros_per_worker_hour: Option<i64>,
+    pub database_micros_per_gib_hour: Option<i64>,
+    pub cache_micros_per_mib_hour: Option<i64>,
 }
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct UsageTotal {
@@ -1770,6 +1781,8 @@ pub struct UsageTotal {
     pub quantity: Option<f64>,
     pub daily_average: Option<f64>,
     pub monthly_forecast: Option<f64>,
+    pub price_micros: Option<i64>,
+    pub cost_micros: Option<i64>,
 }
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct ApiUsageReport {
@@ -1830,6 +1843,9 @@ pub struct EnvironmentUsageReport {
     pub compute_replica_seconds: Option<f64>,
     pub api_requests: Option<i64>,
     pub unattributed_api_requests: Option<i64>,
+    pub unattributed_api_cost_micros: Option<i64>,
+    pub cost_micros: Option<i64>,
+    pub pricing: Option<Pricing>,
     pub compute_boundary: Option<String>,
     pub api_request_boundary: Option<String>,
 }
@@ -1842,6 +1858,9 @@ pub struct EnvironmentUsage {
     pub compute_replica_seconds: Option<f64>,
     pub api_requests: Option<i64>,
     pub requests_share: Option<f64>,
+    pub compute_cost_micros: Option<i64>,
+    pub api_cost_micros: Option<i64>,
+    pub cost_micros: Option<i64>,
 }
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct PreviewWebhook {

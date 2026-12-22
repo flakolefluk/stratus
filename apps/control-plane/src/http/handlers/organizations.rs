@@ -185,6 +185,13 @@ pub struct StoreOrganization {
     usage_alert_threshold: Option<i32>,
     #[validate(max_length(63))]
     export_bucket: Option<String>,
+    /// Named retention tier (`standard`, `extended`, or `compliance`).
+    #[validate(max_length(32))]
+    retention_tier: Option<String>,
+    #[validate(min_value(1))]
+    audit_retention_days: Option<i32>,
+    #[validate(min_value(1))]
+    usage_retention_days: Option<i32>,
     #[validate(max_length(4096))]
     api_ip_allowlist: Option<String>,
     /// API requests allowed per rolling 30-day window; omit for unlimited.
@@ -221,6 +228,9 @@ pub struct UpdateOrganization {
     #[validate(max_length(63))]
     export_bucket: Sometimes<Option<String>>,
     audit_retention_days: Sometimes<Option<i32>>,
+    #[validate(max_length(32))]
+    retention_tier: Sometimes<Option<String>>,
+    usage_retention_days: Sometimes<Option<i32>>,
     #[validate(max_length(4096))]
     api_ip_allowlist: Sometimes<Option<String>>,
     /// API requests allowed per rolling 30-day window; null clears the limit.
@@ -475,6 +485,46 @@ pub async fn store(Valid(form): Valid<StoreOrganization>) -> Response {
         )
             .into_response();
     }
+    let retention_tier = match form
+        .retention_tier
+        .as_deref()
+        .map(str::trim)
+        .filter(|tier| !tier.is_empty())
+    {
+        Some(tier) if crate::services::retention::valid_tier(tier) => Some(tier.to_ascii_lowercase()),
+        Some(tier) => {
+            return (
+                StatusCode::UNPROCESSABLE_ENTITY,
+                format!("unknown retention tier `{tier}`; use standard, extended, or compliance"),
+            )
+                .into_response();
+        }
+        None => None,
+    };
+    if let Some(days) = form.audit_retention_days
+        && (days < 1 || days > crate::services::retention::platform_audit_max_days() as i32)
+    {
+        return (
+            StatusCode::UNPROCESSABLE_ENTITY,
+            format!(
+                "audit retention must be 1-{} days",
+                crate::services::retention::platform_audit_max_days()
+            ),
+        )
+            .into_response();
+    }
+    if let Some(days) = form.usage_retention_days
+        && (days < 1 || days > crate::services::retention::platform_usage_max_days() as i32)
+    {
+        return (
+            StatusCode::UNPROCESSABLE_ENTITY,
+            format!(
+                "usage retention must be 1-{} days",
+                crate::services::retention::platform_usage_max_days()
+            ),
+        )
+            .into_response();
+    }
 
     match create!(Organization {
         name: form.name,
@@ -496,6 +546,9 @@ pub async fn store(Valid(form): Valid<StoreOrganization>) -> Response {
             .export_bucket
             .map(|bucket| bucket.trim().to_string())
             .filter(|bucket| !bucket.is_empty()),
+        retention_tier,
+        audit_retention_days: form.audit_retention_days,
+        usage_retention_days: form.usage_retention_days,
         api_ip_allowlist: form
             .api_ip_allowlist
             .map(|list| list.trim().to_string())
@@ -566,18 +619,51 @@ pub async fn update(mut organization: Organization, Valid(form): Valid<UpdateOrg
     set_limit!(max_cache_mib_seconds, form.max_cache_mib_seconds);
     set_limit!(max_queue_worker_seconds, form.max_queue_worker_seconds);
     if let Sometimes::Present(Some(days)) = &form.audit_retention_days
-        && (*days < 1 || *days > crate::console::maintenance::retention_days() as i32)
+        && (*days < 1 || *days > crate::services::retention::platform_audit_max_days() as i32)
     {
         return (
             StatusCode::UNPROCESSABLE_ENTITY,
             format!(
                 "audit retention must be 1-{} days",
-                crate::console::maintenance::retention_days()
+                crate::services::retention::platform_audit_max_days()
             ),
         )
             .into_response();
     }
+    if let Sometimes::Present(Some(days)) = &form.usage_retention_days
+        && (*days < 1 || *days > crate::services::retention::platform_usage_max_days() as i32)
+    {
+        return (
+            StatusCode::UNPROCESSABLE_ENTITY,
+            format!(
+                "usage retention must be 1-{} days",
+                crate::services::retention::platform_usage_max_days()
+            ),
+        )
+            .into_response();
+    }
+    if let Sometimes::Present(tier) = &form.retention_tier {
+        let normalized = match tier.as_deref().map(str::trim).filter(|tier| !tier.is_empty()) {
+            Some(tier) if crate::services::retention::valid_tier(tier) => Some(tier.to_ascii_lowercase()),
+            Some(tier) => {
+                return (
+                    StatusCode::UNPROCESSABLE_ENTITY,
+                    format!("unknown retention tier `{tier}`; use standard, extended, or compliance"),
+                )
+                    .into_response();
+            }
+            None => None,
+        };
+        if let Err(error) = update!(organization {
+            retention_tier: normalized
+        })
+        .await
+        {
+            return (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response();
+        }
+    }
     set_limit!(audit_retention_days, form.audit_retention_days);
+    set_limit!(usage_retention_days, form.usage_retention_days);
 
     if let Sometimes::Present(limit) = form.api_request_budget {
         // A new limit starts a fresh window so an exhausted budget can recover.

@@ -36,6 +36,8 @@ type Organization = {
     usage_alert_threshold: number;
     export_bucket?: string | null;
     audit_retention_days?: number | null;
+    retention_tier?: string | null;
+    usage_retention_days?: number | null;
     api_ip_allowlist?: string | null;
     api_request_budget?: number | null;
     api_requests_used?: number | null;
@@ -140,7 +142,9 @@ export default function OrganizationShow({
         created_at: string;
         bucket?: string | null;
         usage?: string | null;
+        audit?: string | null;
         records?: number | null;
+        audit_events?: number | null;
         days?: number | null;
     }[];
     subscriptions: Subscription[];
@@ -257,10 +261,18 @@ export default function OrganizationShow({
                                         placeholder="ops@example.com"
                                     />
                                 </Field>
-                                <Field
-                                    label="Audit retention (days; blank = platform default)"
-                                    className="ui-field-span"
-                                >
+                                <Field label="Retention tier">
+                                    <Select
+                                        name="retention_tier"
+                                        defaultValue={organization.retention_tier ?? ''}
+                                    >
+                                        <option value="">Platform default</option>
+                                        <option value="standard">Standard (30 days)</option>
+                                        <option value="extended">Extended (90 days)</option>
+                                        <option value="compliance">Compliance (365 days)</option>
+                                    </Select>
+                                </Field>
+                                <Field label="Audit retention (days; blank = tier/default)">
                                     <Input
                                         type="number"
                                         name="audit_retention_days"
@@ -270,6 +282,19 @@ export default function OrganizationShow({
                                             organization.audit_retention_days === undefined
                                                 ? ''
                                                 : String(organization.audit_retention_days)
+                                        }
+                                    />
+                                </Field>
+                                <Field label="Usage retention (days; blank = tier/default)">
+                                    <Input
+                                        type="number"
+                                        name="usage_retention_days"
+                                        min={1}
+                                        defaultValue={
+                                            organization.usage_retention_days === null ||
+                                            organization.usage_retention_days === undefined
+                                                ? ''
+                                                : String(organization.usage_retention_days)
                                         }
                                     />
                                 </Field>
@@ -666,7 +691,8 @@ export default function OrganizationShow({
                                         <tr>
                                             <th>Created</th>
                                             <th>Bucket</th>
-                                            <th>Object</th>
+                                            <th>Usage object</th>
+                                            <th>Audit object</th>
                                             <th>Records</th>
                                         </tr>
                                     </thead>
@@ -678,7 +704,10 @@ export default function OrganizationShow({
                                                 </td>
                                                 <td className="ui-mono">{entry.bucket ?? '-'}</td>
                                                 <td className="ui-mono">{entry.usage ?? '-'}</td>
-                                                <td>{entry.records ?? '-'}</td>
+                                                <td className="ui-mono">{entry.audit ?? '-'}</td>
+                                                <td>
+                                                    {entry.records ?? '-'} usage / {entry.audit_events ?? '-'} audit
+                                                </td>
                                             </tr>
                                         ))}
                                     </tbody>

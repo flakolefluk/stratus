@@ -4,16 +4,13 @@ use laravel::console::{Console, command};
 use laravel::model::update;
 use laravel::prelude::*;
 
-use crate::models::{ApiToken, AuditLog, Deployment, Organization, ResourceIdempotencyKey};
+use crate::models::{ApiToken, AuditLog, Deployment, ResourceIdempotencyKey};
 use crate::services::{
-    api_usage, autoscale, backups::BackupTarget, certificates, previews, resources::ResourceTarget, usage,
+    api_usage, autoscale, backups::BackupTarget, certificates, previews, resources::ResourceTarget, retention, usage,
 };
 
 pub fn retention_days() -> u32 {
-    std::env::var("STRATUS_AUDIT_RETENTION_DAYS")
-        .ok()
-        .and_then(|value| value.parse::<u32>().ok())
-        .unwrap_or(90)
+    retention::platform_audit_default_days()
 }
 
 fn idempotency_retention_days() -> u32 {
@@ -128,74 +125,13 @@ pub async fn prune_registry_scheduled() -> laravel::Result<()> {
 }
 
 pub async fn prune_audit_scheduled() -> laravel::Result<()> {
-    let days = retention_days();
-
-    if days == 0 {
-        return Ok(());
-    }
-
-    AuditLog::query()
-        .filter(AuditLog::created_at.lt(cutoff(days)))
-        .delete()
-        .await?;
+    retention::prune_audit()
+        .await
+        .map_err(|error| laravel::abort_with(laravel::http::StatusCode::INTERNAL_SERVER_ERROR, error))?;
 
     crate::services::audit_integrity::forget_pruned()
         .await
         .map_err(|error| laravel::abort_with(laravel::http::StatusCode::INTERNAL_SERVER_ERROR, error))?;
-    prune_organization_retention().await?;
-
-    Ok(())
-}
-
-/// Organizations may shorten their audit window; delete their events older
-/// than the organization's own cutoff (never longer than the platform window).
-async fn prune_organization_retention() -> laravel::Result<()> {
-    let organizations = Organization::query().get().await?;
-    let windows = organizations
-        .iter()
-        .filter_map(|organization| {
-            organization
-                .audit_retention_days
-                .and_then(|days| u32::try_from(days).ok())
-                .filter(|days| *days > 0)
-                .map(|days| (organization.id, days))
-        })
-        .collect::<std::collections::BTreeMap<_, _>>();
-
-    if windows.is_empty() {
-        return Ok(());
-    }
-    let Some(min_days) = windows.values().min().copied() else {
-        return Ok(());
-    };
-
-    let events = AuditLog::query()
-        .filter(AuditLog::created_at.lt(cutoff(min_days)))
-        .get()
-        .await?;
-    if events.is_empty() {
-        return Ok(());
-    }
-
-    let resolver = crate::services::audit_subscriptions::Resolver::load()
-        .await
-        .map_err(|error| laravel::abort_with(laravel::http::StatusCode::INTERNAL_SERVER_ERROR, error))?;
-    let mut ids = Vec::new();
-    for event in events {
-        let Some(organization_id) = resolver.organization_for_event(&event) else {
-            continue;
-        };
-        let Some(days) = windows.get(&organization_id) else {
-            continue;
-        };
-        if event.created_at < cutoff(*days) {
-            ids.push(event.id);
-        }
-    }
-
-    if !ids.is_empty() {
-        AuditLog::query().filter(AuditLog::id.is_in(ids)).delete().await?;
-    }
 
     Ok(())
 }
@@ -534,15 +470,14 @@ pub async fn prune_usage(
 }
 
 pub async fn prune_usage_scheduled() -> laravel::Result<()> {
-    let days = usage::retention_days();
-    let (resources, api) = usage::prune(days)
+    let (resources, api) = retention::prune_usage()
         .await
         .map_err(|error| laravel::abort_with(laravel::http::StatusCode::INTERNAL_SERVER_ERROR, error))?;
     crate::services::audit::record(
         "usage.pruned",
         "usage",
         "buckets",
-        serde_json::json!({ "days": days, "resources": resources, "api": api }),
+        serde_json::json!({ "tiers": true, "resources": resources, "api": api }),
     )
     .await;
 

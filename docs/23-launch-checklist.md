@@ -245,4 +245,4 @@
 
 - Shared Reverb presence across replicas (pinned today).
 - Multi-cluster apps choose one cluster's edge (no global anycast).
-- Cost model is per-request attribution; no invoices or payment integration.
+- Cost model prices compute, storage, and requests; invoices/payment integration remain optional and out of scope.

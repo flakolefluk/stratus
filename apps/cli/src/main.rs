@@ -1187,6 +1187,15 @@ enum Command {
         /// API requests allowed per rolling 30-day window across the organization's tokens.
         #[arg(long)]
         api_budget: Option<i64>,
+        /// Named retention tier (standard, extended, compliance).
+        #[arg(long)]
+        retention_tier: Option<String>,
+        /// Audit retention in days (cannot exceed the platform maximum).
+        #[arg(long)]
+        audit_retention_days: Option<i32>,
+        /// Usage retention in days (cannot exceed the platform maximum).
+        #[arg(long)]
+        usage_retention_days: Option<i32>,
     },
     /// Show usage summary for an organization.
     OrgOverview { organization: String },
@@ -1226,9 +1235,15 @@ enum Command {
         /// Percent of a quota that triggers an alert (0-100).
         #[arg(long)]
         usage_alert_threshold: Option<i32>,
-        /// Audit retention in days (cannot exceed the platform window).
+        /// Audit retention in days (cannot exceed the platform maximum).
         #[arg(long)]
         audit_retention_days: Option<i32>,
+        /// Named retention tier (standard, extended, compliance).
+        #[arg(long)]
+        retention_tier: Option<String>,
+        /// Usage retention in days (cannot exceed the platform maximum).
+        #[arg(long)]
+        usage_retention_days: Option<i32>,
         /// Comma-separated IPv4/IPv6 addresses or CIDRs allowed to use the API.
         #[arg(long)]
         api_ip_allowlist: Option<String>,
@@ -2652,6 +2667,12 @@ struct StoreOrganization {
     api_ip_allowlist: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     api_request_budget: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    retention_tier: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    audit_retention_days: Option<i32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    usage_retention_days: Option<i32>,
 }
 
 #[derive(Debug, Serialize)]
@@ -2688,6 +2709,10 @@ struct UpdateOrganization {
     usage_alert_threshold: Option<i32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     audit_retention_days: Option<i32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    retention_tier: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    usage_retention_days: Option<i32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     api_ip_allowlist: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -6024,7 +6049,11 @@ async fn run(cli: Cli, client: Client, config: &RepoConfig) -> anyhow::Result<()
                         total["unit"].as_str().unwrap_or(""),
                     );
                 }
-                println!("{} usage bucket(s)", report["records"]);
+                println!(
+                    "{} usage bucket(s); resource cost {:.2} USD",
+                    report["records"],
+                    report["cost_micros"].as_i64().unwrap_or(0) as f64 / 1_000_000.0,
+                );
             }
         }
         Command::ResourceGrants { kind, name } => {
@@ -6619,6 +6648,9 @@ async fn run(cli: Cli, client: Client, config: &RepoConfig) -> anyhow::Result<()
             max_previews,
             api_ip_allowlist,
             api_budget,
+            retention_tier,
+            audit_retention_days,
+            usage_retention_days,
         } => {
             let organization: Organization = client
                 .post(
@@ -6634,6 +6666,9 @@ async fn run(cli: Cli, client: Client, config: &RepoConfig) -> anyhow::Result<()
                         max_previews,
                         api_ip_allowlist,
                         api_request_budget: api_budget,
+                        retention_tier,
+                        audit_retention_days,
+                        usage_retention_days,
                     },
                 )
                 .await?;
@@ -6683,6 +6718,8 @@ async fn run(cli: Cli, client: Client, config: &RepoConfig) -> anyhow::Result<()
             notification_email,
             usage_alert_threshold,
             audit_retention_days,
+            retention_tier,
+            usage_retention_days,
             api_ip_allowlist,
             api_budget,
             webhook_secret,
@@ -6707,6 +6744,8 @@ async fn run(cli: Cli, client: Client, config: &RepoConfig) -> anyhow::Result<()
                         notification_email,
                         usage_alert_threshold,
                         audit_retention_days,
+                        retention_tier,
+                        usage_retention_days,
                         api_ip_allowlist,
                         api_request_budget: api_budget,
                         webhook_secret,

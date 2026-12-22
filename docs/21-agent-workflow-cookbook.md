@@ -72,8 +72,10 @@ stratus usage-api-spikes --days 7
 
 API equivalents: `/api/usage/api`, `/api/usage/api/series`,
 `/api/usage/api/spikes` (add `organization`, `application`, `environment`,
-`token`, `client`, `actor`). Costs appear when
-`STRATUS_API_COST_MICROS_PER_1K_REQUESTS` is set.
+`token`, `client`, `actor`). Request costs appear when
+`STRATUS_API_COST_MICROS_PER_1K_REQUESTS` is set; resource costs use the
+`STRATUS_{COMPUTE,SCHEDULER,QUEUE,DATABASE,CACHE}_COST_MICROS_*` rates and
+show up in usage totals, the dashboard, and CSV exports.
 
 ## 6. Investigate denials and webhook failures
 
@@ -146,5 +148,9 @@ stratus notifications:prune    # console
 stratus approvals:remind       # console
 ```
 
-Retention: `STRATUS_USAGE_RETENTION_DAYS` (90),
+Retention defaults: `STRATUS_USAGE_RETENTION_DAYS` (90),
 `STRATUS_NOTIFICATION_RETENTION_DAYS` (30), `STRATUS_AUDIT_RETENTION_DAYS` (90).
+Organizations can pick a `retention_tier` (`standard` 30d, `extended` 90d,
+`compliance` 365d) or set explicit `audit_retention_days` /
+`usage_retention_days`, capped by `STRATUS_AUDIT_RETENTION_MAX_DAYS` and
+`STRATUS_USAGE_RETENTION_MAX_DAYS` (365).

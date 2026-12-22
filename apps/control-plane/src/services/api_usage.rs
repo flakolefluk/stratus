@@ -30,11 +30,7 @@ pub fn client_label(client: Option<&str>) -> String {
 
 /// Price in micro-USD for 1,000 requests; 0 by default (unpriced install).
 pub fn price_micros_per_1k_requests() -> i64 {
-    std::env::var("STRATUS_API_COST_MICROS_PER_1K_REQUESTS")
-        .ok()
-        .and_then(|value| value.trim().parse::<i64>().ok())
-        .unwrap_or(0)
-        .max(0)
+    crate::services::pricing::Pricing::current().api_micros_per_1k_requests
 }
 
 pub fn cost_micros(requests: i64, price_micros_per_1k: i64) -> i64 {

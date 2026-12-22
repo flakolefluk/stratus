@@ -3,7 +3,7 @@
 > Generated from `packages/api/openapi.yaml`, the running MCP server, and
 > `stratus --help`.
 > Counts: **363 REST operations**, **291 MCP tools**, **14 static + 14 templated
-> resources**, **11 prompts**, **264 OpenAPI component definitions** (256 schemas),
+> resources**, **11 prompts**, **265 OpenAPI component definitions** (257 schemas),
 > **307 CLI commands**.
 
 ## HTTP API
@@ -748,23 +748,30 @@ always enforced.
 | `STRATUS_APPROVAL_TTL_HOURS` | `48` | Approval lifetime |
 | `STRATUS_APPROVAL_REMINDER_HOURS` | `12` | Stale-approval reminder window |
 | `STRATUS_WEBHOOK_SECRET` | `unset` | Fallback HMAC for organization webhooks |
-| `STRATUS_API_COST_MICROS_PER_1K_REQUESTS` | `0` | Optional usage pricing |
+| `STRATUS_API_COST_MICROS_PER_1K_REQUESTS` | `0` | API request pricing (micro-USD per 1,000 requests) |
+| `STRATUS_COMPUTE_COST_MICROS_PER_REPLICA_HOUR` | `0` | Compute pricing (micro-USD per replica-hour) |
+| `STRATUS_SCHEDULER_COST_MICROS_PER_HOUR` | `0` | Scheduler pricing (micro-USD per cronjob-hour) |
+| `STRATUS_QUEUE_COST_MICROS_PER_WORKER_HOUR` | `0` | Queue pricing (micro-USD per worker-hour) |
+| `STRATUS_DATABASE_COST_MICROS_PER_GIB_HOUR` | `0` | Database storage pricing (micro-USD per GiB-hour) |
+| `STRATUS_CACHE_COST_MICROS_PER_MIB_HOUR` | `0` | Cache storage pricing (micro-USD per MiB-hour) |
 | `STRATUS_API_USAGE_METERING` | `on` | Turn request metering off with 0 |
 | `STRATUS_API_USAGE_SPIKE_FACTOR` | `3` | Spike multiplier vs prior week |
 | `STRATUS_API_USAGE_SPIKE_MIN_REQUESTS` | `50` | Spike floor |
-| `STRATUS_USAGE_RETENTION_DAYS` | `90` | Usage bucket retention |
+| `STRATUS_USAGE_RETENTION_DAYS` | `90` | Default usage bucket retention |
+| `STRATUS_USAGE_RETENTION_MAX_DAYS` | `365` | Maximum organization usage retention |
 | `STRATUS_NOTIFICATION_RETENTION_DAYS` | `30` | Webhook delivery retention |
-| `STRATUS_AUDIT_RETENTION_DAYS` | `90` | Audit retention |
+| `STRATUS_AUDIT_RETENTION_DAYS` | `90` | Default audit retention |
+| `STRATUS_AUDIT_RETENTION_MAX_DAYS` | `365` | Maximum organization audit retention |
 | `STRATUS_MCP_PROFILE` | `admin` | MCP discovery profile (read/deploy/admin) |
 
 ## Full variable index
 
-See `docs/17-environment-variables.md` for all 217 variables and their source
+See `docs/17-environment-variables.md` for all 232 variables and their source
 files.
 
 ## Client models
 
-264 OpenAPI component definitions (256 schemas plus
+265 OpenAPI component definitions (257 schemas plus
 parameters, responses, and security schemes) back the spec and generated
 Rust/TS clients.
 
@@ -822,6 +829,7 @@ Rust/TS clients.
 - `CreateDatabase`
 - `BulkApprovalDecision`
 - `BulkDecisionResult`
+- `Pricing`
 - `UsageTotal`
 - `UsageReport`
 - `CurrentUsage`

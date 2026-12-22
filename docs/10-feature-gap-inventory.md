@@ -19,7 +19,7 @@
 |---|---|---|---|
 | **v0.1 / M1** | Siren deploys from GitHub to a real VPS | **Released:** `v0.1.0` tagged and published 2026-12-22 (cold install, TLS, Siren, previews, MCP, backups, agent approvals verified live; signed digest-pinned chart/images; kind + second-host v0.1 → v0.2 upgrade rehearsals passed) | none; custom-domain DNS-01 optional |
 | **v0.2** | ship it to a stranger | **Released:** `v0.2.0` tagged and published 2026-12-22 (release prep + HA/leader-election commit; kind + real-host upgrade rehearsals and multi-node/HA validation passed; bundle verified, GHCR digests match, `make ghcr-rehearsal` passed) | none |
-| **v0.3** | PHP/Laravel preview + agent fleet | PHP/Laravel fresh-host acceptance passed on published v0.2.0 (loop 868) and findings fixed (loop 869: build `.env` quoting, failed-jobs exec container/RBAC, `helm --wait` hook PVC); remaining scope: cost-model refinements, audit/usage export/retention tiers | none; v0.3 release not started |
+| **v0.3** | PHP/Laravel preview + agent fleet | PHP/Laravel fresh-host acceptance passed on published v0.2.0 (loop 868) and findings fixed (loop 869); cost model and audit/usage export + retention tiers done (loop 870); remaining scope: v0.3 release prep | none; v0.3 release not started |
 | **v1.0** | multi-target parity | shared Reverb presence, real-cloud metadata denial test, real DNS-01 provider proof | upstream crate, real host, DNS creds |
 
 **Real-host status:** Stratus ran the complete v0.1.0 acceptance on a real
@@ -155,8 +155,8 @@ Postgres/Valkey, Horizon, scheduler, FPM+Octane zero-downtime/rollback,
 scale-to-zero wake, previews/DB branches, TLS, Reverb injection).
 Fresh-host findings fixed in loop 869 (build `.env` quoting; failed-jobs exec
 container + `pods/exec` RBAC; `helm --wait` build-cache hook PVC) and `docs/30`
-refreshed. Remaining before v0.3 release: cost-model refinements, audit/usage
-export at scale + retention tiers, and release prep.
+refreshed. Cost-model refinements and audit/usage export at scale + retention
+tiers shipped in loop 870. Remaining before v0.3 release: release prep.
 
 ### v1.0 — Multi-target
 Done: multi-cluster targets (cluster-aware deploy/commands/secrets/routing,
@@ -211,10 +211,10 @@ adapters and a dedicated MySQL operator are not built.
 1. ~~Owner approval → v0.2.0 tag/Release~~ Done loop 867 (tag `v0.2.0` on
    `9157f9d2`, Release workflow `51055278907`, bundle + GHCR digests +
    `make ghcr-rehearsal` verified). ~~Fresh-host PHP acceptance~~ Done loop 868.
-2. ~~Fix fresh-host PHP findings~~ Done loop 869 (build `.env` quoting,
-   failed-jobs exec container + `pods/exec` RBAC, `helm --wait` build-cache
-   hook PVC, docs/30 refresh). Next: v0.3 remaining scope (cost model,
-   audit/usage export/retention tiers) and release prep.
+2. ~~Fix fresh-host PHP findings~~ Done loop 869. ~~Cost model refinements and
+   audit/usage export/retention tiers~~ Done loop 870. Next: v0.3 release prep
+   (version bump 0.3.0, release notes/CHANGELOG, CI, tag/Release — owner
+   go-ahead).
 3. **Owner domain + DNS credentials** → public DNS-01/custom-domain proof.
 4. **Upstream Reverb presence** (or contribute Redis-backed presence) for
    horizontal WebSockets.

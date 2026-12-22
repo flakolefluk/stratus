@@ -363,6 +363,13 @@ who did what, from which client and address, at what cost.
 
 - Hourly API usage buckets per token/client/actor/environment with shares,
   optional pricing, and CSV.
+- Cost model prices compute, scheduler, queue, database, cache, and API
+  request usage in micro-USD (`STRATUS_*_COST_MICROS_*`); totals, per-application
+  and per-environment reports, dashboard, CLI, and CSVs include costs.
+- Audit and usage exports stream to customer buckets at scale (both usage and
+  audit CSVs per organization, batched audit reads, S3 multipart uploads for
+  large files). Retention tiers (`standard` 30d, `extended` 90d, `compliance`
+  365d) plus per-organization audit/usage overrides drive tier-aware pruning.
 - Reports, zero-filled daily series, spike detection, environment/actor/
   application/token/client filters, dashboard card and selects, CLI
   `usage-api*`/`fleet`, and MCP resources/prompts.
