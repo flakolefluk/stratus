@@ -4,25 +4,31 @@
 > This file is the source of truth for resuming work after a context
 > compaction or a machine restart.
 >
-> **Compaction handoff:** no in-flight work. **`v0.2.0` is released** —
+> **Compaction handoff:** no in-flight work. `main` is clean at `3f96b970`
+> (CI `51074400515` and Images `51074400700` green). **`v0.2.0` is released** —
 > annotated tag `v0.2.0` on `9157f9d2`, Release workflow `51055278907`
 > success, GitHub Release `https://github.com/flakolefluk/stratus/releases/tag/v0.2.0`
 > with 7 assets; bundle verified offline, GHCR digests match, `make
 > ghcr-rehearsal` passed. **Fresh-host PHP/Laravel acceptance on published
 > v0.2.0 passed** (loop 868) on a temporary Hetzner cpx32 host, and its three
-> findings are fixed (loop 869): build-time `.env` values are quoted for
-> Laravel dotenv; failed-jobs exec selects the database container (skipping
-> the exporter sidecar) and control-plane RBAC grants `pods/exec` `get`;
-> `stratus-build-cache` is a `pre-install` hook PVC with resource-policy keep
-> so `helm install --wait` no longer blocks. All temporary servers/firewalls
-> were deleted; the Hetzner account has only `stratus-acceptance` running
-> (original firewall rules, no extra Primary IPs/volumes/snapshots/networks;
-> it still runs the verified pre-release acceptance build `f08b7f2`). Local
-> disk ~5.2 GiB free; host root ~11 GiB free (71% used, node
-> `DiskPressure=False`); no preview build Jobs. Remaining v0.3 scope:
+> findings are fixed (loop 869, commit `3f96b970`): build-time `.env` values
+> are quoted for Laravel dotenv; failed-jobs exec selects the database
+> container (skipping the exporter sidecar) and control-plane RBAC grants
+> `pods/exec` `get`; `stratus-build-cache` is a `pre-install` hook PVC with
+> resource-policy keep so `helm install --wait` no longer blocks. All
+> temporary servers/firewalls were deleted; the Hetzner account has only
+> `stratus-acceptance` running (original 3-rule firewall, no extra Primary
+> IPs/volumes/snapshots/networks; it still runs the verified pre-release
+> acceptance build `f08b7f2`; console/Siren production/preview 200). Local
+> disk ~5.1 GiB free; host root ~11 GiB free (72% used, node
+> `DiskPressure=False`); no preview build Jobs; local dev control-plane and
+> operator running against kind; no stale target dirs. Remaining v0.3 scope:
 > cost-model refinements, audit/usage export at scale + retention tiers, then
-> v0.3 release prep. See **Fix fresh-host PHP acceptance findings**,
-> **Fresh-host PHP/Laravel acceptance**, and **Next actions** below.
+> v0.3 release prep (owner go-ahead for tag). Blocked: public DNS-01 creds,
+> real-cloud metadata denial, upstream Reverb Redis presence, Terraform
+> provider release/listing, time-gated vulnerability exceptions. See **Fix
+> fresh-host PHP acceptance findings**, **Fresh-host PHP/Laravel acceptance**,
+> and **Next actions** below.
 
 ## Fix fresh-host PHP acceptance findings (2026-12-22, loop 869)
 
@@ -328,24 +334,27 @@ build logs, cancel cleanup, and Siren acceptance. Details in `docs/07`;
    as released; align `docs/10`~~ Done loop 863 (also indexed loops 856-863 in
    `docs/19`).
 2. ~~Run/update `make upgrade-rehearsal` against the published v0.1.0 chart
-   (kind)~~ Done loop 862; second-host rehearsal waits on hardware.
+   (kind)~~ Done loop 862; second-host real-host rehearsal done loop 865;
+   multi-node/HA validation done loop 866.
 3. ~~v0.2.0 release~~ **Released 2026-12-22** (tag `v0.2.0` on `9157f9d2`,
    Release workflow `51055278907`, bundle + GHCR digests + `make
    ghcr-rehearsal` verified; loop 867).
 4. ~~Fresh-host PHP validation on Hetzner (v0.3 preview)~~ Done loop 868;
    its three findings are fixed in loop 869. Remaining v0.3 scope: cost-model
-   refinements, audit/usage export/retention tiers, then v0.3 release prep.
+   refinements, audit/usage export/retention tiers, then v0.3 release prep
+   (version bump 0.3.0, notes/CHANGELOG, CI, tag/Release — owner go-ahead).
    Upstream Redis-backed Reverb presence; Siren PR #1 is still open with
    preview ready (`siren:manual-23`) — merge/close when desired (merge
    triggers the verified push deploy).
 5. When the Hetzner host is no longer needed, delete the server + Primary IPv4
    and revoke Hetzner/GitHub/Stratus tokens.
 
-**Verification snapshot:** release workflow `50945452319` success; CI
-`50943943739` (release commit `82a0acf`) and `50947042952` (`812f1a7`) green;
-`verify-release.py` passed on the downloaded bundle; GHCR `0.1.0` digests match
-the manifest; `make ghcr-rehearsal` passed against the release chart/images;
-local domain tests 64, build-job tests 13, docs-check and chart-check green.
+**Verification snapshot:** v0.2.0 release workflow `51055278907` success;
+CI `51074400515` and Images `51074400700` green on `3f96b970`;
+`verify-release.py` passed on the v0.2.0 bundle; GHCR `0.2.0` digests match
+the manifest; `make ghcr-rehearsal` passed; fresh-host v0.2.0 PHP acceptance
+and fix verification recorded in loops 868-869; domain tests 64, control-plane
+tests 387, docs-check and chart-check green.
 
 ## BuildKit cache reuse fix (2026-12-21, loop 859)
 
