@@ -15977,3 +15977,54 @@ these fixes: cost-model refinements and audit/usage export/retention tiers.
   binary/public/storage copies; app deleted 204. Stack healthy (health 200,
   staging HTTP/HTTPS 200, 18 Running pods, 0 Jobs/CronJobs), disk **2.4 GiB**
   free on `/`, Zot kept local Go tag.
+
+## Laravel Go runtime Phase 3 deploy lifecycle wiring (2026-12-22, loop 876)
+
+Shipped `docs/39` Phase 3:
+
+- **Runtime env defaults:** `services::environments::runtime_env_defaults`
+  keeps the shared platform defaults (`APP_ENV=production`, `APP_DEBUG=false`,
+  `APP_URL`) and adds Laravel Go's `APP_BASE_PATH=/workspace`,
+  `SERVER_HOST=0.0.0.0`, `SERVER_PORT=8080`, plus an explicit empty
+  `DB_CONNECTION` default. Laravel Go reads `DB_CONNECTION` as a named
+  connection lookup while resource secrets emit the Laravel PHP `pgsql`/`mysql`
+  value; the empty default keeps Go on the embedded `DATABASE_URL` and remains
+  overridable. Environment creation, preview creation/webhooks, and deploy
+  rollout (including older environments) all use the runtime-aware defaults.
+- **`APP_KEY` lifecycle:** environments continue to get an auto-generated
+  `APP_KEY` at creation; `build::resolve_go_app_key` mirrors the PHP preflight
+  and returns **422** with `./app key:generate --show` guidance from
+  `POST /environments/{env}/deploy` before enqueueing when the key is absent
+  from applied/pending env and injected `envFrom` secrets. The Go doctor
+  `missing_app_key` blocker reuses `GO_MISSING_APP_KEY_MESSAGE` and the shared
+  `envFrom` secret check. Deploy no longer silently generates a key for Go.
+- **Resource env aliases:** managed/external/preview `DATABASE_URL`/
+  `REDIS_URL`/`DB_*`/`REDIS_*` helpers already serve Go; live verified external
+  database and cache secrets expose both the URL and Laravel aliases, while
+  explicit `QUEUE_CONNECTION`, `CACHE_STORE`, `SESSION_DRIVER`, and
+  `BROADCAST_CONNECTION` environment values are preserved.
+- **Verification:** domain tests **69**, control-plane **410** (+3),
+  `cargo fmt --check`; rebuilt the release control plane via
+  `scripts/build-watchdog.py` on `/Volumes/PortableSSD/stratus-release-target`
+  (3.9 s incremental), restarted detached. Live kind probe on throwaway
+  `loop876-go` (`laravel-go`) + `loop876-prod`:
+  - `POST /api/applications` returned `runtime=laravel-go`; environment create
+    generated secret key `APP_KEY` and the Environment CR carried
+    `APP_ENV=production`, `APP_DEBUG=false`, `APP_URL`, `APP_BASE_PATH=/workspace`,
+    `SERVER_HOST=0.0.0.0`, `SERVER_PORT=8080`, `DB_CONNECTION=""`, plus explicit
+    `QUEUE_CONNECTION=redis`, `CACHE_STORE=redis`, `SESSION_DRIVER=database`,
+    `BROADCAST_CONNECTION=log`.
+  - After deleting the `APP_KEY` secret, doctor returned `blockers` with
+    `missing_app_key` (`./app key:generate --show`) and deploy returned **422**
+    with no deployment row; restoring `APP_KEY` via `PUT /variables` staged it,
+    cleared the doctor blocker, and deploy reached commit-validation **422**.
+  - Doctor runtime summary reported `laravel-go` with
+    `/usr/local/bin/app migrate --force`, `queue:work --queue=<name>`,
+    `schedule:run`, and `/up`.
+  - External database `loop876-extdb` secret emitted `DATABASE_URL` +
+    `DB_CONNECTION=pgsql`, `DB_HOST/PORT/DATABASE/USERNAME/PASSWORD`; external
+    cache `loop876-extcache` emitted `REDIS_URL` +
+    `REDIS_HOST/PORT/PASSWORD/DB/CACHE_DB` (`2`/`2`).
+  - Cleanup: `DELETE /api/applications/loop876-go` **204**; app/env/secrets/CRs
+    removed, apps `[siren]`, 6 Running pods, 0 Jobs/CronJobs, health 200,
+    staging HTTP/HTTPS 200, disk **2.5 GiB** free on `/`.

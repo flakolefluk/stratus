@@ -222,6 +222,7 @@ async fn run_build(
         client.clone(),
         namespace.to_string(),
         derived_name.to_string(),
+        runtime.to_string(),
         json!({}),
     );
     let target = PreviewDeployTarget {

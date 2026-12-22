@@ -424,12 +424,12 @@ fn diagnose_laravel_go(facts: &EnvironmentFacts<'_>) -> Vec<Check> {
         ));
     }
 
-    let app_key = facts.value("APP_KEY").is_some() || facts.secret_keys.iter().any(|key| key == "APP_KEY");
+    let app_key = crate::services::build::php_app_key_available(facts.env, facts.secret_keys);
     if !app_key {
         blockers.push(check(
             "missing_app_key",
             "blocker",
-            "APP_KEY is not set; sessions, encryption, and cookies fail at boot. Generate one with `./app key:generate --show` and store it in the environment secret.",
+            crate::services::build::GO_MISSING_APP_KEY_MESSAGE,
         ));
     }
 

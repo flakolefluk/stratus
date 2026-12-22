@@ -1,6 +1,6 @@
 # Current state and session handoff
 
-> Snapshot: **2026-12-22** (loop 875). Local kind + live Hetzner host validation environment.
+> Snapshot: **2026-12-22** (loop 876). Local kind + live Hetzner host validation environment.
 > This file is the source of truth for resuming work after a context
 > compaction or a machine restart.
 >
@@ -18,13 +18,45 @@
 > GiB free. **v0.4 is Laravel Go runtime** (`docs/39-laravel-go-runtime-plan.md`,
 > ADR-0013): loop 873 shipped **Phase 0 runtime abstraction**; loop 874 shipped
 > **Phase 1 Go base image**; loop 875 shipped **Phase 2 Go build plan +
-> generated Dockerfile**; next candidate is **Phase 3 Go deploy lifecycle
-> wiring**. Blocked: public DNS-01 creds, real-cloud metadata
+> generated Dockerfile**; loop 876 shipped **Phase 3 Go deploy lifecycle
+> wiring**; next candidate is **Phase 4 Go committed fixture + live
+> build/deploy** (`docs/39`). Blocked: public DNS-01 creds, real-cloud metadata
 > denial, upstream Reverb Redis presence, Terraform provider release/listing,
-> time-gated vulnerability exceptions. See **Laravel Go runtime Phase 2**,
-> **Laravel Go runtime Phase 1**, **Laravel Go runtime Phase 0**,
-> **Laravel Go runtime plan (v0.4)**, and
+> time-gated vulnerability exceptions. See **Laravel Go runtime Phase 3**,
+> **Laravel Go runtime Phase 2**, **Laravel Go runtime Phase 1**,
+> **Laravel Go runtime Phase 0**, **Laravel Go runtime plan (v0.4)**, and
 > **Next actions** below.
+
+## Laravel Go runtime Phase 3 deploy lifecycle wiring (2026-12-22, loop 876)
+
+- **Runtime env defaults:** `services::environments::runtime_env_defaults`
+  extends platform defaults (`APP_ENV`, `APP_DEBUG`, `APP_URL`) for Laravel Go
+  with `APP_BASE_PATH=/workspace`, `SERVER_HOST=0.0.0.0`, `SERVER_PORT=8080`,
+  and explicit empty `DB_CONNECTION` (Go treats `DB_CONNECTION` as a named
+  connection lookup; empty keeps it on embedded `DATABASE_URL` while remaining
+  overridable). Applied at environment creation, preview/webhook env, and
+  deploy rollout for older environments.
+- **APP_KEY lifecycle:** auto-generated at environment creation for all
+  runtimes; `build::resolve_go_app_key` + `GO_MISSING_APP_KEY_MESSAGE` return
+  **422** before enqueueing when `APP_KEY` is absent (honors pending staged env
+  and `envFrom` secrets), Go doctor `missing_app_key` reuses the same message
+  (`./app key:generate --show`), and deploy no longer silently generates a key
+  for Go.
+- **Resource aliases/doctor:** managed/external/preview `DATABASE_URL`/
+  `REDIS_URL`/`DB_*`/`REDIS_*` aliases and explicit `QUEUE_CONNECTION`/
+  `CACHE_STORE`/`SESSION_DRIVER`/`BROADCAST_CONNECTION` passthrough verified;
+  doctor runtime summary reports Go commands/health path.
+- **Verification:** domain 69, control-plane **410** (+3), `cargo fmt --check`;
+  rebuilt release control plane via watchdog on
+  `/Volumes/PortableSSD/stratus-release-target` (3.9 s), restarted detached.
+  Live kind probe on deleted throwaway `loop876-go`/`loop876-prod`: CR env had
+  Go defaults + explicit connection vars; deleting `APP_KEY` produced doctor
+  `missing_app_key` blocker and deploy **422** (`./app key:generate --show`)
+  with 0 deployments; restoring via `PUT /variables` cleared the blocker and
+  reached commit-validation **422**; external db/cache secrets emitted URL +
+  Laravel aliases; cleanup 204, 6 Running pods, 0 Jobs/CronJobs, health 200,
+  staging HTTP/HTTPS 200, disk **2.5 GiB** free `/`. Next: Phase 4
+  (`docs/39`).
 
 ## Laravel Go runtime Phase 2 (2026-12-22, loop 875)
 
@@ -478,8 +510,9 @@ build logs, cancel cleanup, and Siren acceptance. Details in `docs/07`;
    upgrade~~ done loop 871; ~~v0.4 Laravel Go plan~~ done loop 872;
    ~~v0.4 Phase 0 (Laravel Go runtime abstraction)~~ done loop 873;
    ~~v0.4 Phase 1 (Go base image)~~ done loop 874; ~~v0.4 Phase 2 (Go build
-   plan + generated Dockerfile)~~ done loop 875. Next: v0.4 Phase 3 (Go deploy
-   lifecycle wiring; `docs/39`).
+   plan + generated Dockerfile)~~ done loop 875; ~~v0.4 Phase 3 (Go deploy
+   lifecycle wiring)~~ done loop 876. Next: v0.4 Phase 4 (committed Go fixture
+   + live build/deploy; `docs/39`).
    Upstream Redis-backed Reverb presence; Siren PR #1 is still open with
    preview ready (`siren:manual-23`) — merge/close when desired (merge
    triggers the verified push deploy).

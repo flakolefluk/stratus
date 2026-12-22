@@ -358,6 +358,9 @@ pub fn resolve_php_runtime(runtime: &str, variables: Option<&BTreeMap<String, St
 /// Doctor and deploy fix message for a Laravel PHP environment missing `APP_KEY`.
 pub const PHP_MISSING_APP_KEY_MESSAGE: &str = "APP_KEY is not set; sessions, encryption, and cookies fail at boot. Set APP_KEY (`php artisan key:generate --show`) as an environment secret.";
 
+/// Doctor and deploy fix message for a Laravel Go environment missing `APP_KEY`.
+pub const GO_MISSING_APP_KEY_MESSAGE: &str = "APP_KEY is not set; sessions, encryption, and cookies fail at boot. Set APP_KEY (`./app key:generate --show`) as an environment secret.";
+
 /// Whether a Laravel application key is present in explicit env or an injected Secret.
 pub fn php_app_key_available(variables: &BTreeMap<String, String>, secret_keys: &[String]) -> bool {
     variables.get("APP_KEY").is_some_and(|value| !value.trim().is_empty())
@@ -381,6 +384,23 @@ pub fn resolve_php_app_key(
         return Ok(());
     }
     Err(PHP_MISSING_APP_KEY_MESSAGE.to_string())
+}
+
+/// Reject a Laravel Go deploy that has no `APP_KEY` in its env or injected
+/// secrets. Environments normally receive a generated key at creation; this
+/// catches removed or never-written keys before enqueueing a doomed rollout.
+pub fn resolve_go_app_key(
+    runtime: &str,
+    variables: &BTreeMap<String, String>,
+    secret_keys: &[String],
+) -> Result<(), String> {
+    if RuntimeKind::parse(runtime) != Some(RuntimeKind::LaravelGo) {
+        return Ok(());
+    }
+    if php_app_key_available(variables, secret_keys) {
+        return Ok(());
+    }
+    Err(GO_MISSING_APP_KEY_MESSAGE.to_string())
 }
 
 /// Validate an explicit Octane worker override (`OCTANE_WORKERS`, falling back
@@ -1187,6 +1207,25 @@ mod tests {
 
         let keys = vec!["APP_KEY".to_string()];
         assert_eq!(resolve_php_app_key("php-laravel", &empty, &keys), Ok(()));
+    }
+
+    #[test]
+    fn go_deploy_requires_an_app_key_in_env_or_secret() {
+        let empty = BTreeMap::new();
+        let error = resolve_go_app_key("laravel-go", &empty, &[]).expect_err("missing APP_KEY");
+        assert!(error.contains("APP_KEY"));
+        assert!(error.contains("./app key:generate"));
+        assert_eq!(resolve_go_app_key("laravel-rust", &empty, &[]), Ok(()));
+        assert_eq!(resolve_go_app_key("php-laravel", &empty, &[]), Ok(()));
+
+        let env = BTreeMap::from([("APP_KEY".to_string(), "base64:key".to_string())]);
+        assert_eq!(resolve_go_app_key("laravel-go", &env, &[]), Ok(()));
+
+        let blank = BTreeMap::from([("APP_KEY".to_string(), "  ".to_string())]);
+        assert!(resolve_go_app_key("laravel-go", &blank, &[]).is_err());
+
+        let keys = vec!["APP_KEY".to_string()];
+        assert_eq!(resolve_go_app_key("laravel-go", &empty, &keys), Ok(()));
     }
 
     #[test]

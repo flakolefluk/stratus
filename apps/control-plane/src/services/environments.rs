@@ -612,6 +612,28 @@ pub fn platform_env_defaults(host: &str) -> BTreeMap<String, String> {
     ])
 }
 
+/// Runtime defaults merged on top of the platform defaults.
+///
+/// Laravel Go reads its server/base path from env (`APP_BASE_PATH`,
+/// `SERVER_HOST`, `SERVER_PORT`). It also treats `DB_CONNECTION` as a named
+/// connection lookup, while Stratus resource secrets emit the Laravel PHP
+/// `pgsql`/`mysql` value; an explicit empty default keeps Go on the embedded
+/// `DATABASE_URL` and can still be overridden by the application.
+pub fn runtime_env_defaults(runtime: &str, host: &str) -> BTreeMap<String, String> {
+    let mut env = platform_env_defaults(host);
+    if stratus_domain::RuntimeKind::parse(runtime) == Some(stratus_domain::RuntimeKind::LaravelGo) {
+        for (key, value) in [
+            ("APP_BASE_PATH", "/workspace"),
+            ("SERVER_HOST", "0.0.0.0"),
+            ("SERVER_PORT", "8080"),
+            ("DB_CONNECTION", ""),
+        ] {
+            env.insert(key.to_string(), value.to_string());
+        }
+    }
+    env
+}
+
 /// Merge defaults into an env map without overwriting explicit values.
 pub fn merge_platform_env_defaults(env: &mut BTreeMap<String, String>, host: &str) {
     for (key, value) in platform_env_defaults(host) {
@@ -784,6 +806,22 @@ pub fn invalid_variable_key(key: &str) -> Option<&'static str> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn go_runtime_defaults_include_server_base_path_and_safe_db_connection() {
+        let defaults = runtime_env_defaults("laravel-go", "goapp.siren.local");
+        assert_eq!(defaults.get("APP_ENV").map(String::as_str), Some("production"));
+        assert_eq!(defaults.get("APP_DEBUG").map(String::as_str), Some("false"));
+        assert_eq!(defaults.get("APP_BASE_PATH").map(String::as_str), Some("/workspace"));
+        assert_eq!(defaults.get("SERVER_HOST").map(String::as_str), Some("0.0.0.0"));
+        assert_eq!(defaults.get("SERVER_PORT").map(String::as_str), Some("8080"));
+        assert_eq!(defaults.get("DB_CONNECTION").map(String::as_str), Some(""));
+
+        let rust = runtime_env_defaults("laravel-rust", "siren.siren.local");
+        assert!(!rust.contains_key("APP_BASE_PATH"));
+        assert!(!rust.contains_key("SERVER_HOST"));
+        assert!(!rust.contains_key("DB_CONNECTION"));
+    }
 
     #[test]
     fn env_from_secret_names_follow_operator_priority() {

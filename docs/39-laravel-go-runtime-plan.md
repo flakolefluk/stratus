@@ -3,7 +3,8 @@
 > **Status: in development for v0.4, development enabled 2026-12-22 (ADR-0013).**
 > Phase 0 runtime abstraction shipped in loop 873; Phase 1 Go base image
 > shipped in loop 874; Phase 2 (build plan + generated Dockerfile) shipped in
-> loop 875; Phase 3 (deploy lifecycle wiring) is next.
+> loop 875; Phase 3 (deploy lifecycle wiring) shipped in loop 876; Phase 4
+> (committed fixture + live build/deploy) is next.
 > Laravel Go is beta: this plan targets Go 1.27+, module `go.laravel.com`,
 > starter `github.com/laravel/go` (0.x), framework `github.com/laravel/go-framework`
 > (latest tag `v0.5.0`, 2026-12-22). Pin fixtures and docs to tested versions;
@@ -106,7 +107,7 @@ live kind verification where applicable. Estimated total: **~16–24 loops**.
 | 0 | **Runtime abstraction** | **Shipped loop 873:** `packages/runtime-specs/laravel-go.yaml`; `RuntimeKind::LaravelGo` (`laravel-go`) parse/default/error message; detection from `go.mod` + `go.laravel.com`/legacy `github.com/laravel/go-framework`; create/update/import/export validation; build-plan dispatch seam (initial single-stage Go Dockerfile to be expanded in Phase 2); doctor dispatch; OpenAPI enum/CLI/MCP/dashboard runtime surfaces; unit tests and docs/30 row. No live deploy yet. | 1–2 |
 | 1 | **Go base image** | **Shipped loop 874:** `deploy/images/go/Dockerfile` multi-stage (`golang:1.27-trixie` builder with NodeSource Node 26 + npm 12.2.3; `debian:trixie-slim` runtime with ca-certificates/tzdata/git, copied Go + Node toolchain, non-root 1000:1000, `/workspace` with `public`/`storage`, `GOTOOLCHAIN=local`, `CGO_ENABLED=0`); `scripts/build-go-image.sh` local/Zot/kind path; Images `go-base`/`go:1.27` matrix + SBOM/signing/Trivy; release manifest base-image key `go` in `assemble-release.sh`/`verify-release.py`/dry-run/control-plane pin parser; `scripts/test-go-image.py` snapshot checks. Built, smoked, pushed to local Zot and run in kind using the Zot tag. | 1–2 |
 | 2 | **Build plan + Dockerfile** | **Shipped loop 875:** multi-stage Laravel Go Dockerfile (`AS build`: `COPY --chown=1000:1000`, gated `npm ci`/`npm run build`, `CGO_ENABLED=0 go build -o app .`, cache mounts `/go/pkg/mod`, `/tmp/go-build`, `/home/app/.npm` with `uid=1000,gid=1000`, optional `npm_token` BuildKit secret, temporary non-secret Vite build `.env` removed before commit; `AS runtime`: copies only binary -> `/usr/local/bin/app`, `public/`, `storage/`); control-plane Go plans filter build env and declare `npm_token`; deploy/preview scheduling supply build env for Go; `STRATUS_BUILD_BASE_IMAGE_GO` + manifest pin; Go Dockerfile snapshots and build-plan tests; live build-plan + real docker build verified. | 2–3 |
-| 3 | **Deploy lifecycle wiring** | Runtime defaults for start/deploy/health/env (`APP_BASE_PATH`, `SERVER_*`, `APP_ENV`, `APP_DEBUG`); `APP_KEY` auto-generation/validation and missing-`APP_KEY` 422 preflight; managed/external/preview `DATABASE_URL`/`REDIS_URL`/`DB_*`/`REDIS_*`/`QUEUE_CONNECTION`/`CACHE_STORE`/`SESSION_DRIVER`/`BROADCAST_CONNECTION` aliases; environment defaults and doctor summary; unit tests. | 2 |
+| 3 | **Deploy lifecycle wiring** | **Shipped loop 876:** `runtime_env_defaults` (`APP_ENV`/`APP_DEBUG`/`APP_URL` + Go `APP_BASE_PATH=/workspace`, `SERVER_HOST=0.0.0.0`, `SERVER_PORT=8080`, safe empty `DB_CONNECTION`) used by environment creation, previews, and deploy rollout; generated `APP_KEY` at creation + missing-`APP_KEY` 422 deploy preflight/doctor blocker (`./app key:generate --show`, honors pending env and `envFrom` secrets); managed/external/preview URL + `DB_*`/`REDIS_*` aliases and explicit `QUEUE_CONNECTION`/`CACHE_STORE`/`SESSION_DRIVER`/`BROADCAST_CONNECTION` passthrough verified; doctor runtime summary; tests. | 2 |
 | 4 | **Committed fixture + live build/deploy** | `deploy/images/go/fixtures/laravel-go-app` (minimal `go.laravel.com` app with `go.mod`/`go.sum`, `/up`, `/`, `/fixture` reporting Go/framework/DB/migrations/queue/scheduler/env; migrations; tests); in-cluster git build, default migrate, `/up` HTTP/HTTPS 200, logs, zero-downtime v1→v2 redeploy, rollback, scale-to-zero wake; cleanup. | 2–3 |
 | 5 | **Queues and workers** | Default `/usr/local/bin/app queue:work --queue={queues}`; database/redis/sqs support; worker pod sizing/security/90s grace; `queue:restart` on deploy/rollback; failed-jobs list/retry via control-plane exec (verify container selection with Go pod); fixture queued job + failed job + retry; live with managed Valkey and Postgres. | 2 |
 | 6 | **Scheduler and wake capture** | Default `/usr/local/bin/app schedule:run`; runtime-aware `schedule:run`/`schedule:list`/`schedule:work` commands; deploy-time `schedule:list --json` parser → `scheduleWakeTimes` (verify JSON schema; fallback parser if needed); operator sleeping-env wake at due UTC cron; fixture scheduled task and sleeping-env wake; `OnOneRunner`/`WithoutOverlapping` + `UseCache("database")` doctor guidance. | 2 |
@@ -130,12 +131,12 @@ live kind verification where applicable. Estimated total: **~16–24 loops**.
    (npm/go commands, Go/npm cache mounts, multi-stage binary/public/storage
    copy, non-secret build env) + snapshot tests + build-plan endpoint live
    check~~ Done loop 875.
-4. **Phase 3 (next):** deploy lifecycle wiring — runtime defaults for
-   start/deploy/health/env (`APP_BASE_PATH`, `SERVER_*`, `APP_ENV`,
-   `APP_DEBUG`), `APP_KEY` auto-generation/validation and missing-`APP_KEY`
-   422 preflight, managed/external/preview `DATABASE_URL`/`REDIS_URL`/`DB_*`/
-   `REDIS_*`/`QUEUE_CONNECTION`/`CACHE_STORE`/`SESSION_DRIVER`/
-   `BROADCAST_CONNECTION` aliases, environment defaults and doctor summary.
+4. ~~**Phase 3:** deploy lifecycle wiring — runtime env defaults (`APP_BASE_PATH`,
+   `SERVER_*`, `APP_ENV`, `APP_DEBUG`), `APP_KEY` generation + missing-key 422
+   preflight, resource env aliases, doctor summary~~ Done loop 876.
+5. **Phase 4 (next):** committed Laravel Go fixture + live in-cluster
+   git build/deploy, default migrate, `/up` HTTP/HTTPS, logs, zero-downtime
+   redeploy/rollback, and scale-to-zero wake.
 
 ## 6. Decisions and risks
 

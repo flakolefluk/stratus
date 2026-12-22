@@ -262,7 +262,7 @@ async fn create_preview_with_source(
             .map(ToString::to_string)
     });
 
-    let mut env = crate::services::environments::platform_env_defaults(&host);
+    let mut env = crate::services::environments::runtime_env_defaults(&application.runtime, &host);
     env.insert("APP_URL".to_string(), preview_url(&host));
     if let Some(form_env) = &form.env {
         env.extend(form_env.clone());
@@ -1022,7 +1022,7 @@ async fn preview_event(
     let image = std::env::var("STRATUS_PREVIEW_IMAGE")
         .ok()
         .filter(|image| !image.trim().is_empty());
-    let env = webhook_env(&host);
+    let env = webhook_env(&application.runtime, &host);
 
     match action {
         "opened" | "reopened" | "synchronize" | "ready_for_review" => {
@@ -1230,8 +1230,8 @@ fn webhook_host(application: &Application, pull_request: i64) -> String {
     crate::services::previews::default_host(application, pull_request)
 }
 
-fn webhook_env(host: &str) -> Option<std::collections::BTreeMap<String, String>> {
-    let mut env = crate::services::environments::platform_env_defaults(host);
+fn webhook_env(runtime: &str, host: &str) -> Option<std::collections::BTreeMap<String, String>> {
+    let mut env = crate::services::environments::runtime_env_defaults(runtime, host);
     env.insert("APP_URL".to_string(), preview_url(host));
     Some(env)
 }

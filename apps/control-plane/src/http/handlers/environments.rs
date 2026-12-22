@@ -2881,7 +2881,7 @@ async fn create_environment(application: Application, form: StoreEnvironment) ->
     let image = form.image.clone();
     let (default_health_delay, default_health_period) = runtime_health_defaults(&application.runtime);
     let default_scheduler_command = crate::services::runtime_commands::scheduler_command(&application.runtime);
-    let mut environment_env = crate::services::environments::platform_env_defaults(&host);
+    let mut environment_env = crate::services::environments::runtime_env_defaults(&application.runtime, &host);
     if let Some(env) = &form.env {
         environment_env.extend(env.clone());
     }

@@ -10,7 +10,8 @@ use crate::services::access::{self, Access};
 use crate::services::audit;
 use crate::services::build::{
     BASE_IMAGE_MANIFEST_ENV, BuildBackendKind, BuildKitBackend, PrebuiltBuildBackend, base_image_override,
-    build_secret_values, plan_for_runtime_with_root, resolve_octane_workers, resolve_php_app_key, resolve_php_runtime,
+    build_secret_values, plan_for_runtime_with_root, resolve_go_app_key, resolve_octane_workers, resolve_php_app_key,
+    resolve_php_runtime,
     resolve_php_version, validate_base_image_manifest,
 };
 use crate::services::build_job::InClusterBuildBackend;
@@ -493,6 +494,7 @@ async fn deploy(
         resolve_php_runtime(&application.runtime, Some(&variables)).map(|_| ()),
         resolve_octane_workers(&application.runtime, Some(&variables)).map(|_| ()),
         resolve_php_app_key(&application.runtime, &variables, &secret_keys),
+        resolve_go_app_key(&application.runtime, &variables, &secret_keys),
         validate_base_image_manifest(&application.runtime, Some(&variables), manifest_path.as_deref()),
     ] {
         if let Err(error) = result {
@@ -501,10 +503,13 @@ async fn deploy(
     }
 
     // Laravel Rust has no separate key-generation step: inject a per-environment
-    // key into the environment Secret when the user did not provide one.
-    if stratus_domain::RuntimeKind::parse(&application.runtime) != Some(stratus_domain::RuntimeKind::LaravelPhp)
-        && let Err(error) =
-            crate::services::environments::ensure_app_key(&secrets, &environment.slug, &variables, &secret_keys).await
+    // key into the environment Secret when the user did not provide one. Laravel
+    // PHP and Go require the key up front and fail the preflight above if absent.
+    if !matches!(
+        stratus_domain::RuntimeKind::parse(&application.runtime),
+        Some(stratus_domain::RuntimeKind::LaravelPhp | stratus_domain::RuntimeKind::LaravelGo)
+    ) && let Err(error) =
+        crate::services::environments::ensure_app_key(&secrets, &environment.slug, &variables, &secret_keys).await
     {
         return Err((StatusCode::SERVICE_UNAVAILABLE, error).into_response());
     }
@@ -759,6 +764,7 @@ async fn start_deployment(
         cluster.client.clone(),
         cluster.namespace.clone(),
         environment.slug.clone(),
+        application.runtime.clone(),
         pending,
     );
     let store = DatabaseDeploymentStore;

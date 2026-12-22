@@ -231,6 +231,8 @@ pub struct OperatorDeployTarget {
     client: kube::Client,
     namespace: String,
     environment: String,
+    /// Application runtime, used to merge runtime-specific env defaults.
+    runtime: String,
     /// Staged configuration applied together with the image (see
     /// `services::config_staging`).
     pending: serde_json::Value,
@@ -240,12 +242,14 @@ impl OperatorDeployTarget {
     pub async fn connect(
         namespace: impl Into<String>,
         environment: impl Into<String>,
+        runtime: impl Into<String>,
         pending: serde_json::Value,
     ) -> Result<Self, kube::Error> {
         Ok(Self {
             client: kube::Client::try_default().await?,
             namespace: namespace.into(),
             environment: environment.into(),
+            runtime: runtime.into(),
             pending,
         })
     }
@@ -255,12 +259,14 @@ impl OperatorDeployTarget {
         client: kube::Client,
         namespace: impl Into<String>,
         environment: impl Into<String>,
+        runtime: impl Into<String>,
         pending: serde_json::Value,
     ) -> Self {
         Self {
             client,
             namespace: namespace.into(),
             environment: environment.into(),
+            runtime: runtime.into(),
             pending,
         }
     }
@@ -623,7 +629,7 @@ impl DeployTarget for OperatorDeployTarget {
                 .cloned()
                 .unwrap_or_default();
             let mut env = pending_env;
-            for (key, value) in crate::services::environments::platform_env_defaults(primary_host) {
+            for (key, value) in crate::services::environments::runtime_env_defaults(&self.runtime, primary_host) {
                 if !applied_env.contains_key(&key) && !env.contains_key(&key) {
                     env.insert(key, json!(value));
                 }
