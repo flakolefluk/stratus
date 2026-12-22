@@ -4,15 +4,23 @@
 > This file is the source of truth for resuming work after a context
 > compaction or a machine restart.
 >
-> **Compaction handoff:** v0.2.0 release commit is prepared and verified
-> (`cefcf63` version bump/notes/CHANGELOG + `0daff6d` test fix); CI
-> `50965350608` green and the published v0.1.0 → 0.2.0 upgrade rehearsal passed
-> on kind with the new script. **No v0.2.0 tag/Release has been created yet** —
-> tag/publish is the next owner-gated step. Remaining v0.2 validation
-> (second-host upgrade, multi-node/HA + Postgres HA operator choice, operator
-> leader election) is blocked on hardware/decision. Local disk ~5.2 GiB free;
-> host root ~6.3 GiB free; no preview build Jobs; node `DiskPressure=False`.
-> See **v0.2.0 release preparation** and **Next actions** below.
+> **Compaction handoff:** no in-flight work. `v0.2.0` release commit is
+> prepared and verified (`cefcf63` version bump/notes/CHANGELOG + `0daff6d`
+> test fix; docs `c0219bd`), CI `50965350608` green, and the published
+> v0.1.0 → 0.2.0 upgrade rehearsal passed on kind with the new script.
+> **No `v0.2.0` tag/Release has been created yet** — tag/publish is the next
+> owner-gated step. Remaining v0.2 validation (second-host upgrade,
+> multi-node/HA + Postgres HA operator choice, operator leader election) is
+> blocked on hardware/decision. The Hetzner account still has only one server
+> (`stratus-acceptance`, running); no temporary second server was created.
+> Owner asked about stopping/deleting the acceptance host or creating a
+> temporary second host for the upgrade test: recommendation was to keep the
+> acceptance host for now (overnight cost tiny) and, if a second host is
+> approved, create it temporarily and delete server + Primary IP after the
+> test (hourly billing stops on deletion; avoid snapshots). Local disk
+> ~5.2 GiB free; host root ~6.1 GiB free (84% used, node `DiskPressure=False`);
+> no preview build Jobs. See **v0.2.0 release preparation** and **Next
+> actions** below.
 
 ## v0.2.0 release preparation (2026-12-22, loop 864)
 
@@ -35,10 +43,13 @@
   published v0.1.0 chart/images (cosign-verified) and current `0.2.0` chart:
   backup/restore, no-op migrate (`No pending migrations found.`) + rollback,
   simulated pending migration + forward-only rollback; cleanup complete.
-- Commits: `cefcf63` Prepare v0.2.0 release; `0daff6d` test tag fix.
-  **No `v0.2.0` tag or Release exists yet.** Remaining before/after release:
-  second-host upgrade rehearsal and multi-node/HA validation (blocked on
-  second host + Postgres HA operator choice/operator leader election).
+- Commits: `cefcf63` Prepare v0.2.0 release; `0daff6d` test tag fix;
+  `c0219bd` handoff docs. **No `v0.2.0` tag or Release exists yet.** Remaining
+  before/after release: second-host upgrade rehearsal and multi-node/HA
+  validation (blocked on second host + Postgres HA operator choice/operator
+  leader election). Owner can alternatively authorize an in-place/throwaway
+  rehearsal on `stratus-acceptance` (real host, shared cluster; not a clean
+  second host and not HA proof).
 
 ## Roadmap and gap inventory refresh (2026-12-22, loop 863)
 
@@ -127,7 +138,7 @@ wake-proxy `sha256:d11cecac…`; GitHub webhook id `728043352` on
 (`stratus previews-setup siren`).
 Build cache `default/stratus-build-cache` is bounded by the new per-build
 prune (`buildctl prune --keep-storage 5000`) and six-hourly safety prune;
-currently ~4.4 GiB, host root ~6.3 GiB free. Siren PR #1 preview is ready with
+currently ~4.4 GiB, host root ~6.1 GiB free. Siren PR #1 preview is ready with
 `siren:manual-23` (deployment 23), root `/` 200, PR comment updated to
 `Status: ready · cdd43ca`. Push-deploy test environment and branch were
 removed after verification. The Hetzner release still runs the verified
