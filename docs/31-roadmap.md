@@ -2,8 +2,8 @@
 
 > Status-driven, not date-driven. Each item links to the loop that shipped it
 > where applicable. Blocked items need a decision, credentials, or hardware.
-> Last refreshed at loop 871 (2026-12-22) after the v0.1.0, v0.2.0, and
-> v0.3.0 releases and the acceptance host upgrade.
+> Last refreshed at loop 872 (2026-12-22) after the v0.3.0 release,
+> acceptance host upgrade, and the v0.4 Laravel Go plan.
 
 ## v0.1 — Laravel Rust, self-hosted (released 2026-12-22)
 
@@ -158,6 +158,25 @@ and multi-node/HA validation passed.
 on `43803db8`, Release workflow `51100214893` success, GitHub Release with 7
 assets; bundle verified offline, GHCR digests match; acceptance host upgraded
 to revision 16 with data preserved).
+
+## v0.4 — Laravel Go runtime (planned, development enabled 2026-12-22)
+
+**Goal:** add Laravel Go (`go.laravel.com`, Go 1.27+) as the third supported
+runtime with the same Stratus contract as Laravel Rust/PHP: isolated build,
+`/up` health, migrations, zero-downtime deploy/rollback, queue workers,
+scheduler, managed Postgres/Valkey, previews, scale-to-zero, managed Reverb,
+logs/usage, doctor, API/CLI/MCP/dashboard, and a fresh-host acceptance on a
+published release.
+
+- **Plan:** `docs/39-laravel-go-runtime-plan.md` (loop-sized phases 0–11;
+  start at Phase 0 runtime abstraction). Decision: `docs/adr/0013-laravel-go-runtime-order.md`.
+- **Scope:** `laravel-go` runtime spec/detection/validation, `deploy/images/go`
+  Go 1.27 + Node 24/26 base image, generated Go build Dockerfile, runtime
+  defaults, committed Laravel Go fixture, queues, scheduler + wake capture,
+  doctor, previews/DB branches, Reverb injection, stock starter fixture and
+  fresh-host acceptance, then v0.4.0 release prep (owner go-ahead).
+- **Out of scope:** shared Reverb presence across replicas (upstream-blocked),
+  Node/Python/Ruby runtimes, Laravel Cloud-only services.
 
 ## v1.0 — stable contracts
 

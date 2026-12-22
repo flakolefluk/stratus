@@ -15838,3 +15838,16 @@ these fixes: cost-model refinements and audit/usage export/retention tiers.
 - **Follow-ups:** v0.4 is not defined; blocked items remain upstream Reverb
   Redis presence, public DNS-01 credentials, real-cloud metadata denial,
   Terraform provider release/listing, and time-gated vulnerability exceptions.
+
+## Laravel Go runtime plan for v0.4 (2026-12-22, loop 872)
+
+- Owner enabled Laravel Go as the v0.4 third runtime. Added
+  `docs/adr/0013-laravel-go-runtime-order.md` and
+  `docs/39-laravel-go-runtime-plan.md`: compatibility contract (runtime id
+  `laravel-go`, Go 1.27+, Node 24/26, single binary + `public/`/`storage/`,
+  `migrate --force`, `/up`, `queue:work`, `schedule:run`/`schedule:list`,
+  `reverb:start`), 12 loop-sized phases (0 runtime abstraction through 11
+  docs/release prep), first-loop instructions, and risks/decisions.
+- Refreshed `docs/31` (v0.4 roadmap), `docs/10` (v0.4 row/order), `docs/30`
+  (Laravel Go planned v0.4), README roadmap, and `docs/08` handoff. No code
+  shipped; Phase 0 is the next candidate.

@@ -1,6 +1,6 @@
 # Feature gap inventory — distance to feature complete
 
-> Snapshot at **loop 869 (2026-12-22)**, status-verified against the tree,
+> Snapshot at **loop 872 (2026-12-22)**, status-verified against the tree,
 > live kind validation, the published `v0.1.0` release, the published-chart
 > v0.1.0 → v0.2 upgrade rehearsals (kind + real host), and the 3-node
 > multi-node/HA validation.
@@ -20,6 +20,7 @@
 | **v0.1 / M1** | Siren deploys from GitHub to a real VPS | **Released:** `v0.1.0` tagged and published 2026-12-22 (cold install, TLS, Siren, previews, MCP, backups, agent approvals verified live; signed digest-pinned chart/images; kind + second-host v0.1 → v0.2 upgrade rehearsals passed) | none; custom-domain DNS-01 optional |
 | **v0.2** | ship it to a stranger | **Released:** `v0.2.0` tagged and published 2026-12-22 (release prep + HA/leader-election commit; kind + real-host upgrade rehearsals and multi-node/HA validation passed; bundle verified, GHCR digests match, `make ghcr-rehearsal` passed) | none |
 | **v0.3** | PHP/Laravel preview + agent fleet | **Released:** `v0.3.0` tagged and published 2026-12-22 (tag `v0.3.0` on `43803db8`, Release workflow `51100214893`; PHP/Laravel runtime + fresh-host acceptance/fixes, cost model, audit/usage exports + retention tiers, acceptance host upgraded with data preserved) | none |
+| **v0.4** | Laravel Go runtime | **Planned:** `docs/39-laravel-go-runtime-plan.md` + ADR-0013; Phase 0 runtime abstraction next; Laravel Go base image, build plan, fixture, queues/scheduler, previews/Reverb, stock fixture acceptance, release prep | none; development enabled |
 | **v1.0** | multi-target parity | shared Reverb presence, real-cloud metadata denial test, real DNS-01 provider proof | upstream crate, real host, DNS creds |
 
 **Real-host status:** Stratus ran the complete v0.1.0 acceptance on a real
@@ -158,6 +159,15 @@ container + `pods/exec` RBAC; `helm --wait` build-cache hook PVC) and `docs/30`
 refreshed. Cost-model refinements and audit/usage export at scale + retention
 tiers shipped in loop 870. Remaining before v0.3 release: release prep.
 
+### v0.4 — Laravel Go runtime (planned)
+Plan: `docs/39-laravel-go-runtime-plan.md`; decision: ADR-0013 (owner enabled
+development 2026-12-22). Phases: runtime abstraction/spec/detection; Go 1.27 +
+Node base image; generated build Dockerfile with Go/npm caches; deploy
+defaults/APP_KEY/env aliases; committed Laravel Go fixture and live
+build/deploy/rollback/wake; queues/workers; scheduler + `schedule:list --json`
+wake capture; doctor/runtime summary; previews/DB branches; Reverb injection;
+stock starter fixture + fresh-host acceptance; v0.4.0 release prep.
+
 ### v1.0 — Multi-target
 Done: multi-cluster targets (cluster-aware deploy/commands/secrets/routing,
 second cluster, remote edge gateway, TLS sync, health, cross-cluster route
@@ -213,7 +223,9 @@ adapters and a dedicated MySQL operator are not built.
    `make ghcr-rehearsal` verified). ~~Fresh-host PHP acceptance~~ Done loop 868.
 2. ~~Fix fresh-host PHP findings~~ Done loop 869. ~~Cost model refinements and
    audit/usage export/retention tiers~~ Done loop 870. ~~v0.3.0 release and
-   acceptance host upgrade~~ Done loop 871. Next: define v0.4 scope if desired.
+   acceptance host upgrade~~ Done loop 871. ~~v0.4 Laravel Go plan~~ Done loop
+   872 (`docs/39` + ADR-0013). Next: v0.4 Phase 0 (Laravel Go runtime
+   abstraction).
 3. **Owner domain + DNS credentials** → public DNS-01/custom-domain proof.
 4. **Upstream Reverb presence** (or contribute Redis-backed presence) for
    horizontal WebSockets.

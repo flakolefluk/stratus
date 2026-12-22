@@ -1,6 +1,6 @@
 # Current state and session handoff
 
-> Snapshot: **2026-12-22** (loop 871). Local kind + live Hetzner host validation environment.
+> Snapshot: **2026-12-22** (loop 872). Local kind + live Hetzner host validation environment.
 > This file is the source of truth for resuming work after a context
 > compaction or a machine restart.
 >
@@ -11,19 +11,31 @@
 > chart/images (Helm revision 16, migration applied, data/deployments/images/
 > webhook secret preserved; backup `/root/stratus-backup-20261222T154710Z.sql`).
 > `main` is clean (loop 871 release prep `3dd9e839` + Rust client regen
-> `43803db8`, plus docs follow-up). Loop 870 shipped cost-model refinements,
+> `43803db8`, plus docs follow-ups). Loop 870 shipped cost-model refinements,
 > audit/usage export at scale + retention tiers, and refreshed the acceptance
 > host to published v0.2.0. Fresh-host PHP/Laravel acceptance passed (loop
 > 868) and findings were fixed (loop 869). All temporary servers/firewalls
 > were deleted; only `stratus-acceptance` remains (now v0.3.0, console/Siren
 > 200, `/api/health` version `0.3.0`). Local disk ~5 GiB free; host root ~13
-> GiB free. v0.4 is not defined; remaining unblocked work is optional
-> follow-ups (upstream Reverb Redis presence, provider-specific external
-> DB/cache adapters). Blocked: public DNS-01 creds, real-cloud metadata
-> denial, upstream Reverb Redis presence, Terraform provider release/listing,
-> time-gated vulnerability exceptions. See **v0.3.0 release and acceptance
-> host upgrade**, **Cost model, scaled exports, and retention tiers**, and
-> **Next actions** below.
+> GiB free. **v0.4 is now defined: Laravel Go runtime**
+> (`docs/39-laravel-go-runtime-plan.md`, ADR-0013; development enabled
+> 2026-12-22); start at Phase 0 runtime abstraction. Blocked: public DNS-01
+> creds, real-cloud metadata denial, upstream Reverb Redis presence,
+> Terraform provider release/listing, time-gated vulnerability exceptions.
+> See **Laravel Go runtime plan (v0.4)**, **v0.3.0 release and acceptance
+> host upgrade**, and **Next actions** below.
+
+## Laravel Go runtime plan (v0.4) (2026-12-22, loop 872)
+
+- Owner enabled Laravel Go as the v0.4 third runtime; added ADR-0013
+  (`docs/adr/0013-laravel-go-runtime-order.md`) and the loop-sized plan
+  `docs/39-laravel-go-runtime-plan.md` (Phases 0–11: runtime abstraction,
+  Go 1.27/Node base image, build plan/Dockerfile, deploy lifecycle, committed
+  fixture, queues, scheduler/wake capture, doctor, previews, Reverb, stock
+  starter + fresh-host acceptance, release prep).
+- Updated `docs/31` (v0.4 roadmap), `docs/10` (v0.4 row/order), `docs/30`
+  (Laravel Go planned v0.4), README roadmap, and this handoff. No runtime code
+  shipped yet; Phase 0 is the next loop candidate.
 
 ## v0.3.0 release and acceptance host upgrade (2026-12-22, loop 871)
 
@@ -383,7 +395,8 @@ build logs, cancel cleanup, and Siren acceptance. Details in `docs/07`;
 4. ~~Fresh-host PHP validation on Hetzner (v0.3 preview)~~ Done loop 868;
    findings fixed loop 869; ~~cost-model refinements and audit/usage
    export/retention tiers~~ done loop 870; ~~v0.3.0 release and acceptance host
-   upgrade~~ done loop 871. Next: define v0.4 scope if desired.
+   upgrade~~ done loop 871; ~~v0.4 Laravel Go plan~~ done loop 872. Next: v0.4
+   Phase 0 (Laravel Go runtime abstraction; `docs/39`).
    Upstream Redis-backed Reverb presence; Siren PR #1 is still open with
    preview ready (`siren:manual-23`) — merge/close when desired (merge
    triggers the verified push deploy).

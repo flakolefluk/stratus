@@ -1,0 +1,178 @@
+# Laravel Go runtime support — plan (v0.4)
+
+> **Status: planned for v0.4, development enabled 2026-12-22 (ADR-0013).**
+> Phase 0 is the next loop-sized candidate. No implementation has shipped yet.
+> Laravel Go is beta: this plan targets Go 1.27+, module `go.laravel.com`,
+> starter `github.com/laravel/go` (0.x), framework `github.com/laravel/go-framework`
+> (latest tag `v0.5.0`, 2026-12-22). Pin fixtures and docs to tested versions;
+> do not claim compatibility with untested future tags.
+>
+> Related: `docs/37-laravel-php-runtime-plan.md` (the v0.3 runtime pattern),
+> `docs/31-roadmap.md` (v0.4), `docs/30-support-matrix.md`,
+> `docs/adr/0013-laravel-go-runtime-order.md`, `docs/adr/0002-runtime-provider-abstraction.md`.
+
+## 1. Goal and non-goals
+
+**Goal:** a Laravel Go application deploys from GitHub to a Stratus
+environment with the same contract as Laravel Rust/PHP: isolated build,
+`/up` health, migrations, zero-downtime deploy/rollback, queue workers,
+scheduler, managed Postgres/Valkey, previews, scale-to-zero, managed Reverb,
+logs/usage, doctor, CLI/API/MCP/dashboard surfaces, and a fresh-host
+acceptance on a published release.
+
+**Non-goals for v0.4:**
+- Node/Next, Python, or Ruby runtimes.
+- Laravel Cloud-only features (`cloud` queue driver, managed platform
+  services outside Stratus).
+- Arbitrary Go frameworks or Dockerfiles; detection is Laravel Go-specific.
+- Shared Reverb presence across replicas (upstream-blocked, ADR-0006).
+- Supporting every Laravel Go beta version; test and document the pinned
+  matrix.
+
+## 2. What Laravel Go actually is (facts to build against)
+
+Verified from `laravel/go` (0.x), `laravel/go-framework` (0.x, v0.5.0) and
+`laravel.com/go/docs` on 2026-12-22:
+
+- **Starter layout:** `go.mod` (`module app`, `go 1.27`, `require go.laravel.com
+  v0.4.0`), `main.go`, `bootstrap/app.go`, `routes/{web,api,channels}.go`,
+  `handlers/`, `commands/`, `jobs/`, `listeners/`, `models/`, `database/`,
+  `services/`, `resources/`, `public/`, `storage/`, `tests/`, `package.json`
+  (Inertia React + Vite Plus; Node `^22.18 || ^24.11 || >=26`), `vite.config.ts`.
+- **Build:** `npm ci`/`npm run build` (when a `package.json` has a build
+  script), then `go build -o app .`; Inertia SSR uses `npm run build:ssr` and
+  `INERTIA_SSR=true`.
+- **Runtime layout:** single binary plus `public/` and `storage/` next to it;
+  start from the app directory or set `APP_BASE_PATH`. Server defaults to
+  `127.0.0.1:8000`; set `SERVER_HOST=0.0.0.0`, `SERVER_PORT=8080`.
+  `APP_ENV=production`, `APP_DEBUG=false`, `APP_KEY` (base64 key), `APP_URL`,
+  `DATABASE_URL`; `LOG_CHANNEL=stderr` is supported.
+- **Health/lifecycle:** `/up` returns 200 after startup; SIGTERM drains for up
+  to `SERVER_SHUTDOWN_TIMEOUT` seconds (default 20s); `SERVER_MAX_CONNECTIONS`
+  and `SERVER_BODY_TIMEOUT` are tunable.
+- **Commands:** `./app migrate --force`, `./app key:generate --show`,
+  `./app queue:work --queue=<name>`, `./app schedule:run`,
+  `./app schedule:work`, `./app schedule:list [--json]`,
+  `./app reverb:start`, `./app queue:restart`, `./app queue:failed`,
+  `./app queue:retry`, `./app down`/`up`.
+- **Queues:** database, Redis, SQS, sync; `QUEUE_CONNECTION`,
+  `REDIS_URL`/`REDIS_QUEUE_*`, `DB_QUEUE_*`; failed jobs table
+  `failed_jobs`; worker concurrency/options and graceful restart supported.
+- **Scheduler:** `commands/schedule.go` `Schedule(ctx, *schedule.Schedule)`;
+  UTC cron expressions; `OnOneRunner`/`WithoutOverlapping` use a shared cache
+  lock (`UseCache(cache.Use("database"))`); sub-minute tasks keep
+  `schedule:run` alive for the rest of the minute; `schedule:list --json`
+  exists for tooling.
+- **Reverb/broadcasting:** built-in Pusher-protocol `reverb:start`
+  (`REVERB_APP_ID/KEY/SECRET`, `REVERB_HOST/PORT/SCHEME`,
+  `REVERB_SERVER_*`, `VITE_REVERB_*`); docs mark it single-process/local,
+  same caveat as Rust/PHP managed Reverb.
+- **Frontend:** Inertia + React/Vue/Svelte with Vite Plus (`vp build`),
+  TypeScript, Tailwind; Node build step is optional for API-only Go apps.
+- **Env/config:** `APP_*`, `DATABASE_URL`, `DB_*`, `REDIS_URL`, `REDIS_*`,
+  `SESSION_DRIVER`, `CACHE_STORE`, `QUEUE_CONNECTION`, `BROADCAST_CONNECTION`,
+  `FILESYSTEM_DISK`, `MAIL_*`, `REVERB_*`, `INERTIA_SSR`, `LOG_*`.
+
+## 3. Compatibility contract (target)
+
+| Concern | Contract |
+|---|---|
+| Runtime id | `laravel-go` (spec `packages/runtime-specs/laravel-go.yaml`) |
+| Detection | `go.mod` present and requires `go.laravel.com` (also accept legacy `github.com/laravel/go-framework` for the beta transition) |
+| Go version | 1.27 minimum/default; read `go` directive in `go.mod`; unsupported versions return 422 on build-plan/deploy |
+| Node version | Node 24 or 26 for frontend build (matching Stratus base images); read `package.json` engines as guidance |
+| Base image | `ghcr.io/flakolefluk/stratus/go:1.27-trixie`, manifest key `go`; local override `STRATUS_BUILD_BASE_IMAGE_GO` |
+| Workdir/port/user | `/workspace`, `8080`, `1000:1000` |
+| Build | `npm ci` (only with lockfile) + `npm run build` (only with `scripts.build`) + `go build -o /usr/local/bin/app .`; caches for Go module/build and npm; no runtime secrets in layers |
+| Start | `/usr/local/bin/app`; `SERVER_HOST=0.0.0.0`, `SERVER_PORT=8080`, `APP_ENV=production`, `APP_DEBUG=false`, `APP_BASE_PATH=/workspace` |
+| Deploy | `/usr/local/bin/app migrate --force` (once per deploy) |
+| Health | `/up` startup 2s × 60, readiness 5s × 6, liveness 10s × 3 |
+| Queue | `/usr/local/bin/app queue:work --queue={queues}`; database/redis/sqs; 90s termination grace; `queue:restart` on deploy/rollback |
+| Scheduler | `/usr/local/bin/app schedule:run` every minute (CronJob) or `schedule:work`; capture `schedule:list --json` wake times at deploy |
+| Reverb | `/usr/local/bin/app reverb:start`; inject `REVERB_*`/`PUSHER_*`/`VITE_REVERB_*`; single-process caveat |
+| Filesystem | `storage/` ephemeral per replica; S3-compatible disk for uploads |
+| Scale-to-zero | web supported; queue workers and durable workflows stay awake |
+| Secrets | auto `APP_KEY` (base64) when absent, sealed env/secret injection, missing-`APP_KEY` deploy 422 preflight |
+
+## 4. Work breakdown (loop-sized slices)
+
+Phases proceed in order; each phase is one or two loops with unit tests plus
+live kind verification where applicable. Estimated total: **~16–24 loops**.
+
+| Phase | Slice | Deliverables / acceptance | Est. loops |
+|---|---|---|---:|
+| 0 | **Runtime abstraction** | `packages/runtime-specs/laravel-go.yaml`; `RuntimeKind::LaravelGo` (`laravel-go`) parse/default/error message; detection from `go.mod` + `go.laravel.com`; create/update/import/export validation; build-plan dispatch seam; doctor dispatch; OpenAPI enum/CLI/MCP/dashboard runtime surfaces; unit tests and docs/30 row. No live deploy yet. | 1–2 |
+| 1 | **Go base image** | `deploy/images/go/Dockerfile` multi-stage (Go 1.27 + Node 24/26 builder on Debian trixie, slim runtime with ca-certificates/tzdata, non-root 1000:1000, `/workspace` with `public`/`storage`); `scripts/build-go-image.sh` local/Zot/kind path; `Images` workflow matrix + SBOM/scan; release manifest base-image key `go`; `scripts/assemble-release.sh`/`test-*` updates; image snapshot checks. Build/import/push to local Zot and verify binary runs. | 1–2 |
+| 2 | **Build plan + Dockerfile** | `BuildRuntime::LaravelGo` in `crates/domain/src/build.rs`; generated Dockerfile: npm ci/build when lockfile/script exists, `CGO_ENABLED=0 go build -o /usr/local/bin/app .`, cache mounts (`/root/go/pkg/mod`, `/root/.cache/go-build`, `/root/.npm`), non-secret build env handling for Vite, runtime stage copies binary/public/storage; `STRATUS_BUILD_BASE_IMAGE_GO` + manifest pin; Dockerfile snapshots and build-plan tests. | 2–3 |
+| 3 | **Deploy lifecycle wiring** | Runtime defaults for start/deploy/health/env (`APP_BASE_PATH`, `SERVER_*`, `APP_ENV`, `APP_DEBUG`); `APP_KEY` auto-generation/validation and missing-`APP_KEY` 422 preflight; managed/external/preview `DATABASE_URL`/`REDIS_URL`/`DB_*`/`REDIS_*`/`QUEUE_CONNECTION`/`CACHE_STORE`/`SESSION_DRIVER`/`BROADCAST_CONNECTION` aliases; environment defaults and doctor summary; unit tests. | 2 |
+| 4 | **Committed fixture + live build/deploy** | `deploy/images/go/fixtures/laravel-go-app` (minimal `go.laravel.com` app with `go.mod`/`go.sum`, `/up`, `/`, `/fixture` reporting Go/framework/DB/migrations/queue/scheduler/env; migrations; tests); in-cluster git build, default migrate, `/up` HTTP/HTTPS 200, logs, zero-downtime v1→v2 redeploy, rollback, scale-to-zero wake; cleanup. | 2–3 |
+| 5 | **Queues and workers** | Default `/usr/local/bin/app queue:work --queue={queues}`; database/redis/sqs support; worker pod sizing/security/90s grace; `queue:restart` on deploy/rollback; failed-jobs list/retry via control-plane exec (verify container selection with Go pod); fixture queued job + failed job + retry; live with managed Valkey and Postgres. | 2 |
+| 6 | **Scheduler and wake capture** | Default `/usr/local/bin/app schedule:run`; runtime-aware `schedule:run`/`schedule:list`/`schedule:work` commands; deploy-time `schedule:list --json` parser → `scheduleWakeTimes` (verify JSON schema; fallback parser if needed); operator sleeping-env wake at due UTC cron; fixture scheduled task and sleeping-env wake; `OnOneRunner`/`WithoutOverlapping` + `UseCache("database")` doctor guidance. | 2 |
+| 7 | **Doctor rules + runtime summary** | Go-specific checks: missing/unsupported Go version, `APP_KEY`, `APP_DEBUG=true`, `SERVER_HOST` not `0.0.0.0`, `QUEUE_CONNECTION=database` with multiple replicas, `CACHE_STORE=memory` with scheduler locks, `FILESYSTEM_DISK=local` with uploads, `BROADCAST_CONNECTION=log` with Reverb attached, missing `go.laravel.com` dependency, package/lockfile build guidance; effective runtime summary on API/dashboard/CLI/MCP; negative fixtures; tests. | 1–2 |
+| 8 | **Previews and database branches** | Preview build from PR branch, preview env/secret inheritance, branch DB copy/refresh/drop + `DATABASE_URL`/aliases, host routing, PR comment/webhook flow, cleanup; stock fixture preview acceptance on kind. | 1–2 |
+| 9 | **Managed Reverb + WebSockets** | Reverb attachment runs `/usr/local/bin/app reverb:start` for `laravel-go`; inject `REVERB_*`/`PUSHER_*`/`VITE_REVERB_*`; fixture channel subscribe/ping/pong + publish/fan-out through gateway; single-process caveat documented. | 1–2 |
+| 10 | **Stock starter fixture + full acceptance** | Pin `laravel/go` 0.x starter (Inertia React/Vite, module `app`, `go.laravel.com` tested version) under `deploy/images/go/fixtures/stock-go` (or minimal equivalent with same files); live build/deploy/migrate/frontend assets/queue/scheduler/preview/rollback/wake/doctor 0 blockers; temporary Hetzner fresh-host acceptance on the published v0.3.0/v0.4 image base; cleanup. | 2–3 |
+| 11 | **Docs, surfaces, release prep** | CLI/MCP/OpenAPI/Rust client/dashboard runtime surfaces; docs/12, docs/16, docs/17, docs/18, docs/28, docs/30, docs/31, docs/39 status; release notes v0.4.0 and upgrade notes (new migration? verify); v0.4.0 version bump, CI, tag/Release (owner approval), bundle/GHCR verification, acceptance host upgrade with data preserved. | 1–2 |
+
+## 5. First loops (start here)
+
+1. **Loop 872 — Phase 0:** add `packages/runtime-specs/laravel-go.yaml`;
+   extend `RuntimeKind` (`laravel-go`, parse/error/default), detection,
+   create/update/import/export validation, build-plan dispatch, doctor
+   dispatch, OpenAPI runtime enum + generated Rust client, CLI/MCP/dashboard
+   runtime labels, tests; update `docs/30` row to "planned v0.4" and
+   `docs/08` handoff.
+2. **Loop 873 — Phase 1:** `deploy/images/go/Dockerfile` + local build script
+   + Images workflow matrix + SBOM/scan + release-manifest base-image `go` +
+   tests; build and run the fixture binary in the image on kind.
+3. **Loop 874 — Phase 2:** `BuildRuntime::LaravelGo` + generated Dockerfile
+   (npm/go commands, cache mounts, non-secret build env) + snapshot tests +
+   build-plan endpoint live check.
+
+## 6. Decisions and risks
+
+- **Go module/tag drift:** the starter currently pins `go.laravel.com v0.4.0`
+   while the framework repo latest tag is `v0.5.0`. Fixtures pin an explicit
+  version and `go.sum`; tests assert the pinned version; document how to bump
+  the fixture. Do not auto-upgrade user apps.
+- **Runtime id:** `laravel-go` matches `laravel-rust`; keep `php-laravel`
+  unchanged for compatibility. Document the id in runtime specs/OpenAPI.
+- **Base image toolchain:** Go 1.27+ and Node 24/26; confirm Vite Plus (`vp`)
+  works from the npm build step with the base image's Node/npm and lockfile;
+  keep Node steps optional for API-only apps.
+- **CGO:** Laravel Go's default stack uses pure-Go Postgres/MySQL/SQLite
+  drivers; default `CGO_ENABLED=0` for a static binary. If a real app needs
+  cgo, add a documented escape hatch rather than bloating every image.
+- **Build-time env:** Vite may read `VITE_*` at build time; follow the PHP
+  rule: only non-secret build env, never runtime secrets, and never commit a
+  temporary `.env` into layers/logs. Decide exact env filter in Phase 2.
+- **Scheduler JSON:** verify `schedule:list --json` shape on the pinned
+  framework version before writing the parser; keep a tolerant fallback for
+  `schedule:list -v` and record the cron expressions in `scheduleWakeTimes`.
+  Sub-minute tasks (`EveryTenSeconds`) do not map to 5-field cron; document
+  that they keep the process alive and cannot wake a sleeping environment.
+- **`APP_KEY`:** Laravel Go uses `./app key:generate --show`; ensure the
+  generic auto-APP_KEY path and missing-APP_KEY preflight work for
+  `laravel-go` (do not assume PHP-only code paths).
+- **Queue restart:** workers run the binary they started with; call
+  `./app queue:restart` after deploy/rollback (same contract as PHP
+  `queue:restart`) and keep the 90s grace.
+- **Reverb:** built-in `reverb:start` is single-process; managed Reverb CR
+  remains per-environment/sticky-routed. Shared presence stays upstream-
+  blocked.
+- **Beta churn:** pin to a tested framework version per release; record
+  breaking changes from the upstream changelog in release notes and fixture
+  bump loops.
+
+## 7. Guardrails
+
+- Keep the control plane runtime-agnostic: runtime-specific behavior belongs
+  in `packages/runtime-specs/`, base images, and generated runtime
+  containers — not forks in API handlers or operator resources.
+- Builds and commands run only in isolated Jobs with build isolation, egress
+  policy, admission image policy, and secret hygiene intact.
+- Do not require any Laravel Cloud-only package or service; standard
+  Laravel Go `go.laravel.com` contracts and env names are the compatibility
+  target.
+- Update `docs/30`, `docs/31`, `docs/08`, release notes, and loop records
+  whenever a phase ships; keep v0.1–v0.3 compatibility wording intact.
