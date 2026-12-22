@@ -50,6 +50,7 @@ jobs:
       - run: bash -n scripts/cosign-release.sh
       - run: bash -n scripts/rehearse-disaster-recovery.sh
       - run: bash -n scripts/rehearse-ghcr-install.sh
+      - run: bash -n scripts/rehearse-upgrade-host.sh
       - run: bash -n scripts/release-dry-run.sh
       - run: python3 -m py_compile scripts/fleet-rehearsal.py scripts/test-fleet-rehearsal.py
       - run: python3 scripts/test-fleet-rehearsal.py

@@ -279,6 +279,10 @@ operator:
   # a second release or a namespace-scoped install).
   enabled: true
   replicas: 1
+  # Lease-based leader election: only one replica reconciles at a time and a
+  # standby takes over if the leader stops renewing its Lease. Keep enabled
+  # when running more than one replica.
+  leaderElection: true
   resources:
     requests:
       cpu: 50m
@@ -330,6 +334,8 @@ postgres:
   url: ""
   image: ghcr.io/cloudnative-pg/postgresql:17
   storage: 10Gi
+  # CNPG instances. Use 3 (with nodes in separate failure domains) for HA.
+  instances: 1
   database: stratus
   username: stratus
 

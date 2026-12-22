@@ -8,7 +8,7 @@ metadata:
     {{- include "stratus.labels" . | nindent 4 }}
     app.kubernetes.io/component: postgres
 spec:
-  instances: 1
+  instances: {{ .Values.postgres.instances }}
   imageName: {{ .Values.postgres.image | quote }}
   storage:
     size: {{ .Values.postgres.storage }}

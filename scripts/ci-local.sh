@@ -71,6 +71,7 @@ bash -n scripts/test-backup-control-plane.sh
 bash -n scripts/test-k3s-installer.sh
 bash -n scripts/rehearse-disaster-recovery.sh
 bash -n scripts/rehearse-ghcr-install.sh
+bash -n scripts/rehearse-upgrade-host.sh
 bash -n scripts/release-dry-run.sh
 bash -n scripts/test-k3s-installer.sh
 bash scripts/test-backup-control-plane.sh

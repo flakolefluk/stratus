@@ -4,7 +4,7 @@ CARGO ?= $(HOME)/.cargo/bin/cargo
 KUBECTL ?= kubectl
 HELM ?= helm
 
-.PHONY: help test fmt clippy check check-light check-heavy dev cluster helm-lint chart-check yaml install install-local hosts hosts-check backup-control-plane load-fleet capacity-plan upgrade-rehearsal ghcr-rehearsal dr-rehearsal release-dry-run docs-site docs-check clean
+.PHONY: help test fmt clippy check check-light check-heavy dev cluster helm-lint chart-check yaml install install-local hosts hosts-check backup-control-plane load-fleet capacity-plan upgrade-rehearsal upgrade-rehearsal-host ghcr-rehearsal dr-rehearsal release-dry-run docs-site docs-check clean
 
 help:
 	@echo "Stratus — common targets"
@@ -25,6 +25,7 @@ help:
 	@echo "  make hosts-check Report whether the hostnames resolve"
 	@echo "  make backup-control-plane  Dump the control-plane Postgres (see scripts/backup-control-plane.sh)"
 	@echo "  make upgrade-rehearsal  Rehearse a v0.1 -> v0.2 chart/upgrade on kind"
+	@echo "  make upgrade-rehearsal-host  Rehearse a v0.1 -> v0.2 upgrade on a real host"
 	@echo "  make ghcr-rehearsal  Verify and install the published GHCR release on kind"
 	@echo "  make dr-rehearsal  Rehearse disaster recovery on a second kind cluster + Zot"
 	@echo "  make release-dry-run  Rehearse a tagged release against a throwaway local Zot repo"
@@ -119,6 +120,9 @@ backup-control-plane:
 
 upgrade-rehearsal:
 	./scripts/rehearse-upgrade.sh
+
+upgrade-rehearsal-host:
+	./scripts/rehearse-upgrade-host.sh
 
 ghcr-rehearsal:
 	./scripts/rehearse-ghcr-install.sh

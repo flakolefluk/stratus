@@ -258,6 +258,35 @@ helm history stratus -n stratus-system
 helm rollback stratus <revision> -n stratus-system
 ```
 
+## High availability
+
+Run at least three schedulable nodes with the bundled CloudNativePG operator
+and scale the stateless components:
+
+```sh
+helm upgrade stratus deploy/helm/stratus -n stratus-system -f my-values.yaml \
+  --set postgres.instances=3 \
+  --set controlPlane.replicas=2 \
+  --set gateway.replicas=2 \
+  --set operator.replicas=2 \
+  --set mcp.replicas=2
+```
+
+- **Postgres:** CNPG runs three instances (one primary, two standbys) and
+  fails over automatically. Place nodes in separate failure domains or use
+  `topologySpreadConstraints` so instances do not share a node.
+- **Operator:** replicas coordinate through a `coordination.k8s.io/v1` Lease
+  (`<release>-operator` in the release namespace). Only the leader reconciles;
+  a standby takes over when the lease expires. Keep `operator.leaderElection`
+  enabled.
+- **Control plane:** the scheduler sidecar runs in each replica and uses
+  database cache locks (`on_one_runner` + `without_overlapping`) so due tasks
+  run once per minute. Run migrations with `controlPlane.replicas=1` first,
+  then scale out (the chart keeps `APP_KEY`/`STRATUS_SECRET_KEY` stable).
+- **Limitations:** bundled Valkey is a single replica, and Reverb presence is
+  pinned to one pod until upstream Redis-backed presence lands. Use an external
+  managed Redis/Valkey for cache HA.
+
 ## External dependencies
 
 Every bundled stateful dependency can be replaced:
@@ -283,8 +312,10 @@ Object storage is always external (S3/R2) in v0.1.
 | `operator.wakeProxyImage.digest` | `""` | Pin the wake-proxy image by digest instead of its tag |
 | `createNamespace` | `false` | Render a Namespace resource (install also supports `--create-namespace`) |
 | `operator.enabled` | `true` | Disable when another operator already reconciles the cluster |
+| `operator.leaderElection` | `true` | Lease-based leader election so only one operator replica reconciles at a time |
 | `controlPlane.migrations.enabled` | `true` | Run `migrate --force` in a `migrate` init container before the app starts |
 | `postgres.mode` | `bundled` | `bundled` or `external` |
+| `postgres.instances` | `1` | CNPG instances; use `3` across nodes for Postgres HA |
 | `postgres.storage` | `10Gi` | CNPG volume size |
 | `valkey.enabled` | `true` | Bundled Valkey |
 | `secrets.dashboardPassword` | required | Dashboard login password; an empty value would disable the gate |

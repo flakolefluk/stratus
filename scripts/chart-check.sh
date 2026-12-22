@@ -89,6 +89,18 @@ op_rule = ->(group, resource, verb) {
 }
 raise "operator RBAC missing HPA get" unless op_rule.call("autoscaling", "horizontalpodautoscalers", "get")
 raise "operator RBAC missing PDB create" unless op_rule.call("policy", "poddisruptionbudgets", "create")
+raise "operator RBAC missing lease update" unless op_rule.call("coordination.k8s.io", "leases", "update")
+operator_env = deployments["stratus-operator"].dig("spec", "template", "spec", "containers", 0, "env") || []
+leader = operator_env.find { |e| e["name"] == "STRATUS_OPERATOR_LEADER_ELECTION" }
+raise "operator leader election env missing: #{leader.inspect}" unless leader && leader["value"] == "true"
+lease_name = operator_env.find { |e| e["name"] == "STRATUS_OPERATOR_LEASE_NAME" }
+raise "operator lease name env missing: #{lease_name.inspect}" unless lease_name && lease_name["value"] == "stratus-operator"
+pod_name = operator_env.find { |e| e["name"] == "POD_NAME" }
+raise "operator POD_NAME env missing: #{pod_name.inspect}" unless pod_name && pod_name.dig("valueFrom", "fieldRef", "fieldPath") == "metadata.name"
+pod_namespace = operator_env.find { |e| e["name"] == "POD_NAMESPACE" }
+raise "operator POD_NAMESPACE env missing: #{pod_namespace.inspect}" unless pod_namespace && pod_namespace.dig("valueFrom", "fieldRef", "fieldPath") == "metadata.namespace"
+postgres = docs.find { |d| d.is_a?(Hash) && d["kind"] == "Cluster" && d.dig("metadata", "name") == "stratus-postgres" }
+raise "bundled CNPG instances should default to 1: #{postgres.inspect}" unless postgres && postgres.dig("spec", "instances") == 1
 buildkit_addr = config.dig("data", "STRATUS_BUILDKIT_ADDR")
 raise "bundled buildkit address should be namespace-qualified: #{buildkit_addr.inspect}" unless buildkit_addr == "tcp://stratus-buildkit.stratus-system.svc.cluster.local:1234"
 buildkit = deployments["stratus-buildkit"] or raise "missing stratus-buildkit Deployment"
@@ -171,11 +183,23 @@ render hardened \
     --set controlPlane.replicas=2 \
     --set gateway.replicas=2 \
     --set operator.replicas=2 \
+    --set postgres.instances=3 \
     --set networkPolicy.enabled=true \
     --set autoscaling.controlPlane.enabled=true \
     --set metrics.serviceMonitor.enabled=true \
     --set metrics.prometheusRule.enabled=true \
     --set metrics.dashboard.enabled=true
+ruby - "$OUT/hardened.yaml" <<'RUBY'
+require "yaml"
+docs = YAML.load_stream(File.read(ARGV[0])).compact
+postgres = docs.find { |d| d.is_a?(Hash) && d["kind"] == "Cluster" && d.dig("metadata", "name") == "stratus-postgres" }
+raise "CNPG instances override failed: #{postgres.inspect}" unless postgres && postgres.dig("spec", "instances") == 3
+pdb_names = docs.select { |d| d.is_a?(Hash) && d["kind"] == "PodDisruptionBudget" }.map { |d| d.dig("metadata", "name") }
+%w[stratus-control-plane stratus-gateway stratus-operator].each do |name|
+  raise "missing PDB #{name}: #{pdb_names.inspect}" unless pdb_names.include?(name)
+end
+puts "    HA replicas, PDBs, and CNPG instances verified"
+RUBY
 render external-dependencies \
     --set postgres.mode=external \
     --set postgres.url=postgres://user:pass@db.example.com:5432/stratus \
