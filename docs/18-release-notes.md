@@ -1,5 +1,81 @@
 # Release notes
 
+## v0.3.0 — 2026-12-22
+
+**Stratus v0.3.0 — Second runtime** adds the Laravel PHP runtime, usage cost
+pricing, and scaled audit/usage exports with retention tiers. It builds on the
+published v0.2.0 line and verifies the **v0.2.0 → v0.3.0 upgrade path**.
+
+### Highlights
+
+- **Laravel PHP runtime (FPM + Octane):** runtime spec and PHP 8.5/8.6 base
+  images (`php:{8.5,8.6}-{fpm,octane}-trixie`), Composer/npm-aware build
+  plans with temporary build-time `.env` and BuildKit secrets, `php-entrypoint`
+  env/worker sizing/graceful drain, `php artisan migrate --force`/`/up`
+  probes, scheduler `schedule:run`/`schedule:list` wake capture, queue workers
+  and Horizon, managed Reverb injection (`php artisan reverb:start`), per-runtime
+  doctor rules, previews with branch databases, rollback, and scale-to-zero
+  wake. Fresh-host PHP/Laravel acceptance on published v0.2.0 passed (loop
+  868); its findings were fixed in loop 869 (build `.env` quoting, failed-jobs
+  exec container + `pods/exec` RBAC, `helm --wait` build-cache hook PVC).
+- **Cost model:** opt-in micro-USD pricing for compute, scheduler, queue,
+  database, cache, and API requests (`STRATUS_*_COST_MICROS_*`). Usage totals,
+  per-application and per-environment reports, dashboard, CLI, CSVs, OpenAPI,
+  and the Rust client expose `price_micros`/`cost_micros`; invoices remain
+  optional/out of scope.
+- **Scaled exports and retention tiers:** organization exports now upload both
+  usage and audit CSVs (`exports/organizations/<slug>/{usage,audit}/<date>.csv`)
+  with batched audit reads (no 100k cap) and S3 multipart uploads above 8 MiB.
+  Organizations can select `standard` (30d), `extended` (90d), or `compliance`
+  (365d) retention, or set `audit_retention_days`/`usage_retention_days`,
+  capped by `STRATUS_AUDIT_RETENTION_MAX_DAYS`/`STRATUS_USAGE_RETENTION_MAX_DAYS`
+  (365); scheduled pruning is tier-aware and retention preview reports usage
+  counts and effective windows.
+
+### Upgrade from v0.2.0
+
+v0.3.0 adds one forward-only migration,
+`2027_03_21_000000_add_retention_tier_to_organizations_table` (nullable
+`retention_tier` and `usage_retention_days` columns on organizations). Back up
+the control-plane Postgres and sealing key, then follow
+`docs/28-upgrade-guide.md`:
+
+```sh
+./scripts/backup-control-plane.sh backup
+kubectl apply --server-side --force-conflicts -f deploy/helm/stratus/crds/stratus.yaml
+helm upgrade stratus oci://ghcr.io/flakolefluk/stratus/charts/stratus \
+  --version 0.3.0 -n stratus-system -f my-values.yaml --atomic --timeout 10m
+```
+
+Pin the v0.3.0 chart/images by digest from `release-manifest.json` and verify
+signatures with `scripts/cosign-release.sh verify`/`verify-sbom` (release
+workflow identity `release.yml@refs/tags/v0.3.0`). Existing `APP_KEY`/
+`STRATUS_SECRET_KEY` and webhook secrets are preserved by the chart lookup.
+Default audit/usage retention remains 90 days unless an organization opts into
+a tier or override; new pricing env vars default to 0 (unpriced).
+
+### Compatibility and known limitations
+
+- **Runtimes:** Laravel Rust and Laravel PHP (FPM/Octane, PHP 8.5/8.6) are
+  supported in v0.3.0.
+- **HA / multi-node:** multi-node/HA remains validated as in v0.2 (3-node k3s,
+  bundled CNPG `postgres.instances=3`, operator leader election, PDBs/topology
+  spread). Bundled Valkey is a single replica and shared Reverb presence
+  across replicas stays pinned to one pod until upstream Redis-backed presence
+  lands; use external managed Redis/Valkey for cache HA and external managed
+  MySQL for MySQL HA.
+- **Custom domains:** public ACME HTTP-01 works on wildcard `sslip.io` hosts;
+  DNS-01 against a real provider needs domain + DNS credentials.
+- **Supply chain exceptions:** 24 documented vulnerability exceptions remain
+  until 2027-03-18 (22 npm-bundled `tar@7.5.22` advisories and trixie-unfixed
+  `libxml2`/`linux-libc-dev`); see `docs/38`.
+- **Terraform provider:** resources and release workflow are shipped; the
+  provider release workflow and registry listing have not been run yet.
+- **Hardware note:** 8 GB RAM is recommended for cold Laravel Rust builds;
+  warm builds reuse the BuildKit cache.
+
+---
+
 ## v0.2.0 — 2026-12-22
 
 **Stratus v0.2.0 — Real environment** is the second tagged release

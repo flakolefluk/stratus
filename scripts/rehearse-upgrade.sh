@@ -5,7 +5,7 @@
 #
 # By default installs the published v0.1.0 OCI chart from GHCR with its
 # digest-pinned release images (verifying their keyless signatures), then
-# upgrades a temporary 0.2.0 chart copy built from the current repository.
+# upgrades a temporary 0.3.0 chart copy built from the current repository.
 # Set STRATUS_UPGRADE_V01_SOURCE=local to use the repo chart and kind
 # `stratus/*:local` images instead (offline/local-image path).
 #
@@ -42,7 +42,7 @@ PORT="${STRATUS_UPGRADE_PORT:-18011}"
 PG_URL="${STRATUS_UPGRADE_PG_URL:-postgres://postgres:postgres@stratus-postgres.default.svc.cluster.local:5432/${DATABASE}?sslmode=disable}"
 VALKEY_URL="${STRATUS_UPGRADE_REDIS_URL:-redis://stratus-valkey.default.svc.cluster.local:6379}"
 V02_TAG="${STRATUS_UPGRADE_V02_TAG:-v0.2}"
-V02_VERSION="${STRATUS_UPGRADE_V02_VERSION:-0.2.0}"
+V02_VERSION="${STRATUS_UPGRADE_V02_VERSION:-0.3.0}"
 V01_SOURCE="${STRATUS_UPGRADE_V01_SOURCE:-published}"
 V01_VERSION="${STRATUS_UPGRADE_V01_VERSION:-0.1.0}"
 GHCR_REGISTRY="${STRATUS_GHCR_REGISTRY:-ghcr.io/flakolefluk/stratus}"
@@ -425,18 +425,23 @@ done
 echo "    backup checksum ok; restored ${RESTORE_DATABASE} row counts match"
 psql_admin -c "drop database \"${RESTORE_DATABASE}\"" >/dev/null
 
-step "phase A: upgrade to 0.2.0 with no pending migrations"
+step "phase A: upgrade to ${V02_VERSION} with no pending migrations"
 helm upgrade "$RELEASE" "$V02_CHART" --namespace "$NAMESPACE" --skip-crds \
   -f "$TMP/v0.2.yaml" --atomic --wait --timeout 8m >/dev/null
 kubectl -n "$NAMESPACE" rollout status "deploy/${RELEASE}-control-plane" --timeout=180s >/dev/null
 MIGRATE_OUTPUT="$(migrate_log)"
 echo "    migrate init container:"
 printf '%s\n' "$MIGRATE_OUTPUT" | tail -1 | sed 's/^/      /'
-printf '%s' "$MIGRATE_OUTPUT" | grep -q "No pending migrations found." \
-  || fail "migrate init container did not report a no-op upgrade: ${MIGRATE_OUTPUT}"
+if printf '%s' "$MIGRATE_OUTPUT" | grep -q "No pending migrations found."; then
+  [ "$(migration_count)" = "$MIGRATIONS_BASE" ] || fail "migration count changed during no-op upgrade"
+elif printf '%s' "$MIGRATE_OUTPUT" | grep -Eq "1 migration"; then
+  [ "$(migration_count)" = "$((MIGRATIONS_BASE + 1))" ] || fail "pending migration was not recorded"
+else
+  fail "migrate init container did not report a no-op or one-migration upgrade: ${MIGRATE_OUTPUT}"
+fi
+MIGRATIONS_AFTER_A="$(migration_count)"
 IMAGE_AFTER="$(kubectl -n "$NAMESPACE" get deployment "${RELEASE}-control-plane" -o jsonpath='{.spec.template.spec.containers[0].image}')"
 [ "$IMAGE_AFTER" = "stratus/control-plane:${V02_TAG}" ] || fail "control plane image is ${IMAGE_AFTER}, expected v0.2 tag"
-[ "$(migration_count)" = "$MIGRATIONS_BASE" ] || fail "migration count changed during no-op upgrade"
 start_port_forward
 verify_state "phase A v0.2" "$AUDIT_BASE"
 REVISION="$(helm history "$RELEASE" -n "$NAMESPACE" -o json | python3 -c 'import json,sys; rows=json.load(sys.stdin); print(max(r["revision"] for r in rows if r["status"]=="deployed"))')"
@@ -451,10 +456,10 @@ start_port_forward
 verify_state "phase A rollback" "$AUDIT_BASE"
 echo "    rolled back to ${IMAGE_BACK} with data intact"
 
-step "phase B: simulate a pending 0.2.0 migration (${PENDING_MIGRATION})"
+step "phase B: simulate a pending ${V02_VERSION} migration (${PENDING_MIGRATION})"
 psql_db "$DATABASE" "alter table ${PENDING_TABLE} drop column if exists ${PENDING_COLUMN}" >/dev/null
 psql_db "$DATABASE" "delete from migrations where migration='${PENDING_MIGRATION}'" >/dev/null
-[ "$(migration_count)" = "$((MIGRATIONS_BASE - 1))" ] || fail "could not remove ${PENDING_MIGRATION} row"
+[ "$(migration_count)" = "$((MIGRATIONS_AFTER_A - 1))" ] || fail "could not remove ${PENDING_MIGRATION} row"
 [ "$(psql_db "$DATABASE" "select count(*) from information_schema.columns where table_name='${PENDING_TABLE}' and column_name='${PENDING_COLUMN}'")" = "0" ] \
   || fail "could not drop ${PENDING_TABLE}.${PENDING_COLUMN}"
 echo "    pending migrations: 1 (dropped ${PENDING_TABLE}.${PENDING_COLUMN})"
@@ -467,7 +472,7 @@ echo "    migrate init container:"
 printf '%s\n' "$MIGRATE_OUTPUT" | tail -3 | sed 's/^/      /'
 printf '%s' "$MIGRATE_OUTPUT" | grep -Eq "1 migration" \
   || fail "migrate init container did not report applying 1 migration: ${MIGRATE_OUTPUT}"
-[ "$(migration_count)" = "$MIGRATIONS_BASE" ] || fail "pending migration was not recorded"
+[ "$(migration_count)" = "$MIGRATIONS_AFTER_A" ] || fail "pending migration was not recorded"
 [ "$(psql_db "$DATABASE" "select count(*) from information_schema.columns where table_name='${PENDING_TABLE}' and column_name='${PENDING_COLUMN}'")" = "1" ] \
   || fail "migration did not recreate ${PENDING_TABLE}.${PENDING_COLUMN}"
 start_port_forward

@@ -52,6 +52,14 @@ runs on every pod start, so migrations must stay idempotent.
 
 ## 3. Compatibility notes (current)
 
+- **Laravel PHP runtime (v0.3.0).** PHP/Laravel applications (FPM/Octane,
+  PHP 8.5/8.6) are supported; Laravel Rust remains supported.
+- **Retention tiers (v0.3.0).** New organization fields `retention_tier`
+  (`standard`/`extended`/`compliance`) and `usage_retention_days`; existing
+  `audit_retention_days` overrides now validate against the platform maximum
+  (`STRATUS_AUDIT_RETENTION_MAX_DAYS`, default 365). Defaults stay 90 days.
+- **Cost model (v0.3.0).** New optional pricing env vars default to 0; reports
+  gain `price_micros`/`cost_micros` fields and CSV columns.
 - **Body-bound action approvals (loop 668).** Approvals created before this
   version are invalid; agents must request a new one.
 - **Confirm no longer bypasses `require_approval` (loop 666).** Agents that
@@ -108,13 +116,16 @@ release images from GHCR, verifies their keyless release-workflow signatures,
 and installs the chart digest-pinned in a probe namespace with auth disabled
 only for the throwaway probe. It seeds an
 organization/application/token/org secret, backs up and restores the database,
-upgrades the current repository chart (`0.2.0`; override with
+upgrades the current repository chart (`0.3.0`; override with
 `STRATUS_UPGRADE_V02_VERSION`) with the published images retagged `v0.2`,
-verifies the migrate init container (`No pending migrations found.`), keys,
-and data, rolls back, then repeats with one simulated pending migration and
+checks the migrate init container (applying the v0.3.0 retention-tier
+migration when upgrading from v0.1/v0.2, or a no-op for patches), keys, and
+data, rolls back, then repeats with one simulated pending migration and
 verifies that rollback leaves the migrated schema in place. It cleans up its
-release, namespace, databases, and image tags on exit. v0.2.0 adds no new
-migrations, so the no-op path is the expected production upgrade path.
+release, namespace, databases, and image tags on exit. v0.3.0 adds one new
+migration (`2027_03_21_000000_add_retention_tier_to_organizations_table`), so
+the migration init container applies it on rollout; the no-op path remains
+covered for patches.
 
 Use `STRATUS_UPGRADE_V01_SOURCE=local` to install the repository chart with
 kind `stratus/*:local` images instead (offline/local-image path).
@@ -133,8 +144,8 @@ For a real Linux host with k3s (fresh Ubuntu/Debian), run the host rehearsal:
 It downloads the published v0.1.0 release manifest, verifies the chart and all
 five release images keyless with cosign, installs the published chart with
 bundled CloudNativePG Postgres + Valkey, seeds an org/application/token/org
-secret, backs up and restores the database, upgrades to the repository `0.2.0`
-chart, verifies the no-op migrate path and rollback, then simulates one
+secret, backs up and restores the database, upgrades to the repository `0.3.0`
+chart, checks the migrate init container path and rollback, then simulates one
 pending migration and verifies forward-only rollback. By default the v0.2
 phase reuses the v0.1.0 image digests; pass `STRATUS_UPGRADE_V02_CP_DIGEST`,
 `STRATUS_UPGRADE_V02_GATEWAY_DIGEST`, and
@@ -170,7 +181,7 @@ For a multi-node install (3+ nodes, bundled CNPG with `postgres.instances=3`,
 - Update the CLI/MCP binaries together with the API client.
 - Check `docs/16-interface-reference.md` for new operations/tools.
 - If you use pinned clients, update `allowed_clients` patterns for new client
-  versions (`stratus-mcp/0.2.0` etc.).
+  versions (`stratus-mcp/0.3.0` etc.).
 - Re-test an approval retry (`--approval`/`_approval`) after upgrading.
 
 ## 7. Post-upgrade checks

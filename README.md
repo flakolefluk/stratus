@@ -155,7 +155,7 @@ Dashboard / CLI / API / MCP
 |---|---|---|
 | **v0.1** | Walking skeleton | Deploy **Siren (Laravel Rust)** from GitHub to a k3s VPS with TLS, logs, Postgres+pgvector, Redis, Reverb, and a Rust CLI. |
 | **v0.2** | Real environment | Workers, scheduler, Postgres/Valkey, env vars/secrets, health checks, rollback, previews. |
-| **v0.3** | Scale | Autoscaling, scale-to-zero, managed queues, metrics, RBAC, API/MCP. |
+| **v0.3** | Second runtime | Laravel PHP (FPM/Octane), cost model, scaled exports, retention tiers. |
 | **v1.0** | Multi-target | Multi-cluster K8s, external adapters, HA Postgres, SSO, importers, Terraform. |
 
 Detailed milestones and acceptance criteria are in the plan.

@@ -5,6 +5,9 @@
 
 ## 2026-12-22
 
+- Record acceptance host refresh to published v0.2.0 (f251ea34)
+- Add cost model, scaled exports, and retention tiers (c290e6be)
+- Prepare compaction handoff after PHP acceptance fixes (e886f97a)
 - Fix fresh-host PHP acceptance findings (3f96b970)
 - Record fresh-host PHP/Laravel acceptance on v0.2.0 (0e1d2b8a)
 - Record v0.2.0 release (cd256c59)
@@ -438,6 +441,3 @@
 - Check the helper scripts in local CI (92071081)
 - Sign the published chart with cosign (eaf3ff6f)
 - Add a local environment doctor (2756410e)
-- Document the pending/domain/failed-job models (ace0a681)
-- Type pending changes, domains, and failed jobs (578a3f2e)
-- Require admin for global route and alert reads (8a0bed86)

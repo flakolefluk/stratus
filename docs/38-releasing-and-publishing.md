@@ -1,9 +1,10 @@
 # Releasing and publishing
 
-> **Status:** v0.1.0 was the first tagged release (2026-12-22); **v0.2.0 was
-> published on 2026-12-22** (annotated tag `v0.2.0` on `9157f9d2`, Release
-> workflow `51055278907` success, GitHub Release with 7 assets; bundle
-> verified offline, GHCR digests match, `make ghcr-rehearsal` passed). `main`
+> **Status:** v0.1.0 was the first tagged release (2026-12-22); v0.2.0 was
+> published on 2026-12-22 (annotated tag `v0.2.0` on `9157f9d2`, Release
+> workflow `51055278907` success); **v0.3.0 release prepared 2026-12-22**
+> (version bump, release notes, migration/upgrade notes; tag/Release pending).
+> `main`
 > publishes development artifacts to GHCR; semantic version tags are immutable
 > release artifacts. `.github/workflows/release.yml` implements the
 > tag-triggered release workflow. This document records how publishing works,

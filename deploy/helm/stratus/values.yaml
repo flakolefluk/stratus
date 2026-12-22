@@ -10,7 +10,7 @@ namespace: ""
 image:
   repository: ghcr.io/flakolefluk/stratus/control-plane
   # Tag is ignored when digest is set. Pin the digest for immutable releases.
-  tag: "0.2.0"
+  tag: "0.3.0"
   # OCI manifest digest, e.g. sha256:<64 hex characters>. Renders repo@digest.
   digest: ""
   pullPolicy: IfNotPresent
@@ -211,7 +211,7 @@ gateway:
       memory: 256Mi
   image:
     repository: ghcr.io/flakolefluk/stratus/gateway
-    tag: "0.2.0"
+    tag: "0.3.0"
     # When set, renders repository@digest instead of repository:tag.
     digest: ""
   service:
@@ -292,13 +292,13 @@ operator:
       memory: 512Mi
   image:
     repository: ghcr.io/flakolefluk/stratus/operator
-    tag: "0.2.0"
+    tag: "0.3.0"
     # When set, renders repository@digest instead of repository:tag.
     digest: ""
   # TCP proxy that sleeps idle databases/caches and wakes them on connect.
   wakeProxyImage:
     repository: ghcr.io/flakolefluk/stratus/wake-proxy
-    tag: "0.2.0"
+    tag: "0.3.0"
     # When set, renders repository@digest instead of repository:tag.
     digest: ""
 
@@ -322,7 +322,7 @@ mcp:
       memory: 256Mi
   image:
     repository: ghcr.io/flakolefluk/stratus/mcp
-    tag: "0.2.0"
+    tag: "0.3.0"
     # When set, renders repository@digest instead of repository:tag.
     digest: ""
     pullPolicy: IfNotPresent

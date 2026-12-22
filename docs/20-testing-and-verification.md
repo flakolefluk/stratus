@@ -148,7 +148,7 @@ gateway 47, domain 37, MCP 7, CLI 5, client 5.
   (offline test: `scripts/test-ghcr-rehearsal.py`).
 - `make upgrade-rehearsal` — installs the published `v0.1.0` OCI chart and
   digest-pinned images (or `STRATUS_UPGRADE_V01_SOURCE=local`), seeds data,
-  drills backup/restore, upgrades a 0.2.0 chart copy through no-op and pending
+  drills backup/restore, upgrades a 0.3.0 chart copy through no-op and pending
   migration phases with rollback checks, then cleans up (offline test:
   `scripts/test-upgrade-rehearsal.py`).
 - `make doctor` — cluster/control-plane contract checks.
