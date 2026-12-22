@@ -1,20 +1,44 @@
 # Current state and session handoff
 
-> Snapshot: **2026-12-22** (loop 863). Local kind + live Hetzner host validation environment.
+> Snapshot: **2026-12-22** (loop 864). Local kind + live Hetzner host validation environment.
 > This file is the source of truth for resuming work after a context
 > compaction or a machine restart.
 >
-> **Compaction handoff:** no in-flight work. `v0.1.0` is published and verified;
-> the v0.1.0 → v0.2 upgrade rehearsal runs against the published OCI chart and
-> digest-pinned images (loop 862); `docs/31-roadmap.md` and
-> `docs/10-feature-gap-inventory.md` are refreshed to record `v0.1.0` as
-> released and the current v0.2 checklist (loop 863). `main` is clean after
-> loop 863. Local disk ~5.2 GiB free; host root ~6.3 GiB free; no preview
-> build Jobs; node `DiskPressure=False`. No unblocked candidate remains: the
-> v0.2.0 release itself is owner-approval-gated; second-host upgrade/HA,
-> domain/DNS, real-cloud metadata denial, upstream Reverb presence, and
-> Terraform provider release are blocked. See **Next actions** and **v0.2
-> status** below.
+> **Compaction handoff:** v0.2.0 release commit is prepared and verified
+> (`cefcf63` version bump/notes/CHANGELOG + `0daff6d` test fix); CI
+> `50965350608` green and the published v0.1.0 → 0.2.0 upgrade rehearsal passed
+> on kind with the new script. **No v0.2.0 tag/Release has been created yet** —
+> tag/publish is the next owner-gated step. Remaining v0.2 validation
+> (second-host upgrade, multi-node/HA + Postgres HA operator choice, operator
+> leader election) is blocked on hardware/decision. Local disk ~5.2 GiB free;
+> host root ~6.3 GiB free; no preview build Jobs; node `DiskPressure=False`.
+> See **v0.2.0 release preparation** and **Next actions** below.
+
+## v0.2.0 release preparation (2026-12-22, loop 864)
+
+- Bumped all first-party versions/default image tags to `0.2.0`: workspace and
+  standalone Cargo manifests/locks, CLI/MCP/control-plane, OpenAPI + Rust/TS
+  client metadata, `deploy/helm/stratus` + `deploy/helm/gateway` charts and
+  README examples, `deploy/install/k3s.sh` default tag, dashboard fallback
+  version, and release/install/rehearsal tests.
+- `scripts/rehearse-upgrade.sh` now derives the target chart version
+  (`STRATUS_UPGRADE_V02_VERSION`, default `0.2.0`) instead of hardcoding a
+  0.1.0→0.2.0 sed; `scripts/test-upgrade-rehearsal.py`,
+  `test-release-publishing.py`, `test-release-dry-run.py`,
+  `test-ghcr-rehearsal.py`, `test-k3s-installer.sh`, `chart-check.sh` updated.
+- Added v0.2.0 release notes in `docs/18-release-notes.md`, refreshed
+  install/upgrade/publishing docs, regenerated `CHANGELOG.md`.
+- Verification: CI `50965350608` green on `0daff6d` (after fixing
+  `test-k3s-installer.sh` tag assertion; first prep CI `50963822309` failed
+  only there); `docs-check`, `chart-check`, release publishing/upgrade/dry-run/
+  GHCR rehearsal tests pass; `make upgrade-rehearsal` passed live on kind with
+  published v0.1.0 chart/images (cosign-verified) and current `0.2.0` chart:
+  backup/restore, no-op migrate (`No pending migrations found.`) + rollback,
+  simulated pending migration + forward-only rollback; cleanup complete.
+- Commits: `cefcf63` Prepare v0.2.0 release; `0daff6d` test tag fix.
+  **No `v0.2.0` tag or Release exists yet.** Remaining before/after release:
+  second-host upgrade rehearsal and multi-node/HA validation (blocked on
+  second host + Postgres HA operator choice/operator leader election).
 
 ## Roadmap and gap inventory refresh (2026-12-22, loop 863)
 
@@ -158,9 +182,11 @@ build logs, cancel cleanup, and Siren acceptance. Details in `docs/07`;
    `docs/19`).
 2. ~~Run/update `make upgrade-rehearsal` against the published v0.1.0 chart
    (kind)~~ Done loop 862; second-host rehearsal waits on hardware.
-3. v0.2.0 release prep (bump chart/images to 0.2.0, release notes/CHANGELOG,
-   CI, tag, Release workflow, verify bundle + `make ghcr-rehearsal`) once the
-   owner approves — **blocked on owner approval**.
+3. v0.2.0 release prep is **done** (`cefcf63` + `0daff6d`, CI green, live
+   upgrade rehearsal passed). Next step: tag `v0.2.0` / run Release workflow /
+   verify bundle + `make ghcr-rehearsal` — pending owner go-ahead. Blocked
+   remaining v0.2 validation: second-host upgrade rehearsal, multi-node/HA +
+   Postgres HA operator choice, operator leader election.
 4. Optional: fresh-host PHP validation on Hetzner (v0.3 preview); upstream
    Redis-backed Reverb presence; Siren PR #1 is still open with preview ready
    (`siren:manual-23`) — merge/close when desired (merge triggers the verified

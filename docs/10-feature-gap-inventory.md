@@ -17,7 +17,7 @@
 | Target | Meaning | Remaining surface | Blocker |
 |---|---|---|---|
 | **v0.1 / M1** | Siren deploys from GitHub to a real VPS | **Released:** `v0.1.0` tagged and published 2026-12-22 (cold install, TLS, Siren, previews, MCP, backups, agent approvals verified live; signed digest-pinned chart/images; kind v0.1 → v0.2 upgrade rehearsal passed) | none; second-host upgrade rehearsal needs a second host; custom-domain DNS-01 optional |
-| **v0.2** | ship it to a stranger | feature scope done; v0.2.0 release prep (version bump/notes/CHANGELOG/tag/Release) pending | owner approval for v0.2.0 release; second host for upgrade/HA validation |
+| **v0.2** | ship it to a stranger | feature scope done; v0.2.0 release commit prepared (`cefcf63`/`0daff6d`, CI green, live upgrade rehearsal passed); tag/Release pending | owner go-ahead for v0.2.0 tag/Release; second host for upgrade/HA validation |
 | **v0.3** | PHP/Laravel preview + agent fleet | no known code gaps; PHP runtime preview and fleet surface shipped and exercised on kind | fresh-host PHP validation rides v0.2 acceptance |
 | **v1.0** | multi-target parity | multi-node Postgres HA validation, shared Reverb presence, real-cloud metadata denial test, real DNS-01 provider proof | hardware, upstream crate, real host, DNS creds |
 
@@ -182,7 +182,7 @@ adapters and a dedicated MySQL operator are not built.
 
 | Item | Blocker |
 |---|---|
-| v0.2.0 release (version bump/notes/CHANGELOG/tag/Release) | Owner approval |
+| v0.2.0 tag/Release (release commit prepared and verified) | Owner go-ahead |
 | Public ACME / DNS-01 end-to-end | Needs a real domain + DNS provider credentials |
 | Second-host upgrade rehearsal / multi-node / HA validation | Needs a second host + Postgres HA operator choice |
 | Shared `ReverbCluster` + presence | Upstream `laravel-rust-reverb` has no Redis scaling |

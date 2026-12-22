@@ -77,9 +77,11 @@ v0.1.0 digests (it still runs the verified pre-release acceptance build). See
   (loop 772: per-environment compute replica-seconds + environment-scoped API
   requests, unattributed boundary, API/CSV/CLI/MCP/dashboard).
 
-**Release status:** the v0.2.0 release itself (version bump, release notes,
-CHANGELOG, CI, tag, Release workflow, bundle verification) is owner-approval-
-gated.
+**Release status:** the v0.2.0 release commit is prepared (`cefcf63` version
+bump/release notes/CHANGELOG + `0daff6d` test fix; CI green, published-chart
+upgrade rehearsal passed live on kind). Tagging `v0.2.0` / running the Release
+workflow / bundle verification is pending owner go-ahead; second-host
+upgrade/HA validation remains blocked on hardware/decision.
 
 ## v0.3 — second runtime and scale
 
