@@ -4,39 +4,32 @@
 > This file is the source of truth for resuming work after a context
 > compaction or a machine restart.
 >
-> **Compaction handoff:** loop 871 published **`v0.3.0`** (annotated tag
-> `v0.3.0` on `43803db8`, Release workflow `51100214893` success, GitHub
-> Release with 7 assets, bundle verified offline, GHCR digests match) and
-> upgraded `stratus-acceptance` from published v0.2.0 to published v0.3.0
-> chart/images (Helm revision 16, migration applied, data/deployments/images/
+> **Compaction handoff:** no in-flight work; the ralph run finished cleanly
+> and the tree is clean. **v0.3.0 is released** (tag `v0.3.0` on `43803db8`,
+> Release workflow `51100214893`; bundle/GHCR verified; `stratus-acceptance`
+> upgraded to chart `0.3.0` revision 16 with data, deployments, images, and
 > webhook secret preserved; backup `/root/stratus-backup-20261222T154710Z.sql`).
-> `main` is clean. Loop 870 shipped cost-model refinements, audit/usage export
-> at scale + retention tiers. Fresh-host PHP/Laravel acceptance passed (loop
-> 868) and findings were fixed (loop 869). All temporary servers/firewalls
-> were deleted; only `stratus-acceptance` remains (now v0.3.0, console/Siren
-> 200, `/api/health` version `0.3.0`). Local disk ~4.9 GiB free; host root ~13
-> GiB free. **v0.4 is Laravel Go runtime** (`docs/39-laravel-go-runtime-plan.md`,
-> ADR-0013): loop 873 shipped **Phase 0 runtime abstraction**; loop 874 shipped
-> **Phase 1 Go base image**; loop 875 shipped **Phase 2 Go build plan +
-> generated Dockerfile**; loop 876 shipped **Phase 3 Go deploy lifecycle
-> wiring**; loop 877 shipped **Phase 4 committed Go fixture + live
-> build/deploy/rollback/scale-to-zero wake**; loop 878 shipped **Phase 5 Go
-> queues, workers, failed jobs, and deploy/rollback queue restart**; loop 879
-> shipped **Phase 6 Go scheduler and wake capture**; loop 880 shipped
-> **Phase 7 Go doctor rules + runtime summary**; loop 881 shipped **Phase 8
-> Go previews and database branches**; loop 882 shipped **Phase 9 Go managed
-> Reverb + WebSockets**; loop 883 shipped **Phase 10 stock starter fixture +
-> full kind acceptance** (remaining Phase 10 slice: temporary Hetzner fresh-host
-> acceptance on the published v0.3.0/v0.4 image base, then Phase 11 release
-> prep). Blocked:
-> public DNS-01 creds, real-cloud metadata denial, upstream Reverb Redis
-> presence, Terraform provider release/listing, time-gated vulnerability
-> exceptions. See **Laravel Go runtime Phase 9**, **Laravel Go runtime Phase
-> 8**, **Laravel Go runtime Phase
-> 7**, **Laravel Go runtime Phase 6**, **Laravel Go runtime Phase 5**, **Laravel Go runtime Phase 4**,
-> **Laravel Go runtime Phase 3**, **Laravel Go runtime Phase 2**, **Laravel Go
-> runtime Phase 1**, **Laravel Go runtime Phase 0**, **Laravel Go runtime plan
-> (v0.4)**, and **Next actions** below.
+> **v0.4 Laravel Go runtime is in development** (`docs/39`, ADR-0013): loops
+> 873-883 shipped Phases 0-10 (runtime abstraction; Go 1.27/Node 26 base image;
+> build plan/generated Dockerfile; deploy lifecycle wiring; committed fixture +
+> live build/deploy/rollback/scale-to-zero; queues/workers + failed-job retry;
+> scheduler + wake capture; doctor rules/runtime summary; previews/DB branches;
+> managed Reverb/WebSockets; stock Laravel Go starter fixture + full kind
+> acceptance). Local `main` has the 11 Phase 0-10 commits
+> (`f4bfc957`..`ca4048ca`) plus this handoff commit; pushed as the milestone
+> batch. **Next candidate:** remaining Phase 10 slice — temporary Hetzner
+> fresh-host Laravel Go acceptance on the published v0.3.0/v0.4 image base
+> (note: published v0.3.0 images predate Laravel Go, so at resume either use
+> Phase 11 v0.4 prep/main `sha-*` images or cut v0.4 first), then Phase 11
+> v0.4.0 release prep. Verification through Phase 10: control-plane tests
+> **420**, stock-go `go test ./...` **7**, `scripts/test-go-image.py`,
+> `cargo fmt --check`, `make docs-check`; local kind 6 default pods, 0
+> Jobs/CronJobs, apps `[siren]`, health 401/200 `version 0.3.0`, staging
+> HTTP/HTTPS 200; local disk **~4.6 GiB free**; host root ~13 GiB free.
+> Blocked: public DNS-01 creds, real-cloud metadata denial, upstream Reverb
+> Redis presence, Terraform provider release/listing, time-gated vulnerability
+> exceptions. See **Laravel Go runtime Phase 10** and **Next actions** below.
+
 
 ## Laravel Go runtime Phase 10 stock starter + full kind acceptance (2026-12-22, loop 883)
 
