@@ -51,11 +51,9 @@
 | 318 | Environment CSV exports | 4477 |
 | 319 | Audit log pagination | 4492 |
 | 320 | Wildcard audit filters | 4501 |
-| 321-322 | Slow-query and cache-key CSV | 4514 |
 | 323 | Timeline links to the audit log | 4528 |
 | 324 | Automatic domain verification | 4534 |
 | 325 | Domain lifecycle audit | 4544 |
-| 326-327 | Domain org resolution and verified emails | 4553 |
 | 328 | Stalled-domain alerts | 4571 |
 | 329 | Domain check timestamps | 4584 |
 | 330 | OpenAPI export coverage | 4591 |
@@ -69,8 +67,6 @@
 | 338 | Certificate inventory CSV | 4660 |
 | 339 | Retention preview overrides | 4668 |
 | 340 | Application inventory CSV | 4677 |
-| 341-342 | Environment and organization inventory CSVs | 4686 |
-| 343-345 | Operational CSVs | 4696 |
 | 346 | OpenAPI inventory exports | 4710 |
 | 347 | Redeliveries in delivery history | 4716 |
 | 348 | Queue alert-state CSV | 4726 |
@@ -116,7 +112,6 @@
 | 389 | TypeScript client and OpenAPI cleanup | 5556 |
 | 390 | Staged-change details | 5576 |
 | 391 | Organization secrets on existing environments | 5589 |
-| 392-393 | README refresh and CLI staged column | 5608 |
 | 394 | Preview webhook guide | 5624 |
 | 395 | Private registry pull credentials | 5634 |
 | 396 | Registry retention | 5673 |
@@ -194,7 +189,6 @@
 | 475 | Audit user-agent field in the page | 6944 |
 | 477 | Final pass note | 6949 |
 | 479 | External cache attachments | 6956 |
-| 479-497 | Pass handoff | 7310 |
 | 480 | Sealing key from a mounted file | 6982 |
 | 481 | Organization role set and viewer read-only enforcement | 7005 |
 | 482 | Finance and restricted roles | 7029 |
@@ -214,8 +208,6 @@
 | 496 | SCIM discovery endpoints | 7292 |
 | 497 | SCIM user replacement | 7301 |
 | 498 | Helm migrations and container runtime | 7319 |
-| 498-514 | Pass handoff | 7630 |
-| 498-521 | Pass handoff | 7698 |
 | 499 | Release-scoped chart names | 7344 |
 | 500 | First chart install and upgrade | 7360 |
 | 501 | Vault Transit sealing key | 7386 |
@@ -237,14 +229,6 @@
 | 518 | Install preflight | 7665 |
 | 519 | First-install runbook and chart TLS | 7677 |
 | 520 | Installer checks | 7690 |
-| 522-523 | SDK organization responses and search grants | 7706 |
-| 522-531 | Pass handoff | 7718 |
-| 532-541 | Typed SDK responses for operations and environments | 7727 |
-| 543-545 | Every JSON response typed | 7751 |
-| 546-560 | API security and audit integrity | 7783 |
-| 561-568 | Prometheus metrics and chart hardening | 7813 |
-| 583-586 | CLI/MCP/dashboard parity | 7849 |
-| 590-594 | Build and tenant runtime isolation plumbing | 7867 |
 | 597 | BuildKit under gVisor | 7892 |
 | 598 | Tenant workload hardening | 7932 |
 | 599 | ECR registry tokens | 7974 |
@@ -521,9 +505,14 @@
 | 878 | Laravel Go runtime Phase 5 queues, workers, failed jobs, restart (2026-12-22) | 16091 |
 | 879 | Laravel Go runtime Phase 6 scheduler and wake capture (2026-12-22) | 16151 |
 | 880 | Laravel Go runtime Phase 7 doctor rules and runtime summary (2026-12-22) | 16207 |
+| 881 | Laravel Go runtime Phase 8 previews and database branches (2026-12-22) | 16266 |
+| 882 | Laravel Go runtime Phase 9 managed Reverb and WebSockets (2026-12-22) | 16313 |
+| 883 | Laravel Go runtime Phase 10 stock starter fixture, full kind acceptance (2026-12-22) | 16380 |
+| 884 | Post-Phase-10 CI remediation (2026-12-22) | 16456 |
+| 885 | Laravel Go fresh-host acceptance on main images (2026-12-22) | 16478 |
+| 886 | Fix Go runtime defaults after staged env removals (2026-12-22) | 16556 |
+| 887 | v0.4.0 release preparation (2026-12-22) | 16577 |
 
 The handoff and live state are in `docs/08-current-state.md`; the fleet
 runbook is `docs/14-agent-fleet-operations.md` and the failure-recovery runbook
 is `docs/36-operations-runbook.md`.
-| 881 | Laravel Go runtime Phase 8 previews and database branches (2026-12-22) | 16266 |
-| 882 | Laravel Go runtime Phase 9 managed Reverb + WebSockets (2026-12-22) | 16313 |

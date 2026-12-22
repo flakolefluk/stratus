@@ -1,6 +1,6 @@
 # Feature gap inventory — distance to feature complete
 
-> Snapshot at **loop 872 (2026-12-22)**, status-verified against the tree,
+> Snapshot at **loop 887 (2026-12-22)**, status-verified against the tree,
 > live kind validation, the published `v0.1.0` release, the published-chart
 > v0.1.0 → v0.2 upgrade rehearsals (kind + real host), and the 3-node
 > multi-node/HA validation.
@@ -20,7 +20,7 @@
 | **v0.1 / M1** | Siren deploys from GitHub to a real VPS | **Released:** `v0.1.0` tagged and published 2026-12-22 (cold install, TLS, Siren, previews, MCP, backups, agent approvals verified live; signed digest-pinned chart/images; kind + second-host v0.1 → v0.2 upgrade rehearsals passed) | none; custom-domain DNS-01 optional |
 | **v0.2** | ship it to a stranger | **Released:** `v0.2.0` tagged and published 2026-12-22 (release prep + HA/leader-election commit; kind + real-host upgrade rehearsals and multi-node/HA validation passed; bundle verified, GHCR digests match, `make ghcr-rehearsal` passed) | none |
 | **v0.3** | PHP/Laravel preview + agent fleet | **Released:** `v0.3.0` tagged and published 2026-12-22 (tag `v0.3.0` on `43803db8`, Release workflow `51100214893`; PHP/Laravel runtime + fresh-host acceptance/fixes, cost model, audit/usage exports + retention tiers, acceptance host upgraded with data preserved) | none |
-| **v0.4** | Laravel Go runtime | **In development:** `docs/39-laravel-go-runtime-plan.md` + ADR-0013; Phase 0 runtime abstraction shipped loop 873; Phase 1 Go base image shipped loop 874; Phase 2 build plan + multi-stage generated Dockerfile shipped loop 875; Phase 3 deploy lifecycle wiring shipped loop 876; Phase 4 committed fixture + live build/deploy/rollback/scale-to-zero shipped loop 877; Phase 5 queues/workers + failed-job retry shipped loop 878; Phase 6 scheduler + wake capture shipped loop 879; Phase 7 doctor rules + runtime summary shipped loop 880; Phase 8 previews and database branches shipped loop 881; Phase 9 managed Reverb + WebSockets shipped loop 882; Phase 10 stock starter fixture + full kind acceptance shipped loop 883; fresh-host acceptance, release prep next | none; development enabled |
+| **v0.4** | Laravel Go runtime | **Release prepared (tag/Release pending owner approval):** Phases 0–11 shipped; Phase 0 runtime abstraction loop 873; Phase 1 Go base image loop 874; Phase 2 build plan/Dockerfile loop 875; Phase 3 deploy lifecycle loop 876; Phase 4 fixture + live build/deploy loop 877; Phase 5 queues/workers loop 878; Phase 6 scheduler/wake capture loop 879; Phase 7 doctor/runtime summary loop 880; Phase 8 previews/DB branches loop 881; Phase 9 managed Reverb/WebSockets loop 882; Phase 10 stock starter + kind acceptance loop 883 and fresh-host acceptance on main images loop 885; staged runtime-default fix loop 886; Phase 11 docs/version bump/release prep loop 887 | owner approval for tag `v0.4.0` / Release / acceptance host upgrade |
 | **v1.0** | multi-target parity | shared Reverb presence, real-cloud metadata denial test, real DNS-01 provider proof | upstream crate, real host, DNS creds |
 
 **Real-host status:** Stratus ran the complete v0.1.0 acceptance on a real
@@ -38,11 +38,13 @@ chart + main images, backup/restore, no-op + pending migration phases and
 rollbacks). Multi-node/HA validation passed on a temporary 3-node
 embedded-etcd k3s cluster (loop 866: CNPG 3 instances, operator leader
 election, Postgres/operator/node failure drills, scheduler single-runner
-locks). The acceptance host still runs the verified pre-release acceptance
-build (`f08b7f2` digest); re-installing it from the published v0.1.0/v0.2.0
-digests is optional, as is public DNS-01 on an owner domain (blocked on
-domain/DNS credentials). Fresh-host PHP/Laravel acceptance on published
-v0.2.0 passed (loop 868) and its three findings were fixed (loop 869).
+locks). The acceptance host now runs published v0.3.0 (revision 16, data
+preserved); upgrading it to v0.4.0 awaits the owner-approved release. Public
+DNS-01 on an owner domain remains blocked on domain/DNS credentials.
+Fresh-host PHP/Laravel acceptance on published v0.2.0 passed (loop 868) and
+its three findings were fixed (loop 869). Fresh-host Laravel Go acceptance on
+main images passed (loop 885; temporary host deleted) and its staged
+runtime-default finding was fixed (loop 886).
 Everything else in this file is either a bounded follow-up or explicitly blocked.
 
 ---
@@ -102,8 +104,8 @@ intended scope.
   the SBOM, scan with Trivy and enforce the vulnerability policy, and use
   scoped GHCR build cache tags (`buildcache-*`).
 - **Base images:** Debian trixie for base, service, and local Dockerfiles
-  (`rust:1.100-trixie`, `php:{8.5,8.6}-{fpm,octane}-trixie`), Node 26 default
-  / Node 24 minimum, npm 12.2.3. Trixie removed the bookworm no-fix `zlib1g`,
+  (`rust:1.100-trixie`, `php:{8.5,8.6}-{fpm,octane}-trixie`,
+  `go:1.27-trixie`), Node 26 default / Node 24 minimum, npm 12.2.3. Trixie removed the bookworm no-fix `zlib1g`,
   `zlib1g-dev`, `libsqlite3-0`, and `libaom3` exceptions.
 - **Vulnerability exceptions (24, expire 2027-03-18):** 22 npm-bundled
   `tar@7.5.22` HIGH advisories (npm 12.2.3 requires `^7.5.22`; tar 8.x is
@@ -159,41 +161,23 @@ container + `pods/exec` RBAC; `helm --wait` build-cache hook PVC) and `docs/30`
 refreshed. Cost-model refinements and audit/usage export at scale + retention
 tiers shipped in loop 870. Remaining before v0.3 release: release prep.
 
-### v0.4 — Laravel Go runtime (in development)
+### v0.4 — Laravel Go runtime (release prepared)
 Plan: `docs/39-laravel-go-runtime-plan.md`; decision: ADR-0013 (owner enabled
-development 2026-12-22). **Phase 0 runtime abstraction shipped loop 873**
-(`laravel-go` spec, RuntimeKind/validation, `go.mod` detection, build-plan and
-doctor dispatch, OpenAPI/CLI/MCP/dashboard surfaces). **Phase 1 Go base image
-shipped loop 874** (`deploy/images/go` Go 1.27 + Node 26, local Zot/kind
-script, Images `go-base`, release-manifest `go` pin). **Phase 2 build plan +
-generated Dockerfile shipped loop 875** (multi-stage build/runtime,
-Go/npm cache mounts, `npm_token` secret, temporary non-secret Vite build
-`.env`, runtime binary/public/storage copy; live build-plan + real docker
-build verified). **Phase 3 deploy lifecycle wiring shipped loop 876**
-(runtime env defaults, APP_KEY generation/preflight, resource aliases).
-**Phase 4 committed fixture and live build/deploy shipped loop 877**
-(`deploy/images/go/fixtures/laravel-go-app` using `go.laravel.com v0.5.0`,
-in-cluster git build, default migrate, `/up` HTTP/HTTPS, `/fixture`,
-zero-downtime redeploy/rollback, scale-to-zero wake). **Phase 5 queues and
-workers shipped loop 878** (Go queue:work defaults, sizing/90s grace,
-deploy/rollback `queue:restart`, failed-jobs list/retry via app-pod
-`queue:retry`, fixture queue/fail jobs, managed Postgres/Valkey live proof).
-**Phase 6 scheduler and wake capture shipped loop 879** (verified
-`schedule:list --json` parser with text fallback, runtime-aware capture
-commands, Go `schedule:run`/`schedule:list` defaults, sleeping-env wake and
-scheduled heartbeat live on the Go fixture). **Phase 7 doctor rules and runtime
-summary shipped loop 880** (Go doctor checks, `GO_VERSION` normalization/422,
-negative fixtures, `go_version` summary). **Phase 8 previews and database
-branches shipped loop 881** (runtime-aware branch env, branch DB copy/refresh/
-drop, signed webhook preview flow). **Phase 9 managed Reverb + WebSockets
-shipped loop 882** (`/usr/local/bin/app reverb:start`, 17 env aliases,
-gateway WS subscribe/ping-pong/publish fan-out). **Phase 10 stock starter
-fixture + full kind acceptance shipped loop 883**
-(`deploy/images/go/fixtures/stock-go` pinned `laravel/go` starter with Inertia
-React/Vite Plus build, frontend assets, queue retry, scheduler capture/CronJob,
-preview branch DB, redeploy/rollback, wake, doctor 0 blockers).
-Remaining: temporary Hetzner fresh-host acceptance on the published
-v0.3.0/v0.4 image base; Phase 11 v0.4.0 release prep.
+development 2026-12-22). Phases 0–11 shipped: runtime spec/detection/
+validation/surfaces; Go 1.27 + Node 26 base image `deploy/images/go` and
+release-manifest `go` pin; generated multi-stage build Dockerfile with
+Go/npm caches and `npm_token`; deploy lifecycle defaults/APP_KEY/migrate;
+committed fixture + live kind build/deploy/rollback/wake; queues/workers and
+failed-job retry; scheduler + `schedule:list --json` wake capture; doctor
+rules + `go_version` summary; previews/DB branches; managed Reverb/WebSockets;
+stock starter fixture + full kind acceptance; temporary Hetzner fresh-host
+acceptance on main images (public Let's Encrypt TLS, frontend assets, queue,
+scheduler, preview branch DB copy/refresh/drop, redeploy/rollback,
+scale-to-zero wake 11.79s, Reverb attach, doctor 0 blockers) with the staged
+runtime-default removal fix (loop 886); CI remediation + Go fixture `x/net
+v0.64.0`; v0.4.0 version bump/docs/release notes/upgrade notes/CHANGELOG
+(loop 887). Remaining: owner approval to tag `v0.4.0` and publish Release,
+verify bundle/GHCR, and upgrade `stratus-acceptance` with data preserved.
 
 ### v1.0 — Multi-target
 Done: multi-cluster targets (cluster-aware deploy/commands/secrets/routing,

@@ -2,10 +2,12 @@
 
 > **Status:** v0.1.0 was the first tagged release (2026-12-22); v0.2.0 was
 > published on 2026-12-22 (annotated tag `v0.2.0` on `9157f9d2`, Release
-> workflow `51055278907` success); **v0.3.0 was published on 2026-12-22**
+> workflow `51055278907` success); v0.3.0 was published on 2026-12-22
 > (annotated tag `v0.3.0` on `43803db8`, Release workflow `51100214893`
 > success, GitHub Release with 7 assets; bundle verified offline, GHCR digests
-> match, and the acceptance host upgraded to v0.3.0). `main`
+> match, and the acceptance host upgraded to v0.3.0); **v0.4.0 release
+> prepared 2026-12-22** (Laravel Go runtime, version bump, release/upgrade
+> notes; tag/Release pending owner approval). `main`
 > publishes development artifacts to GHCR; semantic version tags are immutable
 > release artifacts. `.github/workflows/release.yml` implements the
 > tag-triggered release workflow. This document records how publishing works,
@@ -27,7 +29,7 @@ registry).
 |---|---|---|
 | Runtime images (`control-plane`, `operator`, `gateway`, `wake-proxy`, `mcp`) | `:main` moving alias + `:sha-<full 40-char commit SHA>` immutable tag | `:X.Y.Z` immutable version tag from a `vX.Y.Z` git tag, plus `sha-<full SHA>` |
 | Helm chart | `oci://ghcr.io/flakolefluk/stratus/charts/stratus:<chart-version>-dev.g<full SHA>` | `oci://ghcr.io/flakolefluk/stratus/charts/stratus:<version>` |
-| Base images (`rust:1.100-trixie`, `php:*-trixie`) | Toolchain tags rebuilt on base-image changes | Same toolchain tags; record digests in the release manifest |
+| Base images (`rust:1.100-trixie`, `php:*-trixie`, `go:1.27-trixie`) | Toolchain tags rebuilt on base-image changes | Same toolchain tags; record digests in the release manifest |
 | GitHub Release / git tag | None | Annotated tag `vX.Y.Z` + GitHub Release with artifacts and checksums |
 
 **`v0.1.0` is the first tagged release.** Legacy pre-policy runtime/chart
@@ -279,8 +281,8 @@ letting the scanner's own defaults decide:
 - **CI:** the `vulnerability` job scans repository dependencies with Trivy
   filesystem mode (`scan-type: fs`, skipping `target`, `node_modules`, `dist`,
   and `.git`) and enforces the policy.
-- **Images:** each runtime image (matrix job) and the Rust/PHP base-image jobs
-  scan the pushed image **by digest** (`@${{ steps.sign.outputs.digest }}`)
+- **Images:** each runtime image (matrix job) and the Rust/PHP/Go base-image
+  jobs scan the pushed image **by digest** (`@${{ steps.sign.outputs.digest }}`)
   and enforce the policy before the job succeeds.
 - **Release:** the five runtime-image jobs scan each published digest the
   same way; the `publish` job depends on `images`, so a blocking vulnerability

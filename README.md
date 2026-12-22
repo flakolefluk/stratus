@@ -2,7 +2,7 @@
 
 **An open-source Laravel Cloud.** Environments, previews, managed resources, scale-to-zero, and a first-class CLI/API/MCP — on infrastructure you own.
 
-> Status: **M1 dogfood** on a local kind cluster. Siren (Laravel Rust) deploys, serves, broadcasts through a control-plane-provisioned Reverb server, and uses managed Postgres/Valkey/queues; previews, backups, roles, audit, autoscaling, SSO, importers, and a dashboard are wired end to end. Remaining hardening: first install on a real host, shared Reverb presence, a publicly trusted ACME issuer, SAML, and multi-node/HA validation. Multi-arch runtime and PHP base images publish to `ghcr.io/flakolefluk/stratus/*` from the public repository's `Images` workflow. Git-source builds run in an in-cluster Job with a shared BuildKit cache. v0.1 is Laravel Rust only.
+> Status: **v0.3.0 released** (2026-12-22) with Laravel Rust and Laravel PHP; **v0.4.0 release prepared** (2026-12-22) adding Laravel Go as the third runtime (tag/Release pending owner approval). Siren (Laravel Rust) deploys, serves, broadcasts through a control-plane-provisioned Reverb server, and uses managed Postgres/Valkey/queues; previews, backups, roles, audit, autoscaling, SSO, importers, and a dashboard are wired end to end. Real-host acceptance passed for Laravel Rust (v0.1.0/v0.2.0/v0.3.0), Laravel PHP (v0.2.0), and Laravel Go (main images). Multi-arch runtime, PHP, and Go base images publish to `ghcr.io/flakolefluk/stratus/*` from the public repository's `Images` workflow. Git-source builds run in an in-cluster Job with a shared BuildKit cache. Remaining hardening: shared Reverb presence, public DNS-01 on an owner domain, and real-cloud metadata denial.
 
 ---
 
@@ -20,7 +20,7 @@ Stratus is the missing middle: **Laravel Cloud's developer experience, self-host
 
 ## What it will do
 
-- Deploy Laravel Rust apps from Git with zero downtime. (Other runtimes later.)
+- Deploy Laravel Rust, Laravel PHP, and Laravel Go apps from Git with zero downtime.
 - Model applications as **environments** with compute, workers, queues, databases, caches, buckets, domains, and previews.
 - Provision managed MySQL, Postgres, Valkey, S3-compatible storage, and Reverb WebSockets.
 - Scale to zero when idle; autoscale on CPU, memory, and in-flight requests.
@@ -43,7 +43,7 @@ services/gateway/       Rust edge proxy (axum) + wake skeleton
 services/wake-proxy/    Rust TCP proxy: idle database/cache sleep + wake on connect
 services/resource-manager/  Rust DB/cache lifecycle + backups
 crates/domain/          Dependency-free domain logic (state machine, env, autoscale)
-packages/runtime-specs/ laravel-rust.yaml
+packages/runtime-specs/ laravel-{rust,php,go}.yaml
 packages/api/           OpenAPI spec
 deploy/helm/            Kubernetes chart + CRDs
 deploy/install/         k3s one-command installer
@@ -68,12 +68,12 @@ for the test layers and live harness.
 
 ## Status
 
-- Domain crate: **37 passing tests** (`make test`).
+- Domain crate: **73 passing tests** (`make test`).
 - Gateway: **47 passing tests** (routes, Environment + Reverb CR mapping, wake registry, WebSocket upgrade detection + handshake, Pusher event fan-out, sticky endpoint selection, rate limiting, response caching with host/tag/URL purge, blocked path prefixes and request body limits, `www.`→apex canonical redirects). TLS termination is configuration, verified live.
 - Wake proxy: **4 passing tests**; scales idle databases/caches to zero and wakes them on connect through a per-resource proxy.
-- Control plane: compiles, clippy-clean, **321 tests** (slug, build plans, BuildKit args/digest, git build Jobs, deploy job, config staging and snapshots, doctor rules, hook rate limits, cache masking, webhook signatures, env validation, token scopes/expiry/budgets/rotation, approval digests and notifications, usage attribution and spikes, audit clients).
+- Control plane: compiles, clippy-clean, **423 tests** (slug, build plans, BuildKit args/digest, git build Jobs, deploy job, config staging and snapshots, doctor rules, hook rate limits, cache masking, webhook signatures, env validation, token scopes/expiry/budgets/rotation, approval digests and notifications, usage attribution and spikes, audit clients).
 - Operator: compiles, clippy-clean, **31 tests**; reconciles `Environment`, `Reverb`, `Preview`, `Database`, `Cache`, `Queue`, and scheduler CronJobs.
-- CLI: **5 passing tests**; `.stratus` repo defaults; real API calls for scoped auth/tokens, status, apps + notifications, envs, env clone, env vars/secrets, env status, previews + pruning/updates, logs, databases/caches/queues with updates, backup cleanup/cross-database restore, releases, deployments + retry, deployment comparison, rollback, restart, cancel, domains, filtered audit, audit webhook subscriptions, metrics, ship, delete, and deploy.
+- CLI: **6 passing tests**; `.stratus` repo defaults; real API calls for scoped auth/tokens, status, apps + notifications, envs, env clone, env vars/secrets, env status, previews + pruning/updates, logs, databases/caches/queues with updates, backup cleanup/cross-database restore, releases, deployments + retry, deployment comparison, rollback, restart, cancel, domains, filtered audit, audit webhook subscriptions, metrics, ship, delete, and deploy.
 - MCP: **7 passing tests**; **291 tools** plus resources (applications, usage, usage environments/API/series/spikes, tokens, approvals, organizations) and prompts (deploy, preview, usage, approvals, token hygiene, fleet review).
 - CRDs: `App`, `Environment`, `Release`, `Domain`, `Database`, `Cache`, `Queue`, `Preview`, `Reverb`.
 - Helm chart: `helm lint` + `helm template` pass.
@@ -156,7 +156,7 @@ Dashboard / CLI / API / MCP
 | **v0.1** | Walking skeleton | Deploy **Siren (Laravel Rust)** from GitHub to a k3s VPS with TLS, logs, Postgres+pgvector, Redis, Reverb, and a Rust CLI. |
 | **v0.2** | Real environment | Workers, scheduler, Postgres/Valkey, env vars/secrets, health checks, rollback, previews. |
 | **v0.3** | Second runtime | Laravel PHP (FPM/Octane), cost model, scaled exports, retention tiers. |
-| **v0.4** | Third runtime | Laravel Go (Go 1.27+, single binary, Inertia/Vite, queues, scheduler, previews). |
+| **v0.4** | Third runtime | Laravel Go (Go 1.27+, single binary, Inertia/Vite, queues, scheduler, previews) — release prepared 2026-12-22; tag/Release pending owner approval. |
 | **v1.0** | Multi-target | Multi-cluster K8s, external adapters, HA Postgres, SSO, importers, Terraform. |
 
 Detailed milestones and acceptance criteria are in the plan.

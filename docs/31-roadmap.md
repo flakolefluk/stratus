@@ -2,8 +2,8 @@
 
 > Status-driven, not date-driven. Each item links to the loop that shipped it
 > where applicable. Blocked items need a decision, credentials, or hardware.
-> Last refreshed at loop 872 (2026-12-22) after the v0.3.0 release,
-> acceptance host upgrade, and the v0.4 Laravel Go plan.
+> Last refreshed at loop 887 (2026-12-22) after the v0.4 Laravel Go
+> implementation, fresh-host acceptance, and release preparation.
 
 ## v0.1 — Laravel Rust, self-hosted (released 2026-12-22)
 
@@ -159,28 +159,38 @@ on `43803db8`, Release workflow `51100214893` success, GitHub Release with 7
 assets; bundle verified offline, GHCR digests match; acceptance host upgraded
 to revision 16 with data preserved).
 
-## v0.4 — Laravel Go runtime (in development, enabled 2026-12-22)
+## v0.4 — Laravel Go runtime (release prepared 2026-12-22)
 
 **Goal:** add Laravel Go (`go.laravel.com`, Go 1.27+) as the third supported
 runtime with the same Stratus contract as Laravel Rust/PHP: isolated build,
 `/up` health, migrations, zero-downtime deploy/rollback, queue workers,
 scheduler, managed Postgres/Valkey, previews, scale-to-zero, managed Reverb,
-logs/usage, doctor, API/CLI/MCP/dashboard, and a fresh-host acceptance on a
-published release.
+logs/usage, doctor, API/CLI/MCP/dashboard, and a fresh-host acceptance.
 
-- **Plan:** `docs/39-laravel-go-runtime-plan.md` (loop-sized phases 0–11;
-  Phase 0 runtime abstraction shipped loop 873, Phase 1 Go base image shipped
-  loop 874, Phase 2 build plan + generated Dockerfile shipped loop 875,
-  Phase 3 deploy lifecycle wiring shipped loop 876, Phase 4 committed fixture
-  + live build/deploy/rollback/scale-to-zero shipped loop 877, Phase 5 queues
-  and workers shipped loop 878, Phase 6 scheduler and wake capture shipped loop
-  879; Phase 7 doctor rules + runtime summary next).
-  Decision: `docs/adr/0013-laravel-go-runtime-order.md`.
-- **Scope:** `laravel-go` runtime spec/detection/validation, `deploy/images/go`
-  Go 1.27 + Node 24/26 base image, generated Go build Dockerfile, runtime
-  defaults, committed Laravel Go fixture, queues, scheduler + wake capture,
-  doctor, previews/DB branches, Reverb injection, stock starter fixture and
-  fresh-host acceptance, then v0.4.0 release prep (owner go-ahead).
+- **Plan:** `docs/39-laravel-go-runtime-plan.md` (Phases 0–11 shipped);
+  decision: `docs/adr/0013-laravel-go-runtime-order.md`.
+- **Shipped:** Phase 0 runtime abstraction/spec/detection/validation/surfaces
+  (loop 873); Phase 1 Go 1.27 + Node 26 base image `deploy/images/go` +
+  workflow/SBOM/signing + manifest `go` pin (loop 874); Phase 2 multi-stage
+  build plan/generated Dockerfile with Go/npm caches, Vite build `.env`, and
+  `npm_token` secret (loop 875); Phase 3 deploy lifecycle wiring (`migrate
+  --force`, runtime env defaults, `APP_KEY` generation/422 preflight, resource
+  aliases; loop 876); Phase 4 committed fixture + live build/deploy/rollback/
+  scale-to-zero (loop 877); Phase 5 queues/workers, `queue:restart`, failed-job
+  list/retry (loop 878); Phase 6 scheduler + `schedule:list --json` wake
+  capture (loop 879); Phase 7 doctor rules + `go_version` runtime summary
+  (loop 880); Phase 8 previews + database branches (loop 881); Phase 9 managed
+  Reverb + WebSockets (loop 882); Phase 10 stock Laravel Go starter fixture +
+  full kind acceptance (loop 883) and temporary Hetzner fresh-host acceptance
+  on main images with public Let's Encrypt TLS, queue/scheduler/preview branch
+  DB copy+refresh+drop, redeploy/rollback, scale-to-zero wake 11.79s, Reverb
+  attach, doctor 0 blockers (loop 885). CI remediation + Go fixture `x/net
+  v0.64.0` CVE fix (loop 884); staged runtime-default removal fix (loop 886).
+  Phase 11 docs/version bump/release notes/upgrade notes/CHANGELOG/release
+  tests prepared (loop 887).
+- **Release status:** **`v0.4.0` release prepared 2026-12-22**; annotated tag
+  `v0.4.0` and Release workflow await owner approval. No new control-plane
+  migrations or CRD changes from v0.3.0.
 - **Out of scope:** shared Reverb presence across replicas (upstream-blocked),
   Node/Python/Ruby runtimes, Laravel Cloud-only services.
 

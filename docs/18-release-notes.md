@@ -1,5 +1,106 @@
 # Release notes
 
+## v0.4.0 — 2026-12-22 (release prepared; tag/Release pending owner approval)
+
+**Stratus v0.4.0 — Third runtime** adds the Laravel Go runtime
+(`go.laravel.com`, Go 1.27+) with the same Stratus contract as Laravel
+Rust/PHP. Release artifacts are prepared (version bump, notes, upgrade notes);
+the `v0.4.0` tag and GitHub Release await owner approval.
+
+### Highlights
+
+- **Laravel Go runtime:** runtime spec, detection (`go.mod` + `go.laravel.com`
+  or legacy `github.com/laravel/go-framework`), create/update/import/export
+  validation, build-plan/doctor dispatch, OpenAPI/CLI/MCP/dashboard surfaces,
+  and per-runtime doctor rules/runtime summary (`go_version`).
+- **Go 1.27 + Node 26 base image:** `deploy/images/go` (`go:1.27-trixie`),
+  local build script, Images `go-base`/`go:1.27` multi-arch builds, SBOM,
+  keyless signing, Trivy gate, and release-manifest `go` base-image pin.
+- **Generated Go build:** multi-stage Dockerfile with `npm ci`/`npm run build`
+  gated on `package.json`/lockfile, non-secret temporary Vite build `.env`,
+  optional `npm_token` BuildKit secret, Go/npm cache mounts, and
+  `CGO_ENABLED=0 go build -o app .`; runtime copies only the binary, `public/`,
+  and `storage/`.
+- **Deploy lifecycle:** `/usr/local/bin/app migrate --force`, `/up` health,
+  runtime env defaults (`APP_BASE_PATH=/workspace`, `SERVER_HOST=0.0.0.0`,
+  `SERVER_PORT=8080`, safe empty `DB_CONNECTION`), generated `APP_KEY` plus
+  missing-`APP_KEY` 422 preflight, managed/external/preview database/cache
+  aliases, and zero-downtime deploy/rollback.
+- **Fixtures and acceptance:** committed `laravel-go-app` fixture (Phases 4–6)
+  and pinned `stock-go` starter fixture (`laravel/go` `c849ba1`,
+  `go.laravel.com v0.5.0`, Inertia React + Vite Plus frontend). Full kind
+  acceptance (loop 883) and fresh-host acceptance on main images (loop 885)
+  covered build, frontend assets, `/up`, migrations, queue processing +
+  failed-job retry, scheduler capture/CronJob, preview branch DB copy/refresh/
+  drop, zero-downtime redeploy/rollback, scale-to-zero wake (11.79s on the
+  fresh host), managed Reverb attach, and doctor 0 blockers.
+- **Queues/workers:** default `/usr/local/bin/app queue:work --queue=<name>`,
+  worker sizing/90s grace, `queue:restart` on deploy/rollback, failed-jobs
+  list/retry/retry-all through the app binary, and Redis companion-key purge.
+- **Scheduler/wake capture:** default `/usr/local/bin/app schedule:run`;
+  deploy-time `schedule:list --json` parsing into `scheduleWakeTimes` with the
+  PHP text fallback; sleeping-env wake at captured UTC cron.
+- **Previews and Reverb:** runtime-aware preview branch DB aliases keep Go
+  `DB_CONNECTION` empty while updating `DATABASE_URL`/`DB_*`; managed Reverb
+  runs `/usr/local/bin/app reverb:start` and injects the 17
+  `REVERB_*`/`PUSHER_*`/`VITE_REVERB_*` aliases; gateway WebSocket
+  subscribe/ping-pong/publish fan-out verified on kind.
+- **Fresh-host finding fixed:** staging removal of `DB_CONNECTION` (or other
+  runtime defaults) could let the managed DB resource secret inject
+  `DB_CONNECTION=pgsql` into a Go deploy. Deploy commands and rollouts now
+  restore missing runtime defaults after staged env patches while explicit
+  values win (loop 886, unit tests + live kind proof).
+- **Supply-chain hardening:** CI remediation updated clippy/format checks,
+  workflow vulnerability/action-pin tests for the Go base image, and bumped
+  the Go fixtures to `golang.org/x/net v0.64.0` / `x/crypto v0.60.0` to clear
+  CVE-2026-97044.
+
+### Upgrade from v0.3.0
+
+v0.4.0 adds no new control-plane database migrations and no CRD schema
+changes. Back up the control-plane Postgres and sealing key, then follow
+`docs/28-upgrade-guide.md`:
+
+```sh
+./scripts/backup-control-plane.sh backup
+kubectl apply --server-side --force-conflicts -f deploy/helm/stratus/crds/stratus.yaml
+helm upgrade stratus oci://ghcr.io/flakolefluk/stratus/charts/stratus \
+  --version 0.4.0 -n stratus-system -f my-values.yaml --atomic --timeout 10m
+```
+
+Pin the v0.4.0 chart/images by digest from `release-manifest.json` and verify
+signatures with `scripts/cosign-release.sh verify`/`verify-sbom` (release
+workflow identity `release.yml@refs/tags/v0.4.0`). Existing `APP_KEY`/
+`STRATUS_SECRET_KEY`, webhook secrets, organizations, applications, and
+deployments are preserved by the chart lookup. Existing Laravel Rust and
+Laravel PHP applications keep their runtime behavior.
+
+### Compatibility and known limitations
+
+- **Runtimes:** Laravel Rust, Laravel PHP (FPM/Octane, PHP 8.5/8.6), and
+  Laravel Go (Go 1.27+, `go.laravel.com v0.5.0`, Node 24 minimum/26 default)
+  are supported in v0.4.0. Laravel Go is beta; pin to the tested framework
+  version and avoid untested future tags.
+- **Go specifics:** builds use `CGO_ENABLED=0` and pure-Go drivers by default;
+  `storage/` is ephemeral per replica (use S3-compatible storage for uploads);
+  built-in Reverb is single-process and shared Reverb presence across replicas
+  remains upstream-blocked. `DB_CONNECTION` should stay empty for Go (Stratus
+  restores that default after staged env removals).
+- **HA / multi-node:** unchanged from v0.3.0 (3-node k3s, bundled CNPG
+  `postgres.instances=3`, operator leader election, PDBs/topology spread).
+  Bundled Valkey is a single replica.
+- **Custom domains:** public ACME HTTP-01 works on wildcard `sslip.io` hosts;
+  DNS-01 against a real provider needs domain + DNS credentials.
+- **Supply chain exceptions:** 24 documented vulnerability exceptions remain
+  until 2027-03-18 (22 npm-bundled `tar@7.5.22` advisories and trixie-unfixed
+  `libxml2`/`linux-libc-dev`); see `docs/38`.
+- **Terraform provider:** resources and release workflow are shipped; the
+  provider release workflow and registry listing have not been run yet.
+- **Hardware note:** 8 GB RAM is recommended for cold Laravel Rust/Go builds;
+  warm builds reuse the BuildKit cache.
+
+---
+
 ## v0.3.0 — 2026-12-22
 
 **Stratus v0.3.0 — Second runtime** adds the Laravel PHP runtime, usage cost

@@ -9,7 +9,7 @@ hosts.
 helm install edge deploy/helm/gateway \
   --namespace stratus-edge --create-namespace \
   --set image.repository=ghcr.io/flakolefluk/stratus/gateway \
-  --set image.tag=0.3.0 \
+  --set image.tag=0.4.0 \
   --set service.type=LoadBalancer
 ```
 

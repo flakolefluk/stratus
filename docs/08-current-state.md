@@ -1,34 +1,60 @@
 # Current state and session handoff
 
-> Snapshot: **2026-12-22** (loop 883). Local kind + live Hetzner host validation environment.
+> Snapshot: **2026-12-22** (loop 887). Local kind + live Hetzner host validation environment.
 > This file is the source of truth for resuming work after a context
 > compaction or a machine restart.
 >
-> **Compaction handoff:** no in-flight work; the ralph run finished cleanly
-> and the tree is clean. **v0.3.0 is released** (tag `v0.3.0` on `43803db8`,
-> Release workflow `51100214893`; bundle/GHCR verified; `stratus-acceptance`
-> upgraded to chart `0.3.0` revision 16 with data, deployments, images, and
-> webhook secret preserved; backup `/root/stratus-backup-20261222T154710Z.sql`).
-> **v0.4 Laravel Go runtime is in development** (`docs/39`, ADR-0013): loops
-> 873-883 shipped Phases 0-10 (runtime abstraction; Go 1.27/Node 26 base image;
-> build plan/generated Dockerfile; deploy lifecycle wiring; committed fixture +
-> live build/deploy/rollback/scale-to-zero; queues/workers + failed-job retry;
-> scheduler + wake capture; doctor rules/runtime summary; previews/DB branches;
-> managed Reverb/WebSockets; stock Laravel Go starter fixture + full kind
-> acceptance). Local `main` has the 11 Phase 0-10 commits
-> (`f4bfc957`..`ca4048ca`) plus this handoff commit; pushed as the milestone
-> batch. **Next candidate:** remaining Phase 10 slice — temporary Hetzner
-> fresh-host Laravel Go acceptance on the published v0.3.0/v0.4 image base
-> (note: published v0.3.0 images predate Laravel Go, so at resume either use
-> Phase 11 v0.4 prep/main `sha-*` images or cut v0.4 first), then Phase 11
-> v0.4.0 release prep. Verification through Phase 10: control-plane tests
-> **420**, stock-go `go test ./...` **7**, `scripts/test-go-image.py`,
-> `cargo fmt --check`, `make docs-check`; local kind 6 default pods, 0
-> Jobs/CronJobs, apps `[siren]`, health 401/200 `version 0.3.0`, staging
-> HTTP/HTTPS 200; local disk **~4.6 GiB free**; host root ~13 GiB free.
-> Blocked: public DNS-01 creds, real-cloud metadata denial, upstream Reverb
-> Redis presence, Terraform provider release/listing, time-gated vulnerability
-> exceptions. See **Laravel Go runtime Phase 10** and **Next actions** below.
+> **Compaction handoff:** no in-flight work; tree clean after loop 887.
+> **v0.3.0 is released** (tag `v0.3.0` on `43803db8`, Release workflow
+> `51100214893`; bundle/GHCR verified; `stratus-acceptance` runs chart `0.3.0`
+> revision 16 with data, deployments, images, and webhook secret preserved;
+> backup `/root/stratus-backup-20261222T154710Z.sql`).
+> **v0.4 Laravel Go runtime is implemented and v0.4.0 release is prepared**
+> (`docs/39`, ADR-0013): loops 873-883 shipped Phases 0-10; loop 884 fixed CI
+> (clippy/fmt, Go base-image workflow tests, Go fixture `x/net v0.64.0` for
+> CVE-2026-97044); loop 885 passed fresh-host Laravel Go acceptance on main
+> images on temporary Hetzner cpx32 `stratus-go-probe` (public Let's Encrypt
+> TLS, stock-go build/deploy/frontend assets, queue/failed-job retry,
+> scheduler capture/CronJob, preview branch DB copy+refresh+drop,
+> zero-downtime redeploy 52/52, rollback 28/28, scale-to-zero wake 11.79s,
+> Reverb attach, doctor 0 blockers; host deleted after cleanup); loop 886
+> fixed the staged-env-removal Go `DB_CONNECTION` finding (`f9596e29`, live
+> kind proof); loop 887 prepared **v0.4.0** (version bump across Cargo/chart/
+> installer/OpenAPI/client/release tests, release notes, upgrade notes,
+> CHANGELOG, docs). **Next candidate:** obtain owner approval to tag `v0.4.0`
+> and publish the Release workflow, then verify bundle/GHCR and upgrade
+> `stratus-acceptance` with data preserved. Verification through loop 887:
+> control-plane tests **423**, domain tests **73**, stock-go `go test ./...`
+> **7**, `scripts/test-go-image.py`, `scripts/test-vuln-gate.py`,
+> `scripts/test-release-publishing.py`, `scripts/test-release-dry-run.py`,
+> `scripts/test-k3s-installer.sh`, `scripts/chart-check.sh`, `cargo fmt
+> --check`, `make docs-check`; local kind 6 default pods, 0 Jobs/CronJobs, apps
+> `[siren]`, health 401/200 `version 0.3.0`, staging HTTP/HTTPS 200; local disk
+> **~2.6 GiB free**; host root ~13 GiB free. Blocked: owner approval for
+> `v0.4.0` tag/Release and acceptance host upgrade, public DNS-01 creds,
+> real-cloud metadata denial, upstream Reverb Redis presence, Terraform
+> provider release/listing, time-gated vulnerability exceptions. See
+> **v0.4.0 release preparation** and **Next actions** below.
+
+## v0.4.0 release preparation (2026-12-22, loop 887)
+
+- **Version bump:** first-party Rust manifests/lockfiles, Helm charts and
+  default image tags, `deploy/install/k3s.sh`, `scripts/chart-check.sh`,
+  upgrade rehearsal scripts, release/installer/GHCR tests, OpenAPI, npm and
+  Rust API client metadata, dashboard fallback version, and docs site
+  examples now target `0.4.0`.
+- **Docs:** added v0.4.0 release notes and upgrade notes (no new control-plane
+  migrations or CRD changes from v0.3.0), refreshed first-install, environment
+  variables (`GO_VERSION` + Go runtime defaults), testing, launch checklist,
+  support matrix (Laravel Go supported in v0.4.0), roadmap, gap inventory,
+  release/publishing status, Laravel Go plan status, README, and CHANGELOG;
+  recorded loops 884-886 in `docs/07`/`docs/19`.
+- **Verification:** `make docs-check`, `scripts/test-go-image.py`,
+  `scripts/test-vuln-gate.py`, `scripts/test-release-publishing.py`,
+  `scripts/test-release-dry-run.py`, `scripts/test-k3s-installer.sh`,
+  `scripts/chart-check.sh`, `cargo fmt --check`, control-plane clippy/tests
+  (423), and `git diff --check`. **Tag `v0.4.0`, Release workflow, bundle/GHCR
+  verification, and acceptance host upgrade await explicit owner approval.**
 
 
 ## Laravel Go runtime Phase 10 stock starter + full kind acceptance (2026-12-22, loop 883)
@@ -785,8 +811,12 @@ build logs, cancel cleanup, and Siren acceptance. Details in `docs/07`;
    loop 880; ~~v0.4 Phase 8 (Go previews and database branches)~~ done loop
    881; ~~v0.4 Phase 9 (Go managed Reverb + WebSockets)~~ done loop 882;
    ~~v0.4 Phase 10 stock starter fixture + full kind acceptance~~ done loop
-   883. Next: temporary Hetzner fresh-host acceptance on the published
-   v0.3.0/v0.4 image base, then Phase 11 release prep (`docs/39`).
+   883; ~~CI remediation + Go fixture x/net bump~~ done loop 884; ~~temporary
+   Hetzner fresh-host Laravel Go acceptance on main images~~ done loop 885
+   (temporary host deleted); ~~staged runtime-default removal fix~~ done loop
+   886; ~~v0.4.0 release prep~~ done loop 887. **Next:** owner approval for
+   tag `v0.4.0` + Release workflow, bundle/GHCR verification, acceptance host
+   upgrade with data preserved.
    Upstream Redis-backed Reverb presence; Siren PR #1 is still open with
    preview ready (`siren:manual-23`) — merge/close when desired (merge
    triggers the verified push deploy).

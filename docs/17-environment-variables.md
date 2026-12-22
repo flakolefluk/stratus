@@ -276,6 +276,8 @@
 
 | Variable | Source |
 | --- | --- |
+| `GO_VERSION` | Laravel Go build base selection (`1.27`/`1.27.x`, default `1.27`, patch forms normalize; unsupported -> 422 on build-plan/deploy) |
+| `APP_BASE_PATH`, `SERVER_HOST`, `SERVER_PORT`, `DB_CONNECTION` | Laravel Go runtime defaults (`/workspace`, `0.0.0.0`, `8080`, empty `DB_CONNECTION` to override resource aliases; restored after staged env removals; explicit values win) |
 | `PHP_VERSION` | Laravel PHP environment setting (`8.5`/`8.6`, default `8.6`, patch forms normalize; unsupported -> 422 on build-plan/deploy) |
 | `PHP_RUNTIME` | Laravel PHP server mode (`fpm` default / `octane` FrankenPHP base variant; unsupported -> 422 on build-plan/deploy; read by `deploy/images/php/php-entrypoint`) |
 | `OCTANE_WORKERS` | Optional Octane worker override (1..512; wins over the Laravel Cloud alias and the `floor(fpm_workers/3)` default) |
@@ -287,5 +289,5 @@
 | `REDIS_HOST`, `REDIS_PORT`, `REDIS_PASSWORD`, `REDIS_DB`, `REDIS_CACHE_DB` | Derived Laravel aliases next to `REDIS_URL`; `REDIS_CACHE_DB=1` for the default DB |
 | `REVERB_*`, `VITE_REVERB_*`, `PUSHER_*` | Managed Reverb attach (`apps/control-plane/src/services/reverb.rs`) |
 
-_Total: 217 STRATUS_/integration variables referenced (plus 4 PHP runtime knobs above: `PHP_VERSION`, `PHP_RUNTIME`, `OCTANE_WORKERS`, `LARAVEL_CLOUD_OCTANE_WORKERS`/`OCTANE_SERVER`)._
+_Total: 217 STRATUS_/integration variables referenced (plus PHP runtime knobs `PHP_VERSION`, `PHP_RUNTIME`, `OCTANE_WORKERS`, `LARAVEL_CLOUD_OCTANE_WORKERS`/`OCTANE_SERVER`, and Laravel Go `GO_VERSION`/runtime defaults above)._
 

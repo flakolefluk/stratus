@@ -1,6 +1,7 @@
 # Laravel Go runtime support — plan (v0.4)
 
-> **Status: in development for v0.4, development enabled 2026-12-22 (ADR-0013).**
+> **Status: Phase 0–10 shipped; v0.4.0 release prepared (loop 887); tag/Release
+> pending owner approval.** Development enabled 2026-12-22 (ADR-0013).
 > Phase 0 runtime abstraction shipped in loop 873; Phase 1 Go base image
 > shipped in loop 874; Phase 2 (build plan + generated Dockerfile) shipped in
 > loop 875; Phase 3 (deploy lifecycle wiring) shipped in loop 876; Phase 4
@@ -9,9 +10,10 @@
 > capture) shipped in loop 879; Phase 7 (doctor rules + runtime summary)
 > shipped in loop 880; Phase 8 (previews and database branches) shipped in loop
 > 881; Phase 9 (managed Reverb + WebSockets) shipped in loop 882; Phase 10
-> stock starter fixture + full kind acceptance shipped in loop 883; the
-> remaining Phase 10 slice is a temporary Hetzner fresh-host acceptance, then
-> Phase 11 release prep.
+> stock starter fixture + full kind acceptance shipped in loop 883 and
+> temporary Hetzner fresh-host acceptance on main images shipped in loop 885;
+> the fresh-host staged-env-removal finding was fixed in loop 886; Phase 11
+> docs/release prep shipped in loop 887.
 > Laravel Go is beta: this plan targets Go 1.27+, module `go.laravel.com`,
 > starter `github.com/laravel/go` (0.x), framework `github.com/laravel/go-framework`
 > (latest tag `v0.5.0`, 2026-12-22). Pin fixtures and docs to tested versions;
@@ -121,8 +123,8 @@ live kind verification where applicable. Estimated total: **~16–24 loops**.
 | 7 | **Doctor rules + runtime summary** | **Shipped loop 880:** Go doctor checks for missing/unsupported Go version (`GO_VERSION` env blocker + `go.mod` `go` directive), `APP_KEY`, `APP_DEBUG=true`, `SERVER_HOST` not `0.0.0.0`, `QUEUE_CONNECTION=database` with multiple replicas, `CACHE_STORE=memory` with scheduler locks (`scheduler: true`), `FILESYSTEM_DISK=local` with uploads, `BROADCAST_CONNECTION=log` with Reverb attached, missing `go.laravel.com` dependency, missing `go.sum`/`package-lock.json`, build guidance; `GO_VERSION` normalized (`1.27`/`1.27.x`) in build plan and deploy preflight 422; `go_version` in effective runtime summary on API/dashboard/CLI/MCP; negative fixtures under `deploy/images/go/fixtures/negative`; tests. | 1–2 |
 | 8 | **Previews and database branches** | **Shipped loop 881:** runtime-aware branch DB env (`sync_database_aliases_for_runtime`/`apply_branch_database` keeps Go `DB_CONNECTION` empty while updating `DATABASE_URL`/`DB_*` aliases; explicit overrides preserved); preview native builds from PR branch, preview env/secret inheritance (`APP_KEY`), branch DB copy/refresh/drop, host routing, signed GitHub webhook create/close flow, cleanup; fixture `/fixture/record` isolation check; live kind acceptance on the Go fixture. | 1–2 |
 | 9 | **Managed Reverb + WebSockets** | **Shipped loop 882:** Reverb attachment runs `/usr/local/bin/app reverb:start` for `laravel-go`; injects `REVERB_*`/`PUSHER_*`/`VITE_REVERB_*`; fixture `/fixture` reports the 17 aliases + `reverb_configured`/hosts, `/fixture/broadcast` publishes immediately through the configured broadcaster, and `routes/channels.go` authorizes private `fixture.demo`; live kind proof of gateway WebSocket handshake, public/private subscribe, ping/pong, and app-side publish fan-out; single-process caveat documented. | 1–2 |
-| 10 | **Stock starter fixture + full acceptance** | **Fixture + full kind acceptance shipped loop 883:** pinned `laravel/go` starter (`c849ba1`, Go 1.27, `go.laravel.com v0.5.0`) under `deploy/images/go/fixtures/stock-go` with Inertia React + Vite Plus frontend (`package.json`/lock, `vite.config.ts`, `resources/js/pages/Welcome.tsx`, `resources/views/app.html`), starter migrations/commands/tests plus fixture routes (`/fixture` reports frontend manifest/entry, DB/migrations/events/failed jobs/queue/cache/session/scheduler; `/fixture/record`, `/fixture/queue`, `/fixture/fail`), `fixture:heartbeat` every minute, SQLite test-only, snapshot checks in `scripts/test-go-image.py`; live kind acceptance on throwaway `loop883-go` (in-cluster build ran `npm ci` + `npm run build` + `go build`; frontend assets served as `/build/assets/app-*.js`; deploy/migrate 5 tables, queue processing + failed-job retry, `schedule:list --json` capture of `["* * * * *","0 * * * *"]`, CronJob heartbeat, preview branch DB copy/isolation/drop, redeploy/rollback, wake from 0 pods, doctor 0 blockers). **Remaining:** temporary Hetzner fresh-host acceptance on the published v0.3.0/v0.4 image base; cleanup. | 2–3 |
-| 11 | **Docs, surfaces, release prep** | CLI/MCP/OpenAPI/Rust client/dashboard runtime surfaces; docs/12, docs/16, docs/17, docs/18, docs/28, docs/30, docs/31, docs/39 status; release notes v0.4.0 and upgrade notes (new migration? verify); v0.4.0 version bump, CI, tag/Release (owner approval), bundle/GHCR verification, acceptance host upgrade with data preserved. | 1–2 |
+| 10 | **Stock starter fixture + full acceptance** | **Fixture + full kind acceptance shipped loop 883:** pinned `laravel/go` starter (`c849ba1`, Go 1.27, `go.laravel.com v0.5.0`) under `deploy/images/go/fixtures/stock-go` with Inertia React + Vite Plus frontend (`package.json`/lock, `vite.config.ts`, `resources/js/pages/Welcome.tsx`, `resources/views/app.html`), starter migrations/commands/tests plus fixture routes (`/fixture` reports frontend manifest/entry, DB/migrations/events/failed jobs/queue/cache/session/scheduler; `/fixture/record`, `/fixture/queue`, `/fixture/fail`), `fixture:heartbeat` every minute, SQLite test-only, snapshot checks in `scripts/test-go-image.py`; live kind acceptance on throwaway `loop883-go` (in-cluster build ran `npm ci` + `npm run build` + `go build`; frontend assets served as `/build/assets/app-*.js`; deploy/migrate 5 tables, queue processing + failed-job retry, `schedule:list --json` capture of `["* * * * *","0 * * * *"]`, CronJob heartbeat, preview branch DB copy/isolation/drop, redeploy/rollback, wake from 0 pods, doctor 0 blockers). **Fresh-host acceptance shipped loop 885:** temporary Hetzner cpx32 `stratus-go-probe` installed k3s/Helm/cosign, verified keyless main-image signatures, ran public Let's Encrypt console/app/preview TLS, stock-go build/deploy/migrate/frontend/queue/failed-job retry/scheduler/preview branch DB copy+refresh+drop/zero-downtime redeploy+rollback/scale-to-zero wake 11.79s/Reverb attach/doctor 0 blockers; host deleted after cleanup. Staged runtime-default removal finding fixed loop 886. | 2–3 |
+| 11 | **Docs, surfaces, release prep** | **Shipped loop 887:** CLI/MCP/OpenAPI/Rust client/dashboard runtime surfaces (Phases 0/7/10); docs/12, docs/17, docs/18, docs/20, docs/23, docs/28, docs/30, docs/31, docs/38, docs/39 refreshed; v0.4.0 release notes + upgrade notes (no new migrations/CRDs); v0.4.0 version bump across manifests/charts/installer/OpenAPI/client/release tests, CHANGELOG; CI/Images verification. **Pending owner approval:** tag `v0.4.0`, Release workflow, bundle/GHCR verification, acceptance host upgrade with data preserved. | 1–2 |
 
 ## 5. First loops (start here)
 
@@ -175,9 +177,9 @@ live kind verification where applicable. Estimated total: **~16–24 loops**.
     pinned `laravel/go` starter with Inertia React/Vite Plus build under
     `deploy/images/go/fixtures/stock-go`, snapshot checks, live build/deploy/
     migrate/frontend assets/queue/scheduler/preview/rollback/wake/doctor
-    acceptance~~ Done loop 883. **Next:** temporary Hetzner fresh-host
-    acceptance on the published v0.3.0/v0.4 image base, then Phase 11 release
-    prep.
+    acceptance~~ Done loop 883. ~~Temporary Hetzner fresh-host acceptance on
+    main images~~ Done loop 885 (finding fixed loop 886). ~~Phase 11 release
+    prep~~ Done loop 887; tag/Release awaits owner approval.
 
 ## 6. Decisions and risks
 

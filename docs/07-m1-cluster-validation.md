@@ -16452,3 +16452,144 @@ Shipped the Phase 10 stock starter fixture and full kind acceptance:
   build`, `scripts/test-go-image.py`, `make docs-check`; no Rust changes or
   control-plane rebuild. Next: temporary Hetzner fresh-host acceptance on the
   published v0.3.0/v0.4 image base, then Phase 11 release prep.
+
+## Post-Phase-10 CI remediation (2026-12-22, loop 884)
+
+- **Clippy/format:** `3c70dae3` replaced `filter(..).next()` with `Iterator::find` in
+  `services/failed_jobs.rs` and `or_insert_with(String::new)` with `or_default()`
+  in `crates/domain/src/resources.rs`; `f49f511b` ran `cargo fmt` on the
+  control-plane files from Phases 5/6/7/9.
+- **Workflow checks:** `scripts/test-vuln-gate.py` now expects the fourth
+  Images Trivy scan (Go base image) and checks `deploy/images/go/Dockerfile`
+  for trixie/upgrade/npm; `scripts/test-ghcr-cleanup.py` expects the current
+  97 action-pin references. `e022c623` bumped `golang.org/x/net` v0.62.0 ->
+  v0.64.0 (and `x/crypto` v0.59.0 -> v0.60.0) in both Go fixtures to clear
+  CVE-2026-97044 in the CI filesystem scan.
+- **Verification:** `cargo fmt --check` (domain + control-plane), clippy
+  `-D warnings` (domain + control-plane), control-plane lib tests **423**,
+  `scripts/test-vuln-gate.py`, `scripts/test-ghcr-cleanup.py`,
+  `scripts/test-go-image.py`, `make docs-check`; CI green on `e022c623`.
+  Images published `control-plane` at `f49f511b` (`sha256:385dbd9a…`),
+  `operator`/`gateway`/`mcp` at `e022c623` (dispatched:
+  `74cac138…`/`a6a73418…`/`64478c70…`), and `go:1.27-trixie`
+  (`sha256:9671f664…`); `wake-proxy` source was unchanged from v0.3.0
+  (`sha256:ed99de5d…`).
+
+## Laravel Go fresh-host acceptance on main images (2026-12-22, loop 885)
+
+Provisioned a temporary Hetzner cpx32 `stratus-go-probe` (`5.75.231.159`,
+fsn1, Ubuntu 24.04.5, 4 vCPU / 8 GB / 150 GB) with a temporary firewall (SSH
+owner IP + public 80/443), installed k3s v1.37.4+k3s1 (`pod-max-pids=512`,
+bundled Zot containerd mirror), Helm 3.22.2, and cosign 3.1.7. Verified the
+keyless signatures of the four main images (`control-plane` `f49f511b`,
+`operator`/`gateway`/`mcp` `e022c623`), `wake-proxy` v0.3.0 (release tag
+identity, unchanged source), and the `go:1.27-trixie` base image on the host.
+Installed repository chart `0.3.0` at `e022c623` pinned by digest with ACME
+HTTP-01 (`stratus-acme`, ingressClass traefik), bundled CNPG/Valkey/Zot/
+BuildKit; `helm upgrade --install --wait` succeeded at revision 1 (8 pods
+Running, console Let's Encrypt TLS `/up` 200 `ssl_verify_result=0`, auth
+401/401, `/api/health` version `0.3.0`, bootstrap admin token).
+
+**Stock Laravel Go acceptance:** created org `go-acceptance`, app `stock-go`
+(`laravel-go`, repository `flakolefluk/stratus` `main`,
+`root_directory=deploy/images/go/fixtures/stock-go`), managed Postgres
+`stock-go-db` (1 GiB) and Valkey `stock-go-cache` (256 MB), environment
+`stock-go-prod` (`stock-go.apps.5-75-231-159.sslip.io`, 256 Mi, scheduler on,
+`QUEUE_CONNECTION`/`CACHE_STORE`/`SESSION_DRIVER=database`, auto `APP_KEY`,
+resources `[stock-go-db, stock-go-cache]`), and queue `stock-go-workers`.
+
+- **Doctor/build-plan:** doctor **0 blockers / 1 warning** (`local_filesystem`)
+  / **3 info**; runtime summary `laravel-go` `go_version: "1.27"`,
+  `/usr/local/bin/app migrate --force`, `schedule:run`, `queue:work --queue=<name>`;
+  build plan base `ghcr.io/flakolefluk/stratus/go:1.27-trixie`, generated
+  Dockerfile with `npm ci`/`npm run build`/`CGO_ENABLED=0 go build -o app .`.
+  Queue defaulted to `["/usr/local/bin/app","queue:work","--queue=default"]`.
+- **Deploy:** deployment 1 succeeded in **34s** (digest `sha256:53e707ca…`,
+  5 migrations). Public app Let's Encrypt TLS `/up` 200 `ssl=0`, `/` 200 with
+  `/build/assets/app-DGchL9UB.js`, `/fixture` `db_ok: true`, `migrations: 5`,
+  `frontend_built: true`, `frontend_entry: assets/app-DGchL9UB.js`, `release:
+  realhost-v1`, `laravel: 0.5.0`, `go: go1.27.5`; deployment/environment log
+  endpoints 200.
+- **Scheduler:** captured `scheduleWakeTimes: ["* * * * *","0 * * * *"]`,
+  scheduler CronJob ran `/usr/local/bin/app schedule:run` and recorded
+  `heartbeat` events; `POST .../schedule` Job log printed `fixture:heartbeat`
+  and `inspire`.
+- **Queue/failed jobs:** `/fixture/queue?event=realhost-job` processed;
+  `/fixture/fail?event=realhost-fail` recorded `failed_jobs: 1`;
+  `GET .../failed-jobs` listed job 1; `POST .../failed-jobs/1/retry
+  {"confirm":true}` returned `retried: 1`, worker recorded
+  `realhost-fail-retried`, `failed_jobs: 0`.
+- **Finding (fixed loop 886):** a partial `PATCH /environments/{env}` `env`
+  map (full replacement) removed runtime defaults including `DB_CONNECTION`;
+  deployment 2 then failed `deploy command failed: laravel: DB_CONNECTION is
+  set to "pgsql", which isn't a connection in config.Database.Connections`
+  because the managed DB resource secret injected `DB_CONNECTION=pgsql`.
+  Cleared pending changes, staged only `FIXTURE_RELEASE=realhost-v2` via
+  `PUT /variables`, then:
+- **Zero-downtime redeploy + rollback:** deployment 3 succeeded with **52/52**
+  `/up` samples 200; `/fixture` `realhost-v2`. `POST .../rollback
+  {"release":1}` created deployment 4, succeeded in 23s with **28/28** `/up`
+  samples 200; `/fixture` `realhost-v1`.
+- **Scale-to-zero:** patched CR `scheduler=false`, `replicas=0`,
+  `scaleToZero=true`, `sleepTimeoutSeconds=5`; Deployment reached 0 pods;
+  first `/up` returned **200 in 11.79s**, CR `replicas: 1`, `/fixture` healthy;
+  restored scheduler/replicas/sleep 300.
+- **Preview + branch DB:** preview 1 (PR 1, branch `main`,
+  `environment=stock-go-prod`, `database_branch=true`, host
+  `pr-1.apps.5-75-231-159.sslip.io`, `FIXTURE_RELEASE=preview-pr-1`) built and
+  deployed deployment 5 in 20s; branch DB `stratus_pr_1` copied production
+  events; preview Let's Encrypt `/up` 200 `ssl=0`, frontend built, `/fixture`
+  copied `realhost-main-seed`; `preview-only` stayed on the branch (production
+  did not see it). `POST /api/previews/1/database/refresh` created
+  `stratus_pr_1_1797968293664`, dropped `stratus_pr_1`, rolled the preview pod,
+  and reset events; `DELETE /api/previews/1` returned 204, host 404, branch DB
+  dropped, derived pods/jobs gone.
+- **Managed Reverb:** attached `ws.stock-go.apps.5-75-231-159.sslip.io`;
+  Reverb CR command `["/usr/local/bin/app","reverb:start"]`, pod 1/1 Running
+  (`Reverb running at ws://[::]:8080`), API `ready_replicas: 1`; detached
+  cleanly.
+- **Cleanup:** `DELETE /api/applications/stock-go` 204 cascaded resources/envs/
+  secrets/CRs; temporary server `stratus-go-probe` and firewall deleted; only
+  `stratus-acceptance` server/firewall/Primary IPs remain and console/Siren
+  production are healthy (200). Host root had 134 GiB free before deletion.
+
+## Fix Go runtime defaults after staged env removals (2026-12-22, loop 886)
+
+- **Fix (`f9596e29`):** `services/deployment.rs` adds
+  `apply_runtime_env_defaults_to_vars` and
+  `merge_runtime_env_defaults_into_patch`. Deploy-command Jobs and rollout env
+  patches re-apply missing runtime defaults after staged env removals (or for
+  older environments), while explicit values still win. This restores Go
+  `DB_CONNECTION=""` (blocking the resource secret's `pgsql`) and
+  `APP_BASE_PATH=/workspace`/`SERVER_*`/platform defaults. Three unit tests
+  added; control-plane lib tests **423**, clippy/fmt clean.
+- **Live kind proof:** throwaway `loop884-go` with prebuilt local image
+  (`host.docker.internal:5050/loop884-go:manual-1`) and external Postgres
+  `loop884_go` attached as `loop884-db` (resource secret `DB_CONNECTION=pgsql`);
+  deployment 432 succeeded (`/fixture` `db_ok: true`). Deleted variables
+  `DB_CONNECTION` and `APP_BASE_PATH` (pending `null` patches), then deployment
+  434 succeeded instead of failing on `pgsql`; deployment config had
+  `DB_CONNECTION=""` and `APP_BASE_PATH="/workspace"`, CR defaults restored,
+  pending cleared, `/fixture` healthy. Cleanup: app 204, DB dropped, Zot
+  manifest deleted, local image removed; 6 default pods, 0 Jobs/CronJobs, apps
+  `[siren]`.
+
+## v0.4.0 release preparation (2026-12-22, loop 887)
+
+- **Version bump:** first-party Rust manifests and lockfiles, Helm charts
+  (`stratus`/`gateway`) and default image tags, `deploy/install/k3s.sh`,
+  `scripts/chart-check.sh`, upgrade rehearsal scripts, release/installer/GHCR
+  tests, OpenAPI, npm + Rust API client metadata, dashboard fallback version,
+  and docs site examples now target `0.4.0`.
+- **Docs:** added v0.4.0 release notes and upgrade notes (no new
+  control-plane migrations or CRD changes from v0.3.0), refreshed
+  first-install, environment variables (`GO_VERSION` + Go runtime defaults),
+  testing, launch checklist, support matrix (Laravel Go supported in v0.4.0),
+  roadmap, gap inventory, release/publishing status, Laravel Go plan status,
+  README, and CHANGELOG; recorded loops 884-886 in `docs/07`/`docs/19`.
+- **Verification:** `make docs-check`, `scripts/test-go-image.py`,
+  `scripts/test-vuln-gate.py`, `scripts/test-release-publishing.py`,
+  `scripts/test-release-dry-run.py`, `scripts/test-k3s-installer.sh`,
+  `scripts/chart-check.sh`, `cargo fmt --check`, control-plane clippy/tests
+  (423), `git diff --check`. **Tag `v0.4.0`, Release workflow, bundle/GHCR
+  verification, and acceptance host upgrade await explicit owner approval.**
