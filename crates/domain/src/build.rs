@@ -175,6 +175,13 @@ fn shell_single_quote(value: &str) -> String {
     value.replace('\'', "'\\''")
 }
 
+/// Quote a dotenv value so values with spaces, quotes, or backslashes parse
+/// correctly in Laravel's `.env` parser (and survive the shell `printf`).
+fn dotenv_quote(value: &str) -> String {
+    let escaped = value.replace('\\', "\\\\").replace('"', "\\\"");
+    format!("\"{escaped}\"")
+}
+
 /// Normalize an application's repository root directory.
 ///
 /// The path is relative to the repository clone and is interpolated into the
@@ -432,7 +439,7 @@ fn render_php_dockerfile(spec: &BuildSpec, base_image: &str) -> String {
     if !build_env.is_empty() {
         let entries = build_env
             .iter()
-            .map(|(key, value)| format!("'{}'", shell_single_quote(&format!("{key}={value}"))))
+            .map(|(key, value)| format!("'{}'", shell_single_quote(&format!("{key}={}", dotenv_quote(value)))))
             .collect::<Vec<_>>()
             .join(" ");
         script.push(format!("printf '%s\\n' {entries} > {}/.env", spec.workdir));
@@ -734,6 +741,7 @@ mod tests {
         assert!(!dockerfile.contains("COPY .env"));
 
         let build = dockerfile.find("printf '%s\\n' 'APP_NAME=").expect("build .env step");
+        assert!(dockerfile.contains("APP_NAME=\"Probe O'\\''Reilly\""));
         let commands = dockerfile.find("composer install").expect("build commands");
         let cleanup = dockerfile.find("rm -f /workspace/.env").expect("build cleanup");
         let env = dockerfile.find("\nENV APP_ENV=production").expect("runtime env");

@@ -65,6 +65,8 @@ raise "TLS passthrough should not render when gateway TLS is disabled" if docs.a
 build_cache = docs.find { |d| d.is_a?(Hash) && d["kind"] == "PersistentVolumeClaim" && d.dig("metadata", "name") == "stratus-build-cache" }
 raise "missing build cache PVC" unless build_cache
 raise "build cache PVC must live in the tenant namespace: #{build_cache.dig("metadata", "namespace").inspect}" unless build_cache.dig("metadata", "namespace") == "default"
+build_cache_annotations = build_cache.dig("metadata", "annotations") || {}
+raise "build cache PVC must be a pre-install hook so helm --wait does not block: #{build_cache_annotations.inspect}" unless build_cache_annotations["helm.sh/hook"] == "pre-install" && build_cache_annotations["helm.sh/resource-policy"] == "keep"
 config = docs.find { |d| d.is_a?(Hash) && d["kind"] == "ConfigMap" && d.dig("metadata", "name") == "stratus-config" }
 registry = config.dig("data", "STRATUS_REGISTRY")
 raise "bundled registry host should be namespace-qualified: #{registry.inspect}" unless registry == "stratus-registry.stratus-system.svc.cluster.local:5000"
@@ -81,6 +83,7 @@ has_rule = ->(group, resource, verb) {
 raise "control plane RBAC missing cronjobs get" unless has_rule.call("batch", "cronjobs", "get")
 raise "control plane RBAC missing PVC patch" unless has_rule.call("", "persistentvolumeclaims", "patch")
 raise "control plane RBAC missing pods/exec create" unless has_rule.call("", "pods/exec", "create")
+raise "control plane RBAC missing pods/exec get" unless has_rule.call("", "pods/exec", "get")
 raise "control plane RBAC missing networkpolicies patch" unless has_rule.call("networking.k8s.io", "networkpolicies", "patch")
 op_role = docs.find { |d| d.is_a?(Hash) && d["kind"] == "ClusterRole" && d.dig("metadata", "name") == "stratus-operator" }
 op_rules = op_role.dig("rules") || []

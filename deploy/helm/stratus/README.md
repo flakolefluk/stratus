@@ -380,6 +380,11 @@ Object storage is always external (S3/R2) in v0.1.
 | `metrics.prometheusRule.postgresConnectionSaturationThreshold` | `"0.8"` | Alert when Postgres connections / `max_connections` exceeds this ratio |
 | `metrics.dashboard.labels` | `grafana_dashboard: "1"` | Labels on the dashboard ConfigMap for the Grafana sidecar |
 
+The tenant `stratus-build-cache` PVC is created as a `pre-install` hook with
+`helm.sh/resource-policy: keep`, so `helm install --wait` does not block on
+its `WaitForFirstConsumer` binding; it persists across upgrades and uninstalls
+(delete it manually to clear the build cache).
+
 Run `make chart-check` (lint plus render variants, including digest-pinned
 first-party images and malformed-digest rejection) before changing the chart;
 it runs in CI as well.

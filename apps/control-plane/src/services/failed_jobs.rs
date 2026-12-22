@@ -34,7 +34,7 @@ impl FailedJobs {
         }
     }
 
-    async fn pod_for(&self, host: &str) -> Result<String, String> {
+    async fn pod_for(&self, host: &str) -> Result<(String, Option<String>), String> {
         let pods: Api<Pod> = Api::namespaced(self.client.clone(), &self.namespace);
         let primary = format!("stratus.dev/database={host},stratus.dev/component=database");
         let labelled = pods
@@ -51,7 +51,7 @@ impl FailedJobs {
                 .items;
         }
 
-        candidates
+        let pod = candidates
             .into_iter()
             .filter(|pod| {
                 pod.status
@@ -65,11 +65,12 @@ impl FailedJobs {
                     .as_deref()
                     .is_some_and(|name| name.starts_with(&format!("{host}-")))
             })
-            .and_then(|pod| pod.metadata.name)
-            .ok_or_else(|| format!("no running pod for `{host}`; failed jobs need an in-cluster database"))
+            .ok_or_else(|| format!("no running pod for `{host}`; failed jobs need an in-cluster database"))?;
+        let name = pod.metadata.name.clone().unwrap_or_default();
+        Ok((name, exec_container(&pod)))
     }
 
-    async fn exec(&self, pod: &str, command: Vec<String>) -> Result<String, String> {
+    async fn exec(&self, pod: &str, container: Option<String>, command: Vec<String>) -> Result<String, String> {
         let pods: Api<Pod> = Api::namespaced(self.client.clone(), &self.namespace);
 
         timeout(async {
@@ -78,6 +79,7 @@ impl FailedJobs {
                     pod,
                     command,
                     &AttachParams {
+                        container,
                         stdout: true,
                         stderr: true,
                         ..Default::default()
@@ -121,10 +123,11 @@ impl FailedJobs {
 
     async fn sql(&self, database_url: &str, sql: &str) -> Result<String, String> {
         let host = url_host(database_url).ok_or_else(|| "invalid DATABASE_URL".to_string())?;
-        let pod = self.pod_for(pod_host(&host)).await?;
+        let (pod, container) = self.pod_for(pod_host(&host)).await?;
 
         self.exec(
             &pod,
+            container,
             vec![
                 "psql".to_string(),
                 database_url.to_string(),
@@ -359,10 +362,11 @@ async fn push_redis(
                 .name
                 .as_deref()
                 .is_some_and(|name| name.starts_with(&format!("{host}-")))
-        })
-        .and_then(|pod| pod.metadata.name);
+        });
 
-    if let Some(pod) = candidate {
+    if let Some(candidate) = candidate {
+        let pod = candidate.metadata.name.clone().unwrap_or_default();
+        let container = exec_container(&candidate);
         let mut attached = pods
             .exec(
                 &pod,
@@ -375,6 +379,7 @@ async fn push_redis(
                     payload.to_string(),
                 ],
                 &AttachParams {
+                    container,
                     stdout: true,
                     stderr: true,
                     ..Default::default()
@@ -425,6 +430,20 @@ async fn push_redis(
     result
 }
 
+/// Pick the container that owns the database/cache process. Managed database
+/// pods also run a metrics exporter sidecar; passing no container to `exec`
+/// fails when a pod has more than one container.
+pub fn exec_container(pod: &Pod) -> Option<String> {
+    let spec = pod.spec.as_ref()?;
+    let containers = &spec.containers;
+    for preferred in ["postgres", "mysql", "valkey", "redis"] {
+        if let Some(container) = containers.iter().find(|container| container.name == preferred) {
+            return Some(container.name.clone());
+        }
+    }
+    containers.first().map(|container| container.name.clone())
+}
+
 /// Pod names carry only the service's first DNS label; strip any
 /// `.namespace.svc.cluster.local` suffix from a managed-resource URL host
 /// before matching pods by name.
@@ -456,7 +475,45 @@ pub fn split_row(row: &str) -> Option<(String, String, String)> {
 
 #[cfg(test)]
 mod tests {
-    use super::{pod_host, queue_key, split_row, url_host};
+    use super::{exec_container, pod_host, queue_key, split_row, url_host};
+    use k8s_openapi::api::core::v1::{Container, Pod, PodSpec};
+
+    fn pod_with_containers(names: &[&str]) -> Pod {
+        Pod {
+            spec: Some(PodSpec {
+                containers: names
+                    .iter()
+                    .map(|name| Container {
+                        name: (*name).to_string(),
+                        ..Default::default()
+                    })
+                    .collect(),
+                ..Default::default()
+            }),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn exec_container_skips_managed_metrics_sidecars() {
+        assert_eq!(
+            exec_container(&pod_with_containers(&["exporter", "postgres"])).as_deref(),
+            Some("postgres")
+        );
+        assert_eq!(
+            exec_container(&pod_with_containers(&["exporter", "mysql"])).as_deref(),
+            Some("mysql")
+        );
+        assert_eq!(
+            exec_container(&pod_with_containers(&["valkey"])).as_deref(),
+            Some("valkey")
+        );
+        assert_eq!(
+            exec_container(&pod_with_containers(&["exporter", "app"])).as_deref(),
+            Some("exporter")
+        );
+        assert_eq!(exec_container(&pod_with_containers(&[])), None);
+    }
 
     #[test]
     fn chooses_the_queue_key_for_the_runtime() {

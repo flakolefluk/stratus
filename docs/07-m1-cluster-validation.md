@@ -15727,3 +15727,32 @@ build-time `.env` values; fix failed-jobs exec container + `pods/exec` RBAC;
 document or fix `helm --wait` with the `WaitForFirstConsumer` build-cache PVC;
 refresh stale `docs/30` support-matrix statuses. Remaining v0.3 scope after
 these fixes: cost-model refinements and audit/usage export/retention tiers.
+
+## Fix fresh-host PHP acceptance findings (2026-12-22, loop 869)
+
+- **Build-time `.env` quoting:** `crates/domain/src/build.rs` now double-quotes
+  every build-time `.env` value (escaping `\` and `"`) before writing the
+  temporary `.env`, so values with spaces/quotes (for example
+  `APP_NAME="PHP Acceptance"`) parse in Laravel's dotenv loader and Composer's
+  post-autoload `artisan package:discover` succeeds. Updated the Dockerfile
+  snapshot and control-plane build-plan test (now uses `APP_NAME=Acme Corp`);
+  domain tests 64, control-plane tests 387.
+- **Failed-jobs exec container + RBAC:** `apps/control-plane/src/services/failed_jobs.rs`
+  now picks the database/cache container (`postgres`, `mysql`, `valkey`,
+  `redis`, else the first container) for pod exec, skipping the managed
+  exporter sidecar; the same selection is used for Redis push. Added unit test
+  `exec_container_skips_managed_metrics_sidecars`. Chart control-plane
+  ClusterRole now grants `pods/exec` `get` in addition to `create` (WebSocket
+  exec on Kubernetes 1.37); `chart-check.sh` asserts both.
+- **`helm --wait` and the build-cache PVC:** `deploy/helm/stratus/templates/build-cache.yaml`
+  now creates the tenant `stratus-build-cache` PVC as a `pre-install` hook with
+  `helm.sh/resource-policy: keep`, so Helm's readiness wait does not block on
+  the `WaitForFirstConsumer` PVC; the claim persists across upgrades and
+  uninstalls (delete manually to drop the cache). Verified with a minimal chart
+  on kind: `helm install --wait` and `helm upgrade --wait` both complete while
+  the PVC remains Pending until first use; chart-check asserts the annotations.
+  Updated `docs/12` note.
+- Verification: `cargo fmt --check`, domain clippy/tests (64), control-plane
+  clippy/tests (387), `scripts/chart-check.sh`, and docs checks; no live
+  Hetzner host was re-provisioned (the acceptance host was deleted in loop
+  868).

@@ -2,7 +2,7 @@
 
 > Status-driven, not date-driven. Each item links to the loop that shipped it
 > where applicable. Blocked items need a decision, credentials, or hardware.
-> Last refreshed at loop 868 (2026-12-22) after the v0.1.0 release, the
+> Last refreshed at loop 869 (2026-12-22) after the v0.1.0 release, the
 > published v0.1.0 → v0.2 upgrade rehearsals (kind + real host), and the
 > multi-node/HA validation.
 
@@ -137,16 +137,15 @@ and multi-node/HA validation passed.
   on a temporary Hetzner cpx32 host: keyless chart/image verification, public
   Let's Encrypt TLS, managed Postgres/Valkey + Horizon, scheduler, FPM +
   Octane zero-downtime deploys, rollback, scale-to-zero wake (11.82s), preview
-  + DB branch refresh/delete, Reverb env injection, logs/usage. Three findings
-  to fix before v0.3 support: quote/escape build-time `.env` values; set
+  + DB branch refresh/delete, Reverb env injection, logs/usage. Its three
+  findings were fixed in loop 869: quote build-time `.env` values;
   failed-jobs exec container + `pods/exec` RBAC on Kubernetes 1.37;
-  document/fix `helm --wait` with the WaitForFirstConsumer build-cache PVC.
-  Refresh stale `docs/30` support-matrix statuses.
+  `helm --wait` build-cache PVC as a pre-install hook. `docs/30` statuses
+  refreshed.
 - Cost model refinements (compute/storage/request pricing, invoices optional).
 - Audit/usage export to customer buckets at scale; retention tiers.
 - v0.3 release prep (version bump 0.3.0, release notes/CHANGELOG, CI, tag/
-  Release — owner go-ahead) after the fresh-host findings and remaining polish
-  items are closed.
+  Release — owner go-ahead) after the remaining polish items are closed.
 
 ## v1.0 — stable contracts
 

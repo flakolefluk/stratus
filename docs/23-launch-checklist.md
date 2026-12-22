@@ -143,9 +143,9 @@
   temporary Hetzner cpx32 with public Let's Encrypt TLS, managed Postgres/
   Valkey + Horizon, scheduler, FPM + Octane zero-downtime deploys, rollback,
   scale-to-zero wake (11.82s), previews + DB branch refresh/delete, Reverb env
-  injection, logs/usage. Findings to fix before v0.3 support: build-time
-  `.env` quoting for values with spaces, failed-jobs exec container/`pods/exec`
-  RBAC on Kubernetes 1.37, `helm --wait` on the WaitForFirstConsumer build-cache
+  injection, logs/usage. Findings fixed in loop 869: build-time `.env`
+  quoting for values with spaces, failed-jobs exec container/`pods/exec` RBAC
+  on Kubernetes 1.37, `helm --wait` on the WaitForFirstConsumer build-cache
   PVC, and stale `docs/30` statuses.
 - [x] Multi-node HA: validated on a 3-node k3s embedded-etcd cluster with
   bundled CNPG `postgres.instances=3`, control-plane/gateway/operator/mcp

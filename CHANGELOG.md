@@ -5,6 +5,7 @@
 
 ## 2026-12-22
 
+- Record fresh-host PHP/Laravel acceptance on v0.2.0 (0e1d2b8a)
 - Record v0.2.0 release (cd256c59)
 - Record second-host upgrade rehearsal and multi-node/HA validation (9157f9d2)
 - Add operator leader election, HA chart plumbing, and single-runner scheduler (8a0053ae)
@@ -440,4 +441,3 @@
 - Type pending changes, domains, and failed jobs (578a3f2e)
 - Require admin for global route and alert reads (8a0bed86)
 - Publish the chart to an OCI registry (07b965cd)
-- Document the expanded typed models (8768f990)

@@ -890,7 +890,7 @@ mod tests {
     #[test]
     fn php_plan_exposes_secret_mounts_and_filters_build_env() {
         let env = BTreeMap::from([
-            ("APP_NAME".to_string(), "Acme".to_string()),
+            ("APP_NAME".to_string(), "Acme Corp".to_string()),
             ("APP_URL".to_string(), "https://acme.example.test".to_string()),
             ("APP_KEY".to_string(), "base64:secret".to_string()),
             ("DATABASE_URL".to_string(), "postgres://u:p@db/acme".to_string()),
@@ -916,7 +916,7 @@ mod tests {
         assert!(!plan.config_cache);
         assert!(
             plan.dockerfile
-                .contains("'APP_NAME=Acme' 'APP_URL=https://acme.example.test' > /workspace/.env")
+                .contains("'APP_NAME=\"Acme Corp\"' 'APP_URL=\"https://acme.example.test\"' > /workspace/.env")
         );
         assert!(!plan.dockerfile.contains("base64:secret"));
         assert!(!plan.dockerfile.contains("postgres://u:p@db/acme"));

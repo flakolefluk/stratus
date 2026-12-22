@@ -9,6 +9,14 @@ metadata:
   namespace: {{ $tenantNamespace }}
   labels:
     {{- include "stratus.labels" . | nindent 4 }}
+  annotations:
+    # A WaitForFirstConsumer PVC stays Pending until the first build Job
+    # mounts it, which makes `helm install --wait` time out. As a pre-install
+    # hook it is created once and skipped by Helm's readiness wait; it
+    # persists across upgrades and uninstalls (delete it manually to drop the
+    # build cache).
+    "helm.sh/hook": pre-install
+    "helm.sh/resource-policy": keep
 spec:
   accessModes: ["ReadWriteOnce"]
   {{- with .Values.build.cache.storageClass }}

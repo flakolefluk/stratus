@@ -1,6 +1,6 @@
 # Feature gap inventory — distance to feature complete
 
-> Snapshot at **loop 868 (2026-12-22)**, status-verified against the tree,
+> Snapshot at **loop 869 (2026-12-22)**, status-verified against the tree,
 > live kind validation, the published `v0.1.0` release, the published-chart
 > v0.1.0 → v0.2 upgrade rehearsals (kind + real host), and the 3-node
 > multi-node/HA validation.
@@ -19,7 +19,7 @@
 |---|---|---|---|
 | **v0.1 / M1** | Siren deploys from GitHub to a real VPS | **Released:** `v0.1.0` tagged and published 2026-12-22 (cold install, TLS, Siren, previews, MCP, backups, agent approvals verified live; signed digest-pinned chart/images; kind + second-host v0.1 → v0.2 upgrade rehearsals passed) | none; custom-domain DNS-01 optional |
 | **v0.2** | ship it to a stranger | **Released:** `v0.2.0` tagged and published 2026-12-22 (release prep + HA/leader-election commit; kind + real-host upgrade rehearsals and multi-node/HA validation passed; bundle verified, GHCR digests match, `make ghcr-rehearsal` passed) | none |
-| **v0.3** | PHP/Laravel preview + agent fleet | PHP/Laravel fresh-host acceptance passed on published v0.2.0 (loop 868); 3 fresh-host findings to fix (build `.env` quoting, failed-jobs exec container/RBAC, `helm --wait` build-cache PVC); remaining scope: cost-model refinements, audit/usage export/retention tiers | none for fixes; v0.3 release not started |
+| **v0.3** | PHP/Laravel preview + agent fleet | PHP/Laravel fresh-host acceptance passed on published v0.2.0 (loop 868) and findings fixed (loop 869: build `.env` quoting, failed-jobs exec container/RBAC, `helm --wait` hook PVC); remaining scope: cost-model refinements, audit/usage export/retention tiers | none; v0.3 release not started |
 | **v1.0** | multi-target parity | shared Reverb presence, real-cloud metadata denial test, real DNS-01 provider proof | upstream crate, real host, DNS creds |
 
 **Real-host status:** Stratus ran the complete v0.1.0 acceptance on a real
@@ -41,8 +41,8 @@ locks). The acceptance host still runs the verified pre-release acceptance
 build (`f08b7f2` digest); re-installing it from the published v0.1.0/v0.2.0
 digests is optional, as is public DNS-01 on an owner domain (blocked on
 domain/DNS credentials). Fresh-host PHP/Laravel acceptance on published
-v0.2.0 passed (loop 868) with three findings to fix before v0.3 support. Everything
-else in this file is either a bounded follow-up or explicitly blocked.
+v0.2.0 passed (loop 868) and its three findings were fixed (loop 869).
+Everything else in this file is either a bounded follow-up or explicitly blocked.
 
 ---
 
@@ -153,11 +153,10 @@ preview (FPM + Octane, PHP 8.5/8.6, Composer/npm build plans, fixtures), and
 fresh-host PHP/Laravel acceptance on published v0.2.0 (loop 868: managed
 Postgres/Valkey, Horizon, scheduler, FPM+Octane zero-downtime/rollback,
 scale-to-zero wake, previews/DB branches, TLS, Reverb injection).
-Remaining before v0.3 support/release: fix the three fresh-host findings
-(quote/escape build-time `.env` values; set failed-jobs exec container and
-`pods/exec` RBAC for Kubernetes 1.37; document/fix `helm --wait` with the
-`WaitForFirstConsumer` build-cache PVC), refresh stale `docs/30` statuses,
-cost-model refinements, and audit/usage export at scale + retention tiers.
+Fresh-host findings fixed in loop 869 (build `.env` quoting; failed-jobs exec
+container + `pods/exec` RBAC; `helm --wait` build-cache hook PVC) and `docs/30`
+refreshed. Remaining before v0.3 release: cost-model refinements, audit/usage
+export at scale + retention tiers, and release prep.
 
 ### v1.0 — Multi-target
 Done: multi-cluster targets (cluster-aware deploy/commands/secrets/routing,
@@ -212,9 +211,9 @@ adapters and a dedicated MySQL operator are not built.
 1. ~~Owner approval → v0.2.0 tag/Release~~ Done loop 867 (tag `v0.2.0` on
    `9157f9d2`, Release workflow `51055278907`, bundle + GHCR digests +
    `make ghcr-rehearsal` verified). ~~Fresh-host PHP acceptance~~ Done loop 868.
-2. **Fix fresh-host PHP findings** — quote/escape build-time `.env` values,
+2. ~~Fix fresh-host PHP findings~~ Done loop 869 (build `.env` quoting,
    failed-jobs exec container + `pods/exec` RBAC, `helm --wait` build-cache
-   PVC docs/fix, refresh `docs/30`; then v0.3 remaining scope (cost model,
+   hook PVC, docs/30 refresh). Next: v0.3 remaining scope (cost model,
    audit/usage export/retention tiers) and release prep.
 3. **Owner domain + DNS credentials** → public DNS-01/custom-domain proof.
 4. **Upstream Reverb presence** (or contribute Redis-backed presence) for

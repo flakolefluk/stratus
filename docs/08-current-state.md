@@ -1,6 +1,6 @@
 # Current state and session handoff
 
-> Snapshot: **2026-12-22** (loop 868). Local kind + live Hetzner host validation environment.
+> Snapshot: **2026-12-22** (loop 869). Local kind + live Hetzner host validation environment.
 > This file is the source of truth for resuming work after a context
 > compaction or a machine restart.
 >
@@ -9,21 +9,38 @@
 > success, GitHub Release `https://github.com/flakolefluk/stratus/releases/tag/v0.2.0`
 > with 7 assets; bundle verified offline, GHCR digests match, `make
 > ghcr-rehearsal` passed. **Fresh-host PHP/Laravel acceptance on published
-> v0.2.0 passed** (loop 868) on a temporary Hetzner cpx32 host: keyless chart/
-> image verification, fresh install, public Let's Encrypt TLS, managed
-> Postgres/Valkey + Horizon, scheduler, FPM + Octane deploys with zero-downtime
-> samples, rollback, scale-to-zero wake (11.82s), preview + DB branch refresh/
-> delete, Reverb env injection, logs/usage. Three fresh-host findings to fix
-> before v0.3 support: build-time `.env` values with spaces are unquoted;
-> failed-jobs API exec fails on multi-container managed DB pods / `pods/exec`
-> RBAC on k8s 1.37; `helm --wait` blocks on the tenant `WaitForFirstConsumer`
-> build-cache PVC. All temporary servers/firewalls were deleted; the Hetzner
-> account has only `stratus-acceptance` running (original firewall rules,
-> no extra Primary IPs/volumes/snapshots/networks; it still runs the verified
-> pre-release acceptance build `f08b7f2`). Local disk ~5.2 GiB free; host root
-> ~11 GiB free (71% used, node `DiskPressure=False`); no preview build Jobs.
-> See **Fresh-host PHP/Laravel acceptance**, **v0.2.0 release published**,
-> and **Next actions** below.
+> v0.2.0 passed** (loop 868) on a temporary Hetzner cpx32 host, and its three
+> findings are fixed (loop 869): build-time `.env` values are quoted for
+> Laravel dotenv; failed-jobs exec selects the database container (skipping
+> the exporter sidecar) and control-plane RBAC grants `pods/exec` `get`;
+> `stratus-build-cache` is a `pre-install` hook PVC with resource-policy keep
+> so `helm install --wait` no longer blocks. All temporary servers/firewalls
+> were deleted; the Hetzner account has only `stratus-acceptance` running
+> (original firewall rules, no extra Primary IPs/volumes/snapshots/networks;
+> it still runs the verified pre-release acceptance build `f08b7f2`). Local
+> disk ~5.2 GiB free; host root ~11 GiB free (71% used, node
+> `DiskPressure=False`); no preview build Jobs. Remaining v0.3 scope:
+> cost-model refinements, audit/usage export at scale + retention tiers, then
+> v0.3 release prep. See **Fix fresh-host PHP acceptance findings**,
+> **Fresh-host PHP/Laravel acceptance**, and **Next actions** below.
+
+## Fix fresh-host PHP acceptance findings (2026-12-22, loop 869)
+
+- `crates/domain/src/build.rs`: double-quote build-time `.env` values (escape
+  `\`/`"`), so values with spaces/quotes (e.g. `APP_NAME="PHP Acceptance"`)
+  parse in Laravel dotenv and Composer's `artisan package:discover`; snapshot
+  and control-plane build-plan test updated (`APP_NAME=Acme Corp`).
+- `apps/control-plane/src/services/failed_jobs.rs`: select the database/cache
+  container (`postgres`, `mysql`, `valkey`, `redis`, else first) for exec and
+  Redis push, skipping managed exporter sidecars; unit test added.
+- Chart: control-plane `pods/exec` RBAC now grants `get` + `create`;
+  `stratus-build-cache` PVC is a `pre-install` hook with
+  `helm.sh/resource-policy: keep` so `helm install --wait` does not block on
+  the WaitForFirstConsumer PVC (persists across upgrades/uninstalls; delete
+  manually to drop cache). Chart-check covers both; docs/12 updated.
+- Verification: domain fmt/clippy/tests 64, control-plane fmt/clippy/tests 387,
+  chart-check, docs-check; minimal helm hook install/upgrade `--wait` verified
+  on kind. No Hetzner re-provisioning (acceptance host already deleted).
 
 ## Fresh-host PHP/Laravel acceptance on published v0.2.0 (2026-12-22, loop 868)
 
@@ -73,11 +90,10 @@
   - Cleanup: app deleted 204 (cascade); temporary server + firewall deleted;
     only `stratus-acceptance` remains; acceptance host healthy (console/Siren
     production/preview 200).
-- Next v0.3 work: fix the three findings (quote build-time `.env` values; set
-  failed-jobs exec container + `pods/exec` RBAC; document/fix `helm --wait`
-  with the WaitForFirstConsumer build-cache PVC), refresh stale `docs/30`
-  statuses, then remaining v0.3 scope (cost model refinements, audit/usage
-  export at scale/retention tiers) and v0.3 release prep.
+- Findings fixed in loop 869 (build `.env` quoting, failed-jobs exec container
+  + `pods/exec` RBAC, `helm --wait` hook PVC); `docs/30` refreshed. Next v0.3
+  work: cost model refinements, audit/usage export at scale/retention tiers,
+  then v0.3 release prep.
 
 ## v0.2.0 release published (2026-12-22, loop 867)
 
@@ -316,12 +332,11 @@ build logs, cancel cleanup, and Siren acceptance. Details in `docs/07`;
 3. ~~v0.2.0 release~~ **Released 2026-12-22** (tag `v0.2.0` on `9157f9d2`,
    Release workflow `51055278907`, bundle + GHCR digests + `make
    ghcr-rehearsal` verified; loop 867).
-4. ~~Fresh-host PHP validation on Hetzner (v0.3 preview)~~ Done loop 868
-   with three findings to fix before v0.3 support (build `.env` quoting,
-   failed-jobs exec container/RBAC, `helm --wait` build-cache PVC). Then
-   remaining v0.3 scope: cost-model refinements, audit/usage export/retention
-   tiers. Upstream Redis-backed Reverb presence; Siren PR #1 is still open
-   with preview ready (`siren:manual-23`) — merge/close when desired (merge
+4. ~~Fresh-host PHP validation on Hetzner (v0.3 preview)~~ Done loop 868;
+   its three findings are fixed in loop 869. Remaining v0.3 scope: cost-model
+   refinements, audit/usage export/retention tiers, then v0.3 release prep.
+   Upstream Redis-backed Reverb presence; Siren PR #1 is still open with
+   preview ready (`siren:manual-23`) — merge/close when desired (merge
    triggers the verified push deploy).
 5. When the Hetzner host is no longer needed, delete the server + Primary IPv4
    and revoke Hetzner/GitHub/Stratus tokens.

@@ -1,12 +1,12 @@
 # Laravel PHP runtime support — plan
 
 > **Status: fresh-host acceptance on published v0.2.0 passed (loop 868, temporary
-> Hetzner cpx32) with three findings to fix before v0.3 support: build-time
-> `.env` values with spaces are unquoted; failed-jobs API exec fails on
-> multi-container managed DB pods / `pods/exec` RBAC on Kubernetes 1.37;
-> `helm --wait` blocks on the tenant `WaitForFirstConsumer` build-cache PVC.
-> Still in development for v0.3 (second runtime). Owner enabled PHP
-> development on 2026-12-16 ahead of the real-host Rust install (ADR-0011).
+> Hetzner cpx32); its three findings were fixed in loop 869 (build-time `.env`
+> values quoted; failed-jobs exec selects the database container and
+> `pods/exec` RBAC grants get; build-cache PVC is a pre-install hook so
+> `helm --wait` succeeds). Still in development for v0.3 (second runtime).
+> Owner enabled PHP development on 2026-12-16 ahead of the real-host Rust
+> install (ADR-0011).
 > Phase 0 (runtime abstraction) shipped in loop 780: `php-laravel.yaml`,
 > `RuntimeKind`/`BuildRuntime::LaravelPhp` with a PHP Dockerfile seam,
 > application create/update/import validation, Laravel detection, build-plan
@@ -688,7 +688,7 @@ acceptance untouched. **Real-host run completed in loop 868** on published
 v0.2.0 (Hetzner cpx32): Let's Encrypt console/app/preview TLS, managed
 Postgres/Valkey + Horizon, scheduler, FPM + Octane zero-downtime deploys,
 rollback, scale-to-zero wake (11.82s), preview + DB branch refresh/delete,
-Reverb env injection, logs/usage; findings and fixes listed at the top.
+Reverb env injection, logs/usage; findings fixed in loop 869.
 
 ## 8. Work breakdown (loop-sized slices)
 
