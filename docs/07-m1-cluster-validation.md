@@ -16891,3 +16891,26 @@ temporary server `stratus-v040-probe` and firewall deleted; only
   /api/applications/siren/databases` with `provider=oracle` returned 422
   listing the supported presets and left the database list unchanged
   (`siren-db`). Only `stratus-acceptance` server/firewall remain.
+
+## Local dev stack refresh to v0.5.0 (2026-12-23, loop 899)
+
+- Freed disk before the build by removing disposable Cargo build cache
+  `~/.cargo/build/laravel-rust` (2.5 GiB), stale repository `target/` (32 MiB),
+  and Go build cache (1.2 GiB); free space 1.1 -> 4.8 GiB.
+- Rebuilt `/tmp/stratus-control-plane` and `/tmp/stratus-operator` from main
+  (`a9936f30`, v0.5.0) with `CARGO_PROFILE_DEV_DEBUG=0`, `CARGO_INCREMENTAL=0`,
+  and a throwaway `STRATUS_TARGET_DIR`
+  (`<temp>/opencode/stratus-target`) via `scripts/build-watchdog.py`
+  (control-plane 67.5s, operator 12.9s sharing the target dir); installed both
+  mode-0700 over the old 0.4.0 binaries; stopped old PIDs and restarted with
+  the existing launchers/env (`/tmp/start-cp-keyfile.sh`; operator
+  `RUST_LOG=info STRATUS_SECRET_KEY_FILE=/tmp/stratus-key`).
+- Applied current CRDs to local kind server-side (`externalProvider: string`
+  present on Database/Cache CRDs).
+- **Verification:** local `/api/health` 200
+  `{"status":"ok","database":true,"organizations":1,"version":"0.5.0"}`;
+  local apps `[siren]`; staging HTTP/HTTPS 200; 6 default pods Running
+  (`smoke`, `staging`, `staging-reverb`, `stratus-gateway`, `stratus-postgres`,
+  `stratus-valkey`), 0 Jobs/CronJobs; operator reconciled environments/previews
+  cleanly after restart; live external-provider probe returned 422 listing the
+  supported presets; transient build target removed, disk ~4.8 GiB free.

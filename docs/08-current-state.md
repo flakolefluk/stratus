@@ -35,16 +35,23 @@
 > `git diff --check`. CI `51383837272` green and Images `51383837259` green on
 > `6204cbca`; Release workflow `51389866324` green.
 > **Environment:** only `stratus-acceptance` server/firewall remain (host disk
-> 15G free). Local disk ~1.1 GiB free; local dev binaries still run v0.4.0
-> (refresh when needed); local kind 6 pods, 0 Jobs/CronJobs, apps `[siren]`,
-> staging HTTP/HTTPS 200; port-forwards 55432/56379/18084/18443 running.
+> 15G free). Local disk ~4.8 GiB free; local dev control plane/operator
+> rebuilt to v0.5.0 and current CRDs applied (loop 899); local kind 6 pods,
+> 0 Jobs/CronJobs, apps `[siren]`, staging HTTP/HTTPS 200; port-forwards
+> 55432/56379/18084/18443 running.
 > **No unblocked Stratus repo work remains**; blocked items: public DNS-01
 > creds, real-cloud metadata denial, upstream Reverb Redis presence, Terraform
 > provider release/listing, time-gated vulnerability exceptions, dedicated
 > MySQL operator.
 
-## Completed loops 889-898 (2026-12-22/23)
+## Completed loops 889-899 (2026-12-22/23)
 
+- **Loop 899 — local dev refresh to v0.5.0:** freed disposable build caches,
+  rebuilt `/tmp/stratus-control-plane` and `/tmp/stratus-operator` from
+  `a9936f30` with `CARGO_PROFILE_DEV_DEBUG=0`/`CARGO_INCREMENTAL=0` and a
+  throwaway target dir, restarted with existing launchers/env, and applied
+  current CRDs; health `0.5.0`, apps `[siren]`, staging HTTP/HTTPS 200, 6 pods,
+  0 Jobs/CronJobs, provider validation probe 422, disk 4.8 GiB free.
 - **Loop 898 — v0.5.0 release and acceptance host upgrade:** prepared, tagged,
   and published `v0.5.0` (release commit `6204cbca`, Release workflow
   `51389866324`, 7-asset GitHub Release, bundle/GHCR/signatures verified); upgraded `stratus-acceptance` from chart `0.4.0` revision 18 to
