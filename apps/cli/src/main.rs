@@ -1623,6 +1623,9 @@ enum Command {
         /// Connection URL for an external database.
         #[arg(long)]
         url: Option<String>,
+        /// External provider preset (generic, aws-rds, aws-aurora, neon, planetscale).
+        #[arg(long)]
+        provider: Option<String>,
         /// Reuse the same database on retries with this key.
         #[arg(long)]
         idempotency_key: Option<String>,
@@ -2003,6 +2006,9 @@ enum Command {
         /// Connection URL for an external cache (redis:// or rediss://).
         #[arg(long)]
         url: Option<String>,
+        /// External provider preset (generic, aws-elasticache, upstash).
+        #[arg(long)]
+        provider: Option<String>,
         /// Reuse the same cache on retries with this key.
         #[arg(long)]
         idempotency_key: Option<String>,
@@ -3006,6 +3012,8 @@ struct CreateDatabase {
     read_replicas: Option<u32>,
     external: bool,
     url: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    provider: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -3017,6 +3025,8 @@ struct CreateCache {
     external: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     url: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    provider: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -7722,6 +7732,7 @@ async fn run(cli: Cli, client: Client, config: &RepoConfig) -> anyhow::Result<()
             read_replicas,
             external,
             url,
+            provider,
             idempotency_key,
         } => {
             let version = version.unwrap_or_else(|| {
@@ -7746,6 +7757,7 @@ async fn run(cli: Cli, client: Client, config: &RepoConfig) -> anyhow::Result<()
                         read_replicas,
                         external,
                         url,
+                        provider,
                     },
                     idempotency_key.as_deref(),
                 )
@@ -8956,6 +8968,7 @@ async fn run(cli: Cli, client: Client, config: &RepoConfig) -> anyhow::Result<()
             sleep_after_seconds,
             external,
             url,
+            provider,
             idempotency_key,
         } => {
             let cache: Resource = client
@@ -8968,6 +8981,7 @@ async fn run(cli: Cli, client: Client, config: &RepoConfig) -> anyhow::Result<()
                         sleep_after_seconds,
                         external,
                         url,
+                        provider,
                     },
                     idempotency_key.as_deref(),
                 )

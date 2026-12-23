@@ -36,6 +36,10 @@ pub struct CreateDatabase {
     /// Connection URL for an external database (`postgres://` or `mysql://`).
     #[validate(max_length(1024))]
     url: Option<String>,
+    /// Provider preset for external databases: `generic`, `aws-rds`,
+    /// `aws-aurora`, `neon`, or `planetscale`.
+    #[validate(max_length(32))]
+    provider: Option<String>,
 }
 
 #[laravel::input]
@@ -117,11 +121,13 @@ impl CreateError {
     }
 }
 
+#[derive(Debug)]
 struct ExternalTarget {
     url: String,
     engine: String,
     host: String,
     port: u32,
+    provider: String,
 }
 
 /// Validate an external database URL and pull the host/port out for status.
@@ -154,12 +160,15 @@ fn external_target(form: &CreateDatabase) -> Result<Option<ExternalTarget>, Stri
         return Err("url must include a host".to_string());
     }
     let port = if port == 0 { default_port } else { port };
+    let provider = stratus_domain::external::normalize_database_provider(form.provider.as_deref())?;
+    let url = stratus_domain::external::apply_database_provider(&provider, &engine, &url)?;
 
     Ok(Some(ExternalTarget {
         url,
         engine,
         host,
         port,
+        provider,
     }))
 }
 
@@ -740,6 +749,7 @@ async fn create(application: &Application, form: CreateDatabase) -> Result<Value
             "storageGb": 1,
             "extensions": [],
             "external": true,
+            "externalProvider": external.provider,
             "externalHost": external.host,
             "externalPort": external.port,
         });
@@ -1422,6 +1432,7 @@ mod tests {
             read_replicas: None,
             external: Some(external),
             url: url.map(ToString::to_string),
+            provider: None,
         }
     }
 
@@ -1453,6 +1464,27 @@ mod tests {
         assert!(external_target(&form(true, Some("redis://cache:6379"))).is_err());
         assert!(external_target(&form(true, Some("postgres://user@/app"))).is_err());
         assert!(external_target(&form(true, Some("not a url"))).is_err());
+    }
+
+    #[test]
+    fn provider_presets_validate_and_default_tls() {
+        let mut neon = form(true, Some("postgres://user:pw@ep-cool.neon.tech/app"));
+        neon.provider = Some("neon".to_string());
+        let target = external_target(&neon).unwrap().unwrap();
+        assert_eq!(target.provider, "neon");
+        assert!(target.url.ends_with("?sslmode=require"));
+
+        let mut plaintext = form(true, Some("postgres://user:pw@ep-cool.neon.tech/app?sslmode=disable"));
+        plaintext.provider = Some("neon".to_string());
+        assert!(external_target(&plaintext).unwrap_err().contains("requires TLS"));
+
+        let mut wrong_engine = form(true, Some("mysql://user:pw@db.example.com/app"));
+        wrong_engine.provider = Some("neon".to_string());
+        assert!(external_target(&wrong_engine).unwrap_err().contains("postgres"));
+
+        let mut unknown = form(true, Some("postgres://user:pw@db.example.com/app"));
+        unknown.provider = Some("oracle".to_string());
+        assert!(external_target(&unknown).unwrap_err().contains("provider must be"));
     }
 
     #[test]

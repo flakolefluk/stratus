@@ -1,73 +1,77 @@
 # Current state and session handoff
 
-> Snapshot: **2026-12-22** (loop 889). Local kind + live Hetzner host validation environment.
+> Snapshot: **2026-12-22** (loop 891). Local kind + live Hetzner host validation environment.
 > This file is the source of truth for resuming work after a context
 > compaction or a machine restart.
 >
-> **Compaction handoff:** **loop 889 shipped the build-cache PVC lifecycle fix**
-> (`pre-install,pre-upgrade` hook + keep; chart-check/docs updated; minimal Helm
-> live test on kind passed; commit/push pending in this loop). Tree clean after
-> the loop-889 commit. **v0.4.0 released** (tag `v0.4.0` on `d1753a01`,
-> Release workflow `51160932887`; `stratus-acceptance` chart `0.4.0` revision
-> 18; backups `/root/stratus-backup-20261222T202414Z.sql`,
+> **Compaction handoff:** no in-flight work; tree clean after the loop-891
+> commit. **Unblocked owner-requested work is complete:** loop 889 fixed the
+> build-cache PVC lifecycle (`pre-install,pre-upgrade` hook + keep), loop 890
+> passed published v0.4.0 from-scratch fresh-host acceptance on a temporary
+> Hetzner cpx32 (keyless release chart/images verified, public Let's Encrypt
+> TLS, stock Laravel Go build/deploy/queue/scheduler/preview/rollback/wake,
+> cleanup), and loop 891 added provider-specific external DB/cache presets
+> (`generic`/`aws-rds`/`aws-aurora`/`neon`/`planetscale` and
+> `generic`/`aws-elasticache`/`upstash`) with TLS defaults, API/CLI/MCP/CRD
+> support, tests, docs, and live verification. Docs sync is complete.
+> **`v0.4.0` is released** (tag `v0.4.0` on `d1753a01`, Release workflow
+> `51160932887`; `stratus-acceptance` chart `0.4.0` revision 18; backups
+> `/root/stratus-backup-20261222T202414Z.sql`,
 > `/root/stratus-values.yaml.bak-v040`). **Siren dogfood:** PR #5 merged as
 > `2c7a617`; production `siren:manual-27` (Laravel Rust 0.4.0 + root status
 > page) at `https://production.apps.49-12-105-22.sslip.io`; preview comment
-> flow verified; Siren repo loop harness at `../laravel-rust` commit `2343833`.
-> **Owner-requested work remaining (unblocked):** (1) published v0.4.0
-> from-scratch fresh-host acceptance on a temporary Hetzner cpx32 using
-> `/tmp/stratus-release-v0.4.0` (published chart digest `87094137…` + release
-> manifest digests; verify keyless signatures, public Let's Encrypt TLS,
-> stock-go/Siren smoke, cleanup; current owner IP `45.239.211.71`), and (2)
-> provider-specific external DB/cache adapters (scope first; generic external
-> URLs already work for RDS/Neon/Aurora/ElastiCache; smallest useful slice
-> likely provider-aware validation/defaults/TLS/tests). Docs sync is complete:
-> docs/08 top reflects `manual-27`; historical loop records remain accurate.
-> **Context:** ~747k tokens — at/over the 750k stop line; compact before
-> starting the next loop. Local disk ~0.9 GiB free (very tight; avoid local
-> builds); local kind 6 pods, 0 Jobs/CronJobs, apps `[siren]`, dev health
-> `0.3.0`; host `stratus-acceptance` health `0.4.0`, only server/firewall
-> remaining. Blocked: public DNS-01 creds, real-cloud metadata denial, upstream
-> Reverb Redis presence, Terraform provider release/listing, time-gated
-> vulnerability exceptions.
+> flow verified; Siren repo loop harness at `../laravel-rust` commit `2343833`
+> (not touched this pass).
+> **Verification:** domain tests **78**, control-plane tests **425**,
+> operator/CLI/MCP `cargo check`, domain/control-plane/operator clippy,
+> `cargo fmt --check`, `scripts/chart-check.sh`, `make docs-check`, YAML parse
+> checks, and `git diff --check`. Temporary `stratus-v040-probe`
+> server/firewall deleted; only `stratus-acceptance` remains. Local disk
+> ~0.5 GiB free (tight; avoid local builds); local kind 6 pods, 0
+> Jobs/CronJobs, apps `[siren]`, dev health `0.3.0`; acceptance host health
+> `0.4.0`. **No unblocked Stratus repo work remains**; blocked items:
+> public DNS-01 creds, real-cloud metadata denial, upstream Reverb Redis
+> presence, Terraform provider release/listing, time-gated vulnerability
+> exceptions.
 
-## Pending work for next loop (prepared for compaction, 2026-12-22)
+## Completed loops 889-891 (2026-12-22)
 
-### Done loop 889 — build-cache PVC lifecycle
+- **Loop 889 — build-cache PVC lifecycle:** `deploy/helm/stratus/templates/build-cache.yaml`
+  uses `helm.sh/hook: pre-install,pre-upgrade` with `helm.sh/resource-policy:
+  keep`; missing `stratus-build-cache` PVCs are recreated on `helm upgrade`
+  while existing claims are preserved and `helm install --wait` still skips
+  the `WaitForFirstConsumer` wait. Minimal Helm live test on kind passed;
+  chart-check/docs updated.
+- **Loop 890 — published v0.4.0 fresh-host acceptance:** temporary Hetzner
+  cpx32 `stratus-v040-probe` (`5.75.231.159`), k3s v1.37.4+k3s1, Helm 3.22.2,
+  cosign v2.4.3, CNPG v1.25.1, cert-manager v1.17.1. Verified published chart
+  `sha256:87094137…` + five release image digests keyless with release-tag
+  identity and base `go:1.27-trixie` digest `9671f664…`; installed chart
+  pinned by digest (revision 1, 8 pods Running, build-cache PVC Pending as
+  designed), Let's Encrypt console TLS, `/api/health` 401/200 version `0.4.0`.
+  Stock Laravel Go (`stock-go`, managed Postgres/Valkey, queue, scheduler)
+  built/deployed (5 migrations), served `/up` + `/` + `/fixture` with public
+  TLS, processed queue + scheduler, redeployed `realhost-v2`, rolled back to
+  release 1, created/deleted a branch-DB preview (`preview-v1`), and woke from
+  scale-to-zero in 12s. Cleaned up app, resources, server, and firewall.
+- **Loop 891 — provider-specific external DB/cache adapters:**
+  `crates/domain/src/external.rs` adds provider normalization and TLS
+  defaults; `CreateDatabase`/`CreateCache` accept `provider`; normalized URL
+  is stored in `<name>-env` and `spec.externalProvider` on the CR; CRD,
+  operator structs, OpenAPI, CLI `--provider`, and MCP schemas/handlers
+  updated; docs/12/17/10/30/31 updated. Live verification on the temporary
+  host against a scratch `stratus_adapter` database passed (Neon `sslmode=require`
+  default, Upstash `rediss://` requirement, 422 plaintext rejections, CRD
+  persistence); scratch app/DB cleaned up.
 
-- `deploy/helm/stratus/templates/build-cache.yaml` now uses
-  `helm.sh/hook: pre-install,pre-upgrade` with `helm.sh/resource-policy: keep`;
-  missing `stratus-build-cache` PVCs are recreated on `helm upgrade` while
-  existing claims are preserved and `helm install --wait` still skips the
-  `WaitForFirstConsumer` wait. Updated `scripts/chart-check.sh`,
-  `docs/12-first-install.md`, chart README, docs/07/19. Minimal Helm live test
-  on kind passed. Acceptance host already had the PVC recreated manually during
-  Siren PR #5; host stays on chart 0.4.0 revision 18.
+## Remaining blocked work
 
-### Remaining unblocked work (after compaction)
-
-1. **Published v0.4.0 from-scratch fresh-host acceptance** — temporary Hetzner
-   cpx32 (`fsn1`, Ubuntu 24.04.5, 4 vCPU / 8 GB / 160 GB) + temporary firewall
-   (SSH current owner IP `45.239.211.71` + 80/443); install k3s
-   v1.37.4+k3s1 (`pod-max-pids=512`, bundled Zot mirror), Helm 3.22.2, cosign
-   3.1.7; verify published OCI chart `0.4.0` digest `87094137…` and all five
-   release image digests keyless with release-tag identity using the release
-   manifest at `/tmp/stratus-release-v0.4.0/release-manifest.json`; install
-   chart pinned by digest with ACME HTTP-01 (`stratus-acme`, ingressClass
-   traefik), bundled CNPG/Valkey/Zot/BuildKit; verify fresh install health,
-   bootstrap token, auth 401/200, Let's Encrypt console TLS; run stock-go or
-   Siren smoke (build/deploy/migrate/`/up`/`/fixture`/queue/scheduler/preview/
-   rollback/wake); cleanup app/resources/server/firewall and verify only
-   `stratus-acceptance` remains. Runbook patterns: docs/07 loops 868/885.
-2. **Provider-specific external DB/cache adapters** — scope first. Current
-   generic external URL resources support RDS/Neon/Aurora/ElastiCache. Inspect
-   `apps/control-plane/src/http/handlers/{databases,caches}.rs`,
-   `crates/domain/src/resources.rs`, and docs/10; choose a small useful slice
-   (likely provider-aware URL validation/defaults/TLS options + tests/docs,
-   not full cloud control-plane provisioning). Do not start without defining
-   the slice in the next loop.
-3. **Docs sync** — complete for manual-27/historical records; keep Siren loop
-   docs in sync if Stratus dogfood behavior changes.
+- Public ACME DNS-01 live proof (owner domain + DNS provider credentials).
+- Real-cloud metadata denial (cloud node with egress enforcement).
+- Shared Reverb presence across replicas (upstream Redis-backed presence).
+- Terraform provider release/listing (owner tag/release approval + registry).
+- Vulnerability exceptions (24, expire 2027-03-18; npm tar 8 / Debian fixes).
+- A dedicated MySQL operator (not built; external managed MySQL is supported).
 
 
 ## v0.4.0 release and acceptance host upgrade (2026-12-22, loop 888)

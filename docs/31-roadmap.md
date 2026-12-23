@@ -2,8 +2,8 @@
 
 > Status-driven, not date-driven. Each item links to the loop that shipped it
 > where applicable. Blocked items need a decision, credentials, or hardware.
-> Last refreshed at loop 888 (2026-12-22) after the v0.4.0 release and
-> acceptance host upgrade.
+> Last refreshed at loop 891 (2026-12-22) after the published v0.4.0
+> fresh-host acceptance and external provider presets.
 
 ## v0.1 — Laravel Rust, self-hosted (released 2026-12-22)
 
@@ -187,7 +187,10 @@ logs/usage, doctor, API/CLI/MCP/dashboard, and a fresh-host acceptance.
   attach, doctor 0 blockers (loop 885). CI remediation + Go fixture `x/net
   v0.64.0` CVE fix (loop 884); staged runtime-default removal fix (loop 886).
   Phase 11 docs/version bump/release notes/upgrade notes/CHANGELOG/release
-  tests prepared (loop 887).
+  tests prepared (loop 887). Post-release follow-ups: build-cache PVC
+  lifecycle fix (loop 889), published v0.4.0 from-scratch fresh-host
+  acceptance (loop 890), and provider-specific external DB/cache presets
+  (loop 891).
 - **Release status:** **`v0.4.0` released 2026-12-22** (annotated tag `v0.4.0`
   on `d1753a01`, Release workflow `51160932887` success, GitHub Release with
   7 assets; bundle verified offline, GHCR digests match, and `stratus-acceptance`

@@ -1368,6 +1368,7 @@ fn tools() -> Value {
                     "read_replicas": { "type": "integer", "description": "Streaming read replicas (0-5) exposed via <name>-replica." },
                     "external": { "type": "boolean", "description": "Attach an existing database instead of provisioning one." },
                     "url": { "type": "string", "description": "Connection URL for an external database (postgres:// or mysql://)." },
+                    "provider": { "type": "string", "enum": ["generic", "aws-rds", "aws-aurora", "neon", "planetscale"], "description": "External database provider preset; applies safe TLS defaults and validation." },
                     "idempotency_key": { "type": "string", "description": "Reuse the same database on retries." }
                 },
                 "required": ["application", "name"]
@@ -1773,6 +1774,7 @@ fn tools() -> Value {
                     "sleep_after_seconds": { "type": "integer", "description": "Scale to zero after this many idle seconds; 0 disables." },
                     "external": { "type": "boolean", "description": "Attach an existing Redis server instead of provisioning one." },
                     "url": { "type": "string", "description": "Connection URL for an external cache (redis:// or rediss://)." },
+                    "provider": { "type": "string", "enum": ["generic", "aws-elasticache", "upstash"], "description": "External cache provider preset; applies TLS validation and defaults." },
                     "idempotency_key": { "type": "string", "description": "Reuse the same cache on retries." }
                 },
                 "required": ["application", "name"]
@@ -6355,6 +6357,7 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
                 "read_replicas",
                 "external",
                 "url",
+                "provider",
             ] {
                 if let Some(value) = arguments.get(field) {
                     body[field] = value.clone();
@@ -6702,7 +6705,14 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
         "create_cache" => {
             let application = required_string(&arguments, "application")?;
             let mut body = json!({ "name": required_string(&arguments, "name")? });
-            for field in ["size_mb", "eviction_policy", "sleep_after_seconds", "external", "url"] {
+            for field in [
+                "size_mb",
+                "eviction_policy",
+                "sleep_after_seconds",
+                "external",
+                "url",
+                "provider",
+            ] {
                 if let Some(value) = arguments.get(field) {
                     body[field] = value.clone();
                 }

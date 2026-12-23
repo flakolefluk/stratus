@@ -16638,3 +16638,78 @@ resources `[stock-go-db, stock-go-cache]`), and queue `stock-go-workers`.
   existing claim preserved, and cleans up; `scripts/chart-check.sh` passes all
   renders; `git diff --check`. (Acceptance host already had the PVC recreated
   manually during Siren PR #5; no host upgrade needed for this main-branch fix.)
+
+## Published v0.4.0 fresh-host acceptance (2026-12-22, loop 890)
+
+Provisioned a temporary Hetzner cpx32 `stratus-v040-probe` (`5.75.231.159`,
+fsn1, Ubuntu 24.04.5, 4 vCPU / 8 GB / 160 GB) with firewall
+`stratus-v040-probe` (SSH owner IP `45.239.211.71/32`, public 80/443).
+Installed k3s v1.37.4+k3s1 (`pod-max-pids=512`), Helm 3.22.2, and cosign
+v2.4.3; configured the bundled Zot containerd mirror
+(`http://5.75.231.159:30500`), CloudNativePG v1.25.1, and cert-manager
+v1.17.1. Verified the published OCI chart
+`oci://ghcr.io/flakolefluk/stratus/charts/stratus@sha256:87094137…` and all
+five v0.4.0 image digests keyless with the release-tag identity
+(`release.yml@refs/tags/v0.4.0`); the base `go:1.27-trixie` digest
+`9671f664…` verified with the Images workflow identity. Installed the chart
+pinned by digest with ACME HTTP-01 (`stratus-acme`, ingressClass traefik),
+bundled CNPG/Valkey/Zot/BuildKit, revision 1; all 8 pods Running and the
+build-cache PVC Pending as designed. Console certificate was Let's Encrypt;
+public `/up` 200, `/api/health` 401 without a token and 200
+`{"status":"ok","database":true,"organizations":0,"version":"0.4.0"}` with
+the bootstrap admin token.
+
+**Stock Laravel Go acceptance:** created org `go-acceptance`, app `stock-go`
+(`laravel-go`, repository `flakolefluk/stratus` `main`,
+`root_directory=deploy/images/go/fixtures/stock-go`), managed Postgres
+`stock-go-db` (1 GiB) and Valkey `stock-go-cache` (256 MB), environment
+`stock-go-prod` (`stock-go.apps.5-75-231-159.sslip.io`, 256Mi, scheduler on,
+`APP_URL`, `FIXTURE_RELEASE=realhost-v1`, database queue/cache/session,
+resources `[stock-go-db, stock-go-cache]`), and queue `stock-go-workers`.
+Deployment 1 succeeded in **41s** (build 186s, image `stock-go:manual-1`,
+digest `33ec6cb5…`, 5 migrations). Public app Let's Encrypt TLS `/up` 200,
+`/` 200 with frontend asset 200, `/fixture` `db_ok: true`, `migrations: 5`,
+`frontend_built: true`, `go: go1.27.5`, `laravel: 0.5.0`, `release:
+realhost-v1`; scheduler CronJob completed and recorded `heartbeat`;
+`/fixture/queue?event=v040-queued2` was processed by the worker (`events`
+included `v040-queued2`). Deploy 2 (`FIXTURE_RELEASE=realhost-v2`) succeeded
+in 60s; rollback `{"release":1}` created deployment 3, succeeded in 25s, and
+`/fixture` returned `realhost-v1`. Preview 1 (PR 1, branch `main`,
+`database_branch: true`, `FIXTURE_RELEASE=preview-v1`) built/deployed
+deployment 4; preview Let's Encrypt `/up` 200, `/fixture` `preview-v1` with
+copied events; `DELETE /api/previews/1` 204, preview host 404, branch drop
+Job Complete. Scale-to-zero (`scaleToZero=true`, `sleepTimeoutSeconds=5`)
+scaled the Deployment to 0; after the gateway route refresh the first `/up`
+returned 200 in **12s**; restored scheduler/replicas/sleep 300. Cleanup:
+`DELETE /api/applications/stock-go` 204 cascaded app resources/secrets/CRs;
+temporary server `stratus-v040-probe` and firewall deleted; only
+`stratus-acceptance` server/firewall/Primary IPs remain.
+
+## Provider-specific external DB/cache adapters (2026-12-22, loop 891)
+
+- **Domain:** `crates/domain/src/external.rs` adds provider normalization and
+  URL TLS defaults for databases (`generic`, `aws-rds`, `aws-aurora`, `neon`,
+  `planetscale`) and caches (`generic`, `aws-elasticache`, `upstash`).
+  Non-generic database providers require a matching engine and default
+  `sslmode=require` (Postgres) / `ssl-mode=REQUIRED` (MySQL), rejecting
+  plaintext URLs; Upstash requires `rediss://`; ElastiCache accepts
+  `redis://` or `rediss://`; `generic` leaves the URL unchanged. Five domain
+  tests added.
+- **API/CRD/operator:** `CreateDatabase` and `CreateCache` accept `provider`;
+  the normalized URL is stored in the `<name>-env` Secret alongside the
+  existing aliases, and `spec.externalProvider` is stored on the Database/Cache
+  CR. CRD schemas, operator spec structs, OpenAPI, CLI (`--provider`), and MCP
+  tool schemas/handlers updated.
+- **Docs:** `docs/12` external databases/caches section, `docs/17` env alias
+  note, `docs/10` gap inventory, and `docs/30`/`docs/31` status.
+- **Verification:** domain tests **78**, control-plane tests **425**; live
+  temporary control-plane on the v0.4.0 host against a scratch
+  `stratus_adapter` database and remote k3s: Neon external database created
+  with `spec.externalProvider=neon`, secret `DATABASE_URL` ended
+  `?sslmode=require`, CRD persisted the field; Upstash external cache created
+  with `externalProvider=upstash` and a `rediss://` secret; plaintext Neon
+  `sslmode=disable` and Upstash `redis://` both returned 422; probe app
+  deleted and scratch database dropped. `cargo check` for operator, CLI, and
+  MCP; `cargo clippy -D warnings` for domain, control-plane, and operator;
+  `cargo fmt --check`; `scripts/chart-check.sh`; `make docs-check`; and YAML
+  parse checks passed.

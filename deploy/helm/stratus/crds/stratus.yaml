@@ -395,6 +395,8 @@ spec:
                   type: string
                 externalPort:
                   type: integer
+                externalProvider:
+                  type: string
                 engine:
                   type: string
                   enum: [postgres, mysql]
@@ -499,6 +501,8 @@ spec:
                   type: string
                 externalPort:
                   type: integer
+                externalProvider:
+                  type: string
                 preview:
                   type: boolean
                   default: true

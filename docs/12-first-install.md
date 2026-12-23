@@ -331,6 +331,29 @@ stays `Pending` until the first build Job mounts it. The chart creates it as a
 and uninstalls, and a missing claim is recreated on the next `helm upgrade`
 (delete it manually to drop the build cache).
 
+### External databases and caches
+
+Attach an existing server with `external: true` and a connection URL
+(`url`). Optional `provider` presets validate the URL and apply safe TLS
+defaults while storing `spec.externalProvider`:
+
+- Databases: `generic` (unchanged), `aws-rds`, `aws-aurora`, `neon`
+  (`postgres://`/`postgresql://`), and `planetscale` (`mysql://`). Non-generic
+  presets default `sslmode=require` for Postgres and `ssl-mode=REQUIRED` for
+  MySQL, and reject plaintext (`disable`/`DISABLED`) URLs.
+- Caches: `generic`, `aws-elasticache` (`redis://` or `rediss://`), and
+  `upstash` (requires `rediss://`).
+
+The normalized URL is written to the resource's `<name>-env` Secret alongside
+the Laravel `DB_*`/`REDIS_*` aliases. Example:
+
+```sh
+stratus database-create siren --name siren-db --external \
+  --provider neon --url 'postgres://user:pass@ep-example.neon.tech/siren'
+stratus cache-create siren --name siren-cache --external \
+  --provider upstash --url 'rediss://:pass@example.upstash.io:6379/0'
+```
+
 ## 8. Verify
 
 ```sh

@@ -2,7 +2,7 @@
 
 **An open-source Laravel Cloud.** Environments, previews, managed resources, scale-to-zero, and a first-class CLI/API/MCP — on infrastructure you own.
 
-> Status: **v0.4.0 released** (2026-12-22) with Laravel Rust, Laravel PHP, and Laravel Go as the three supported runtimes. Siren (Laravel Rust) deploys, serves, broadcasts through a control-plane-provisioned Reverb server, and uses managed Postgres/Valkey/queues; previews, backups, roles, audit, autoscaling, SSO, importers, and a dashboard are wired end to end. Real-host acceptance passed for Laravel Rust (v0.1.0/v0.2.0/v0.3.0), Laravel PHP (v0.2.0), and Laravel Go (main images). Multi-arch runtime, PHP, and Go base images publish to `ghcr.io/flakolefluk/stratus/*` from the public repository's `Images` workflow. Git-source builds run in an in-cluster Job with a shared BuildKit cache. Remaining hardening: shared Reverb presence, public DNS-01 on an owner domain, and real-cloud metadata denial.
+> Status: **v0.4.0 released** (2026-12-22) with Laravel Rust, Laravel PHP, and Laravel Go as the three supported runtimes. Siren (Laravel Rust) deploys, serves, broadcasts through a control-plane-provisioned Reverb server, and uses managed Postgres/Valkey/queues; previews, backups, roles, audit, autoscaling, SSO, importers, and a dashboard are wired end to end. Real-host acceptance passed for Laravel Rust (v0.1.0/v0.2.0/v0.3.0), Laravel PHP (v0.2.0), and Laravel Go (main images and published v0.4.0). Multi-arch runtime, PHP, and Go base images publish to `ghcr.io/flakolefluk/stratus/*` from the public repository's `Images` workflow. Git-source builds run in an in-cluster Job with a shared BuildKit cache. Remaining hardening: shared Reverb presence, public DNS-01 on an owner domain, and real-cloud metadata denial.
 
 ---
 
@@ -68,10 +68,10 @@ for the test layers and live harness.
 
 ## Status
 
-- Domain crate: **73 passing tests** (`make test`).
+- Domain crate: **78 passing tests** (`make test`).
 - Gateway: **47 passing tests** (routes, Environment + Reverb CR mapping, wake registry, WebSocket upgrade detection + handshake, Pusher event fan-out, sticky endpoint selection, rate limiting, response caching with host/tag/URL purge, blocked path prefixes and request body limits, `www.`→apex canonical redirects). TLS termination is configuration, verified live.
 - Wake proxy: **4 passing tests**; scales idle databases/caches to zero and wakes them on connect through a per-resource proxy.
-- Control plane: compiles, clippy-clean, **423 tests** (slug, build plans, BuildKit args/digest, git build Jobs, deploy job, config staging and snapshots, doctor rules, hook rate limits, cache masking, webhook signatures, env validation, token scopes/expiry/budgets/rotation, approval digests and notifications, usage attribution and spikes, audit clients).
+- Control plane: compiles, clippy-clean, **425 tests** (slug, build plans, BuildKit args/digest, git build Jobs, deploy job, config staging and snapshots, doctor rules, hook rate limits, cache masking, webhook signatures, env validation, token scopes/expiry/budgets/rotation, approval digests and notifications, usage attribution and spikes, audit clients).
 - Operator: compiles, clippy-clean, **31 tests**; reconciles `Environment`, `Reverb`, `Preview`, `Database`, `Cache`, `Queue`, and scheduler CronJobs.
 - CLI: **6 passing tests**; `.stratus` repo defaults; real API calls for scoped auth/tokens, status, apps + notifications, envs, env clone, env vars/secrets, env status, previews + pruning/updates, logs, databases/caches/queues with updates, backup cleanup/cross-database restore, releases, deployments + retry, deployment comparison, rollback, restart, cancel, domains, filtered audit, audit webhook subscriptions, metrics, ship, delete, and deploy.
 - MCP: **7 passing tests**; **291 tools** plus resources (applications, usage, usage environments/API/series/spikes, tokens, approvals, organizations) and prompts (deploy, preview, usage, approvals, token hygiene, fleet review).
@@ -85,7 +85,7 @@ for the test layers and live harness.
 - **Environments** — create/update/clone (optionally copying secrets); scale-to-zero; CPU autoscaling; scheduled daily replica scaling; UTC awake windows; pause/resume; maintenance mode; CPU/memory sizing; health probes; env vars, secrets, and `.env` import/export; linked resources.
 - **Canaries** — header/cookie and weighted traffic splits, promote, abort.
 - **Previews** — pull-request previews from GitHub/GitLab/Bitbucket webhooks, optional PR comments with the preview URL, TTL cleanup, and per-application database branching with branch/shared status.
-- **Data** — Postgres with point-in-time recovery, backups/verify/retention/clone, S3 uploads, read replicas with promotion, PgBouncer pooling, extra users, extension lists, live stats, table sizes, active queries with terminate, VACUUM/ANALYZE, slow-query rankings/reset, pod restarts, and idle sleep/wake; persistent Valkey caches with live stats, memory/key history, key browsing/value preview, bounded pattern delete, and flush; queue workers with depth, sampled history, backlog alerts, autoscaling, min/max bounds, pause/resume, backlog purge, and failed-job visibility/retry.
+- **Data** — Postgres with point-in-time recovery, backups/verify/retention/clone, S3 uploads, read replicas with promotion, PgBouncer pooling, extra users, extension lists, live stats, table sizes, active queries with terminate, VACUUM/ANALYZE, slow-query rankings/reset, pod restarts, and idle sleep/wake; persistent Valkey caches with live stats, memory/key history, key browsing/value preview, bounded pattern delete, and flush; external database/cache attachments with provider presets (`aws-rds`, `aws-aurora`, `neon`, `planetscale`, `aws-elasticache`, `upstash`) that validate URLs and default TLS; queue workers with depth, sampled history, backlog alerts, autoscaling, min/max bounds, pause/resume, backlog purge, and failed-job visibility/retry.
 - **Storage** — attach S3-compatible buckets; browse objects with pagination, upload text or binary files, download, and delete.
 - **API** — JSON:API at `/api` with a browsable reference at `/docs` and the raw document at `/docs/openapi.yaml`.
 - **Traffic** — dynamic host routing from CRs with an allowlisted PostgreSQL parameter editor with change history, a filterable, paginated global route table (TLS/domain status, per-host certificate issue and removal) in the dashboard/API/CLI/MCP, per-domain TLS (local CA or cert-manager) with issuer/expiry status and DNS verification in the dashboard, Basic auth, rate limits, gzip compression, response caching with per-host, per-tag, and per-URL purge (manual and on deploy), WebSocket/Reverb fan-out, and Prometheus metrics, including per-host request counts, 5xx counts, last-request times, wake latency, 24h traffic sparklines, wake history, CSV traffic export, threshold alerts with test sends, delivery history, and dedupe-window visibility and admin clearing in the route table.
@@ -157,7 +157,7 @@ Dashboard / CLI / API / MCP
 | **v0.2** | Real environment | Workers, scheduler, Postgres/Valkey, env vars/secrets, health checks, rollback, previews. |
 | **v0.3** | Second runtime | Laravel PHP (FPM/Octane), cost model, scaled exports, retention tiers. |
 | **v0.4** | Third runtime | Laravel Go (Go 1.27+, single binary, Inertia/Vite, queues, scheduler, previews) — released 2026-12-22. |
-| **v1.0** | Multi-target | Multi-cluster K8s, external adapters, HA Postgres, SSO, importers, Terraform. |
+| **v1.0** | Multi-target | Multi-cluster K8s, HA Postgres, SSO, importers, Terraform (external provider presets shipped). |
 
 Detailed milestones and acceptance criteria are in the plan.
 

@@ -236,6 +236,9 @@ pub struct DatabaseSpec {
     /// External port, reported in status only.
     #[serde(default)]
     pub external_port: Option<i32>,
+    /// Provider preset for external databases (`generic`, `aws-rds`, ...).
+    #[serde(default)]
+    pub external_provider: Option<String>,
     pub engine: String,
     pub version: String,
     pub storage_gb: u32,
@@ -317,6 +320,9 @@ pub struct CacheSpec {
     pub external_host: Option<String>,
     #[serde(default)]
     pub external_port: Option<i32>,
+    /// Provider preset for external caches (`generic`, `aws-elasticache`, ...).
+    #[serde(default)]
+    pub external_provider: Option<String>,
     /// Attach this cache to preview environments.
     #[serde(default = "default_true")]
     pub preview: bool,

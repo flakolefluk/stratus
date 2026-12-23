@@ -289,5 +289,11 @@
 | `REDIS_HOST`, `REDIS_PORT`, `REDIS_PASSWORD`, `REDIS_DB`, `REDIS_CACHE_DB` | Derived Laravel aliases next to `REDIS_URL`; `REDIS_CACHE_DB=1` for the default DB |
 | `REVERB_*`, `VITE_REVERB_*`, `PUSHER_*` | Managed Reverb attach (`apps/control-plane/src/services/reverb.rs`) |
 
+External database/cache provider presets (`provider` on create) are stored as
+`spec.externalProvider`: `generic` leaves the URL unchanged; `aws-rds`,
+`aws-aurora`, `neon`, and `planetscale` validate the engine and default TLS
+(`sslmode=require` for Postgres, `ssl-mode=REQUIRED` for MySQL); `upstash`
+requires `rediss://`; `aws-elasticache` accepts `redis://` or `rediss://`.
+
 _Total: 217 STRATUS_/integration variables referenced (plus PHP runtime knobs `PHP_VERSION`, `PHP_RUNTIME`, `OCTANE_WORKERS`, `LARAVEL_CLOUD_OCTANE_WORKERS`/`OCTANE_SERVER`, and Laravel Go `GO_VERSION`/runtime defaults above)._
 

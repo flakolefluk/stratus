@@ -26,6 +26,10 @@ pub struct CreateCache {
     /// Connection URL for an external cache (`redis://` or `rediss://`).
     #[validate(max_length(1024))]
     url: Option<String>,
+    /// Provider preset for external caches: `generic`, `aws-elasticache`, or
+    /// `upstash`.
+    #[validate(max_length(32))]
+    provider: Option<String>,
 }
 
 #[laravel::input]
@@ -47,10 +51,12 @@ async fn cache_scope(cache: &str) -> Result<crate::services::clusters::ResourceS
     }
 }
 
+#[derive(Debug)]
 struct ExternalTarget {
     url: String,
     host: String,
     port: u32,
+    provider: String,
 }
 
 /// Validate an external cache URL and pull the host/port out for status.
@@ -82,8 +88,15 @@ fn external_target(form: &CreateCache) -> Result<Option<ExternalTarget>, String>
         return Err("url must include a host".to_string());
     }
     let port = if port == 0 { default_port } else { port };
+    let provider = stratus_domain::external::normalize_cache_provider(form.provider.as_deref())?;
+    let url = stratus_domain::external::apply_cache_provider(&provider, scheme, &url)?;
 
-    Ok(Some(ExternalTarget { url, host, port }))
+    Ok(Some(ExternalTarget {
+        url,
+        host,
+        port,
+        provider,
+    }))
 }
 
 enum CreateError {
@@ -435,6 +448,7 @@ async fn create(application: &Application, form: CreateCache) -> Result<Value, C
             "sizeMb": 0,
             "evictionPolicy": "allkeys-lru",
             "external": true,
+            "externalProvider": external.provider,
             "externalHost": external.host,
             "externalPort": external.port,
         });
@@ -842,6 +856,7 @@ mod tests {
             sleep_after_seconds: None,
             external: Some(external),
             url: url.map(ToString::to_string),
+            provider: None,
         }
     }
 
@@ -873,5 +888,25 @@ mod tests {
         assert!(external_target(&form(true, None)).is_err());
         assert!(external_target(&form(true, Some("postgres://cache:5432"))).is_err());
         assert!(external_target(&form(true, Some("redis://"))).is_err());
+    }
+
+    #[test]
+    fn provider_presets_validate_cache_tls() {
+        let mut elasticache = form(true, Some("redis://cache.example.com:6379/0"));
+        elasticache.provider = Some("aws-elasticache".to_string());
+        let target = external_target(&elasticache).unwrap().unwrap();
+        assert_eq!(target.provider, "aws-elasticache");
+
+        let mut upstash = form(true, Some("rediss://:pw@cache.upstash.io:6379/0"));
+        upstash.provider = Some("upstash".to_string());
+        assert_eq!(external_target(&upstash).unwrap().unwrap().provider, "upstash");
+
+        let mut plaintext = form(true, Some("redis://:pw@cache.upstash.io:6379/0"));
+        plaintext.provider = Some("upstash".to_string());
+        assert!(external_target(&plaintext).unwrap_err().contains("rediss://"));
+
+        let mut unknown = form(true, Some("redis://cache:6379"));
+        unknown.provider = Some("memorystore".to_string());
+        assert!(external_target(&unknown).unwrap_err().contains("provider must be"));
     }
 }

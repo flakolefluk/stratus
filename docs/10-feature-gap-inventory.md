@@ -1,9 +1,10 @@
 # Feature gap inventory — distance to feature complete
 
-> Snapshot at **loop 888 (2026-12-22)**, status-verified against the tree,
-> live kind validation, the published `v0.1.0` release, the published-chart
-> v0.1.0 → v0.2 upgrade rehearsals (kind + real host), and the 3-node
-> multi-node/HA validation.
+> Snapshot at **loop 891 (2026-12-22)**, status-verified against the tree,
+> live kind validation, the published `v0.1.0`–`v0.4.0` releases, the
+> published-chart upgrade rehearsals (kind + real host), the published v0.4.0
+> from-scratch fresh-host acceptance (loop 890), and the 3-node multi-node/HA
+> validation.
 > `docs/08-current-state.md` is the authoritative handoff and
 > `docs/23-launch-checklist.md` is the release gate checklist.
 >
@@ -44,7 +45,11 @@ credentials.
 Fresh-host PHP/Laravel acceptance on published v0.2.0 passed (loop 868) and
 its three findings were fixed (loop 869). Fresh-host Laravel Go acceptance on
 main images passed (loop 885; temporary host deleted) and its staged
-runtime-default finding was fixed (loop 886).
+runtime-default finding was fixed (loop 886). Published v0.4.0 from-scratch
+fresh-host acceptance passed (loop 890: keyless chart/images, public Let's
+Encrypt TLS, stock Laravel Go build/deploy/queue/scheduler/preview/rollback/
+wake; temporary host deleted), and provider-specific external DB/cache presets
+shipped with live verification (loop 891).
 Everything else in this file is either a bounded follow-up or explicitly blocked.
 
 ---
@@ -191,9 +196,12 @@ signing/scanning supply chain, UI and agent fleet.
 Remaining: **shared Reverb presence across nodes**, **real cloud metadata
 denial**, **public ACME/DNS-01 provider proof**, and (release-gated) Terraform
 provider release workflow/registry listing. Multi-node/HA with CNPG Postgres
-and operator leader election is done (loop 866). External RDS/Neon/Aurora and ElastiCache
-attach through the generic external database/cache resources; provider-specific
-adapters and a dedicated MySQL operator are not built.
+and operator leader election is done (loop 866). External RDS/Neon/Aurora and
+ElastiCache attach through the generic external database/cache resources;
+provider presets (`aws-rds`, `aws-aurora`, `neon`, `planetscale`,
+`aws-elasticache`, `upstash`) validate the engine/URL and apply safe TLS
+defaults (`sslmode=require`, `ssl-mode=REQUIRED`, or `rediss://` for Upstash),
+persisting `spec.externalProvider`. A dedicated MySQL operator is not built.
 
 ---
 
@@ -252,7 +260,7 @@ adapters and a dedicated MySQL operator are not built.
 6. **Optional follow-ups:** re-install the Hetzner acceptance host from the
    published v0.1.0/v0.2.0 digests; Terraform provider release/listing; npm
    tar 8.x and Debian fixes to drop the remaining 24 vulnerability exceptions;
-   additional external database/cache adapters.
+   a dedicated MySQL operator.
 
 ---
 

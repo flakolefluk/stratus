@@ -9076,6 +9076,11 @@ components:
         url:
           type: string
           description: Connection URL for an external database (postgres:// or mysql://).
+        provider:
+          type: string
+          enum: [generic, aws-rds, aws-aurora, neon, planetscale]
+          default: generic
+          description: External database provider preset; validates the engine and applies safe TLS defaults (sslmode=require for Postgres, ssl-mode=REQUIRED for MySQL).
     BulkApprovalDecision:
       type: object
       required: [ids, decision]
@@ -9410,6 +9415,11 @@ components:
           type: string
           maxLength: 1024
           description: Connection URL for an external cache (redis:// or rediss://); required with external.
+        provider:
+          type: string
+          enum: [generic, aws-elasticache, upstash]
+          default: generic
+          description: External cache provider preset; Upstash requires rediss:// (TLS).
     Backup:
       type: object
       required: [name, status]

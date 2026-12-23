@@ -8,6 +8,7 @@ pub mod autoscale;
 pub mod build;
 pub mod deploy;
 pub mod env;
+pub mod external;
 pub mod orchestrator;
 pub mod preview;
 pub mod resources;
