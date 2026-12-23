@@ -9078,7 +9078,7 @@ components:
           description: Connection URL for an external database (postgres:// or mysql://).
         provider:
           type: string
-          enum: [generic, aws-rds, aws-aurora, neon, planetscale]
+          enum: [generic, aws-rds, aws-aurora, neon, planetscale, azure-flexible-server, gcp-cloud-sql, digitalocean]
           default: generic
           description: External database provider preset; validates the engine and applies safe TLS defaults (sslmode=require for Postgres, ssl-mode=REQUIRED for MySQL).
     BulkApprovalDecision:
@@ -9417,9 +9417,9 @@ components:
           description: Connection URL for an external cache (redis:// or rediss://); required with external.
         provider:
           type: string
-          enum: [generic, aws-elasticache, upstash]
+          enum: [generic, aws-elasticache, upstash, azure-redis, gcp-memorystore, digitalocean]
           default: generic
-          description: External cache provider preset; Upstash requires rediss:// (TLS).
+          description: External cache provider preset; Upstash and Azure Cache for Redis require rediss:// (TLS).
     Backup:
       type: object
       required: [name, status]

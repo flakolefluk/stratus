@@ -4,8 +4,24 @@
 //! presets add provider-specific validation and safe TLS defaults while keeping
 //! the stored connection URL and injected env vars unchanged in shape.
 
-pub const DATABASE_PROVIDERS: &[&str] = &["generic", "aws-rds", "aws-aurora", "neon", "planetscale"];
-pub const CACHE_PROVIDERS: &[&str] = &["generic", "aws-elasticache", "upstash"];
+pub const DATABASE_PROVIDERS: &[&str] = &[
+    "generic",
+    "aws-rds",
+    "aws-aurora",
+    "neon",
+    "planetscale",
+    "azure-flexible-server",
+    "gcp-cloud-sql",
+    "digitalocean",
+];
+pub const CACHE_PROVIDERS: &[&str] = &[
+    "generic",
+    "aws-elasticache",
+    "upstash",
+    "azure-redis",
+    "gcp-memorystore",
+    "digitalocean",
+];
 
 /// Canonicalize an external database provider name.
 pub fn normalize_database_provider(value: Option<&str>) -> Result<String, String> {
@@ -16,7 +32,10 @@ pub fn normalize_database_provider(value: Option<&str>) -> Result<String, String
         "aws-aurora" | "aurora" => Ok("aws-aurora".to_string()),
         "neon" => Ok("neon".to_string()),
         "planetscale" | "planet-scale" => Ok("planetscale".to_string()),
-        _ => Err("provider must be generic, aws-rds, aws-aurora, neon, or planetscale".to_string()),
+        "azure-flexible-server" | "azure" | "azure-database" => Ok("azure-flexible-server".to_string()),
+        "gcp-cloud-sql" | "cloud-sql" | "gcp" => Ok("gcp-cloud-sql".to_string()),
+        "digitalocean" | "digital-ocean" | "do" => Ok("digitalocean".to_string()),
+        _ => Err("provider must be generic, aws-rds, aws-aurora, neon, planetscale, azure-flexible-server, gcp-cloud-sql, or digitalocean".to_string()),
     }
 }
 
@@ -27,7 +46,13 @@ pub fn normalize_cache_provider(value: Option<&str>) -> Result<String, String> {
         "" | "generic" => Ok("generic".to_string()),
         "aws-elasticache" | "elasticache" => Ok("aws-elasticache".to_string()),
         "upstash" => Ok("upstash".to_string()),
-        _ => Err("provider must be generic, aws-elasticache, or upstash".to_string()),
+        "azure-redis" | "azure-cache" | "azure" => Ok("azure-redis".to_string()),
+        "gcp-memorystore" | "memorystore" | "gcp" => Ok("gcp-memorystore".to_string()),
+        "digitalocean" | "digital-ocean" | "do-redis" => Ok("digitalocean".to_string()),
+        _ => Err(
+            "provider must be generic, aws-elasticache, upstash, azure-redis, gcp-memorystore, or digitalocean"
+                .to_string(),
+        ),
     }
 }
 
@@ -93,8 +118,12 @@ pub fn apply_database_provider(provider: &str, engine: &str, url: &str) -> Resul
         ("neon", _) => Err("neon requires a postgres:// or postgresql:// URL".to_string()),
         ("planetscale", "mysql") => ensure_mysql_tls(&provider, url),
         ("planetscale", _) => Err("planetscale requires a mysql:// URL".to_string()),
-        ("aws-rds" | "aws-aurora", "postgres") => ensure_postgres_tls(&provider, url),
-        ("aws-rds" | "aws-aurora", "mysql") => ensure_mysql_tls(&provider, url),
+        ("aws-rds" | "aws-aurora" | "azure-flexible-server" | "gcp-cloud-sql" | "digitalocean", "postgres") => {
+            ensure_postgres_tls(&provider, url)
+        }
+        ("aws-rds" | "aws-aurora" | "azure-flexible-server" | "gcp-cloud-sql" | "digitalocean", "mysql") => {
+            ensure_mysql_tls(&provider, url)
+        }
         ("generic", _) => Ok(url.to_string()),
         (_, _) => Err(format!("provider {provider} does not support {engine} URLs")),
     }
@@ -106,9 +135,10 @@ pub fn apply_database_provider(provider: &str, engine: &str, url: &str) -> Resul
 pub fn apply_cache_provider(provider: &str, scheme: &str, url: &str) -> Result<String, String> {
     let provider = normalize_cache_provider(Some(provider))?;
     match (provider.as_str(), scheme) {
-        ("upstash", "rediss") => Ok(url.to_string()),
+        ("upstash" | "azure-redis", "rediss") => Ok(url.to_string()),
         ("upstash", _) => Err("upstash requires a rediss:// URL with TLS".to_string()),
-        ("aws-elasticache" | "generic", "redis" | "rediss") => Ok(url.to_string()),
+        ("azure-redis", _) => Err("azure-redis requires a rediss:// URL with TLS".to_string()),
+        ("aws-elasticache" | "gcp-memorystore" | "digitalocean" | "generic", "redis" | "rediss") => Ok(url.to_string()),
         (_, _) => Err(format!("provider {provider} requires a redis:// or rediss:// URL")),
     }
 }
@@ -127,6 +157,15 @@ mod tests {
             normalize_database_provider(Some("planet-scale")).unwrap(),
             "planetscale"
         );
+        assert_eq!(
+            normalize_database_provider(Some("azure")).unwrap(),
+            "azure-flexible-server"
+        );
+        assert_eq!(normalize_database_provider(Some("cloud-sql")).unwrap(), "gcp-cloud-sql");
+        assert_eq!(
+            normalize_database_provider(Some("digital-ocean")).unwrap(),
+            "digitalocean"
+        );
         assert!(
             normalize_database_provider(Some("oracle"))
                 .unwrap_err()
@@ -142,7 +181,13 @@ mod tests {
             "aws-elasticache"
         );
         assert_eq!(normalize_cache_provider(Some("Upstash")).unwrap(), "upstash");
-        assert!(normalize_cache_provider(Some("memorystore")).is_err());
+        assert_eq!(normalize_cache_provider(Some("azure")).unwrap(), "azure-redis");
+        assert_eq!(
+            normalize_cache_provider(Some("memorystore")).unwrap(),
+            "gcp-memorystore"
+        );
+        assert_eq!(normalize_cache_provider(Some("digital-ocean")).unwrap(), "digitalocean");
+        assert!(normalize_cache_provider(Some("oracle-cache")).is_err());
     }
 
     #[test]
@@ -172,6 +217,18 @@ mod tests {
         assert_eq!(
             apply_database_provider("planetscale", "mysql", "mysql://u:p@aws.connect.psdb.cloud/app").unwrap(),
             "mysql://u:p@aws.connect.psdb.cloud/app?ssl-mode=REQUIRED"
+        );
+        assert_eq!(
+            apply_database_provider("azure", "postgres", "postgres://u:p@db.postgres.database.azure.com/app").unwrap(),
+            "postgres://u:p@db.postgres.database.azure.com/app?sslmode=require"
+        );
+        assert_eq!(
+            apply_database_provider("gcp-cloud-sql", "mysql", "mysql://u:p@10.0.0.7/app").unwrap(),
+            "mysql://u:p@10.0.0.7/app?ssl-mode=REQUIRED"
+        );
+        assert_eq!(
+            apply_database_provider("digitalocean", "postgres", "postgres://u:p@db.ondigitalocean.com/app").unwrap(),
+            "postgres://u:p@db.ondigitalocean.com/app?sslmode=require"
         );
     }
 
@@ -217,6 +274,32 @@ mod tests {
             apply_cache_provider("upstash", "redis", "redis://:pw@cache.upstash.io:6379/0")
                 .unwrap_err()
                 .contains("rediss://")
+        );
+        assert_eq!(
+            apply_cache_provider(
+                "azure-redis",
+                "rediss",
+                "rediss://:pw@cache.redis.cache.windows.net:6380/0"
+            )
+            .unwrap(),
+            "rediss://:pw@cache.redis.cache.windows.net:6380/0"
+        );
+        assert!(
+            apply_cache_provider(
+                "azure-redis",
+                "redis",
+                "redis://:pw@cache.redis.cache.windows.net:6379/0"
+            )
+            .unwrap_err()
+            .contains("rediss://")
+        );
+        assert_eq!(
+            apply_cache_provider("gcp-memorystore", "redis", "redis://10.0.0.3:6379").unwrap(),
+            "redis://10.0.0.3:6379"
+        );
+        assert_eq!(
+            apply_cache_provider("digitalocean", "rediss", "rediss://:pw@db.ondigitalocean.com:25061/0").unwrap(),
+            "rediss://:pw@db.ondigitalocean.com:25061/0"
         );
     }
 }

@@ -338,11 +338,14 @@ Attach an existing server with `external: true` and a connection URL
 defaults while storing `spec.externalProvider`:
 
 - Databases: `generic` (unchanged), `aws-rds`, `aws-aurora`, `neon`
-  (`postgres://`/`postgresql://`), and `planetscale` (`mysql://`). Non-generic
-  presets default `sslmode=require` for Postgres and `ssl-mode=REQUIRED` for
-  MySQL, and reject plaintext (`disable`/`DISABLED`) URLs.
-- Caches: `generic`, `aws-elasticache` (`redis://` or `rediss://`), and
-  `upstash` (requires `rediss://`).
+  (`postgres://`/`postgresql://`), `planetscale` (`mysql://`),
+  `azure-flexible-server`, `gcp-cloud-sql`, and `digitalocean` (Postgres or
+  MySQL). Non-generic presets default `sslmode=require` for Postgres and
+  `ssl-mode=REQUIRED` for MySQL, and reject plaintext (`disable`/`DISABLED`)
+  URLs.
+- Caches: `generic`, `aws-elasticache` (`redis://` or `rediss://`), `upstash`
+  and `azure-redis` (require `rediss://`), `gcp-memorystore`, and
+  `digitalocean` (`redis://` or `rediss://`).
 
 The normalized URL is written to the resource's `<name>-env` Secret alongside
 the Laravel `DB_*`/`REDIS_*` aliases. Example:

@@ -291,9 +291,11 @@
 
 External database/cache provider presets (`provider` on create) are stored as
 `spec.externalProvider`: `generic` leaves the URL unchanged; `aws-rds`,
-`aws-aurora`, `neon`, and `planetscale` validate the engine and default TLS
-(`sslmode=require` for Postgres, `ssl-mode=REQUIRED` for MySQL); `upstash`
-requires `rediss://`; `aws-elasticache` accepts `redis://` or `rediss://`.
+`aws-aurora`, `neon`, `planetscale`, `azure-flexible-server`, `gcp-cloud-sql`,
+and `digitalocean` validate the engine and default TLS (`sslmode=require` for
+Postgres, `ssl-mode=REQUIRED` for MySQL); `upstash` and `azure-redis` require
+`rediss://`; `aws-elasticache`, `gcp-memorystore`, and `digitalocean` accept
+`redis://` or `rediss://`.
 
 _Total: 217 STRATUS_/integration variables referenced (plus PHP runtime knobs `PHP_VERSION`, `PHP_RUNTIME`, `OCTANE_WORKERS`, `LARAVEL_CLOUD_OCTANE_WORKERS`/`OCTANE_SERVER`, and Laravel Go `GO_VERSION`/runtime defaults above)._
 

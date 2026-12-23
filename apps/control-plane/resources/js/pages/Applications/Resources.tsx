@@ -297,6 +297,11 @@ export default function ApplicationResources({
                                         <option value="aws-aurora">AWS Aurora</option>
                                         <option value="neon">Neon</option>
                                         <option value="planetscale">PlanetScale</option>
+                                        <option value="azure-flexible-server">
+                                            Azure Flexible Server
+                                        </option>
+                                        <option value="gcp-cloud-sql">GCP Cloud SQL</option>
+                                        <option value="digitalocean">DigitalOcean</option>
                                     </Select>
                                 </Field>
                                 <Field
@@ -385,6 +390,9 @@ export default function ApplicationResources({
                                         <option value="generic">Generic</option>
                                         <option value="aws-elasticache">AWS ElastiCache</option>
                                         <option value="upstash">Upstash</option>
+                                        <option value="azure-redis">Azure Cache for Redis</option>
+                                        <option value="gcp-memorystore">GCP Memorystore</option>
+                                        <option value="digitalocean">DigitalOcean</option>
                                     </Select>
                                 </Field>
                                 <Field

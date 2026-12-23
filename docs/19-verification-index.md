@@ -518,6 +518,8 @@
 | 891 | Provider-specific external DB/cache adapters (2026-12-22) | 16688 |
 | 892 | Images digest resolution retry after multi-arch publish (2026-12-23) | 16717 |
 | 893 | Terraform provider and dashboard external provider presets (2026-12-23) | 16742 |
+| 894 | Additional external provider presets (2026-12-23) | 16760 |
+| 895 | Local dev stack refresh to v0.4.0 (2026-12-23) | 16783 |
 
 The handoff and live state are in `docs/08-current-state.md`; the fleet
 runbook is `docs/14-agent-fleet-operations.md` and the failure-recovery runbook

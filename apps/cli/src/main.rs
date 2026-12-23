@@ -1623,7 +1623,7 @@ enum Command {
         /// Connection URL for an external database.
         #[arg(long)]
         url: Option<String>,
-        /// External provider preset (generic, aws-rds, aws-aurora, neon, planetscale).
+        /// External provider preset (generic, aws-rds, aws-aurora, neon, planetscale, azure-flexible-server, gcp-cloud-sql, digitalocean).
         #[arg(long)]
         provider: Option<String>,
         /// Reuse the same database on retries with this key.
@@ -2006,7 +2006,7 @@ enum Command {
         /// Connection URL for an external cache (redis:// or rediss://).
         #[arg(long)]
         url: Option<String>,
-        /// External provider preset (generic, aws-elasticache, upstash).
+        /// External provider preset (generic, aws-elasticache, upstash, azure-redis, gcp-memorystore, digitalocean).
         #[arg(long)]
         provider: Option<String>,
         /// Reuse the same cache on retries with this key.

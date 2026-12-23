@@ -1368,7 +1368,7 @@ fn tools() -> Value {
                     "read_replicas": { "type": "integer", "description": "Streaming read replicas (0-5) exposed via <name>-replica." },
                     "external": { "type": "boolean", "description": "Attach an existing database instead of provisioning one." },
                     "url": { "type": "string", "description": "Connection URL for an external database (postgres:// or mysql://)." },
-                    "provider": { "type": "string", "enum": ["generic", "aws-rds", "aws-aurora", "neon", "planetscale"], "description": "External database provider preset; applies safe TLS defaults and validation." },
+                    "provider": { "type": "string", "enum": ["generic", "aws-rds", "aws-aurora", "neon", "planetscale", "azure-flexible-server", "gcp-cloud-sql", "digitalocean"], "description": "External database provider preset; applies safe TLS defaults and validation." },
                     "idempotency_key": { "type": "string", "description": "Reuse the same database on retries." }
                 },
                 "required": ["application", "name"]
@@ -1774,7 +1774,7 @@ fn tools() -> Value {
                     "sleep_after_seconds": { "type": "integer", "description": "Scale to zero after this many idle seconds; 0 disables." },
                     "external": { "type": "boolean", "description": "Attach an existing Redis server instead of provisioning one." },
                     "url": { "type": "string", "description": "Connection URL for an external cache (redis:// or rediss://)." },
-                    "provider": { "type": "string", "enum": ["generic", "aws-elasticache", "upstash"], "description": "External cache provider preset; applies TLS validation and defaults." },
+                    "provider": { "type": "string", "enum": ["generic", "aws-elasticache", "upstash", "azure-redis", "gcp-memorystore", "digitalocean"], "description": "External cache provider preset; applies TLS validation and defaults." },
                     "idempotency_key": { "type": "string", "description": "Reuse the same cache on retries." }
                 },
                 "required": ["application", "name"]

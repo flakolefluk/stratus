@@ -16756,3 +16756,40 @@ temporary server `stratus-v040-probe` and firewall deleted; only
   `packages/terraform-provider`; `npm run types:check` and `npm run build` in
   `apps/control-plane`; local control plane serves the rebuilt `app` asset 200
   containing the new provider options; `make docs-check` and `git diff --check`.
+
+## Additional external provider presets (2026-12-23, loop 894)
+
+- **Domain presets:** added database providers `azure-flexible-server`
+  (aliases `azure`, `azure-database`), `gcp-cloud-sql` (aliases `cloud-sql`,
+  `gcp`), and `digitalocean` (aliases `digital-ocean`, `do`), plus cache
+  providers `azure-redis` (aliases `azure-cache`, `azure`; requires
+  `rediss://`), `gcp-memorystore` (aliases `memorystore`, `gcp`), and
+  `digitalocean` (aliases `digital-ocean`, `do-redis`). Database presets accept
+  Postgres or MySQL and apply the existing TLS defaults/rejections.
+- **Surfaces:** updated OpenAPI enums, MCP schemas, CLI help, dashboard
+  provider selects (with labels), Terraform provider README, README, docs/10,
+  docs/12, docs/17, and docs/30. Rebuilt `public/build` assets.
+- **Verification:** domain tests **78**, `cargo fmt --check`, dashboard
+  `npm run types:check`/`npm run build`, OpenAPI YAML parse, live local API
+  verification against the refreshed dev control plane: created external
+  Azure Flexible Server (Postgres), GCP Cloud SQL (MySQL), and DigitalOcean
+  (Postgres) databases with secrets normalized to `sslmode=require` /
+  `ssl-mode=REQUIRED` and `spec.externalProvider` persisted; created Azure
+  Cache for Redis (`rediss://`), GCP Memorystore, and DigitalOcean caches;
+  Azure Cache for Redis rejected `redis://` with 422; throwaway app/resources
+  removed. Rebuilt dashboard asset served 200 containing the new provider
+  labels.
+
+## Local dev stack refresh to v0.4.0 (2026-12-23, loop 895)
+
+- Rebuilt `/tmp/stratus-control-plane` and `/tmp/stratus-operator` from main
+  (`2de360d1` + loop 894 changes) with `CARGO_PROFILE_DEV_DEBUG=0`,
+  `CARGO_INCREMENTAL=0`, and a throwaway `STRATUS_TARGET_DIR`
+  (`scripts/build-watchdog.py`); replaced the old `0.3.0` dev binaries and
+  restarted both host processes with the existing launchers/env. Applied the
+  current CRDs to local kind.
+- **Verification:** local `/api/health` 200
+  `{"status":"ok","database":true,"organizations":1,"version":"0.4.0"}`;
+  local apps `[siren]`; staging HTTP/HTTPS 200; 6 default pods, 0
+  Jobs/CronJobs; operator reconciled the loop-894 external resources and was
+  restarted cleanly; transient build target removed, disk ~3.5 GiB free.

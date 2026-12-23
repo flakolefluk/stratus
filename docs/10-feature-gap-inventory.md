@@ -199,7 +199,9 @@ provider release workflow/registry listing. Multi-node/HA with CNPG Postgres
 and operator leader election is done (loop 866). External RDS/Neon/Aurora and
 ElastiCache attach through the generic external database/cache resources;
 provider presets (`aws-rds`, `aws-aurora`, `neon`, `planetscale`,
-`aws-elasticache`, `upstash`) validate the engine/URL and apply safe TLS
+`azure-flexible-server`, `gcp-cloud-sql`, `digitalocean`, `aws-elasticache`,
+`upstash`, `azure-redis`, `gcp-memorystore`, `digitalocean`) validate the
+engine/URL and apply safe TLS
 defaults (`sslmode=require`, `ssl-mode=REQUIRED`, or `rediss://` for Upstash),
 persisting `spec.externalProvider`; the Terraform provider and dashboard
 forms/detail pages expose the same presets (loop 893). A dedicated MySQL

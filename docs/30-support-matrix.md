@@ -39,7 +39,7 @@ build commands, ports, health checks, and env injection.
 | Multi-cluster routing + per-cluster gateways | done | managed resources local-only |
 | Published multi-arch images / cold install | done | GHCR images loop 826, OCI chart + keyless cosign loop 827; v0.1.0/v0.2.0/v0.3.0 releases and real-host cold installs loops 855/868; Laravel Go fresh-host acceptance on main images loop 885; published v0.4.0 from-scratch fresh-host acceptance loop 890 |
 | Zot/BuildKit in install path | done | bundled Zot + rootless BuildKit default (loops 737-738), external modes (loop 844) |
-| External DB/cache providers | done | provider presets `generic`/`aws-rds`/`aws-aurora`/`neon`/`planetscale` and `generic`/`aws-elasticache`/`upstash` with TLS validation/defaults and `spec.externalProvider` (loop 891) |
+| External DB/cache providers | done | provider presets `generic`/`aws-rds`/`aws-aurora`/`neon`/`planetscale`/`azure-flexible-server`/`gcp-cloud-sql`/`digitalocean` and `generic`/`aws-elasticache`/`upstash`/`azure-redis`/`gcp-memorystore`/`digitalocean` with TLS validation/defaults and `spec.externalProvider` (loops 891/893/894) |
 | Keyless cosign | done | Images workflow signs/verifies images + chart with GitHub OIDC and attaches/verifies SBOM attestations; `scripts/cosign-release.sh verify|verify-sbom` (loops 827/829) |
 | Multi-node HA | done | 3-node embedded-etcd k3s + CNPG 3 instances + operator leader election + failure drills (loop 866) |
 | DNS-01 real provider | blocked | chart support shipped; live proof needs domain + DNS credentials |

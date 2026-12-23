@@ -1,13 +1,17 @@
 # Current state and session handoff
 
-> Snapshot: **2026-12-23** (loop 893). Local kind + live Hetzner host validation environment.
+> Snapshot: **2026-12-23** (loop 895). Local kind + live Hetzner host validation environment.
 > This file is the source of truth for resuming work after a context
 > compaction or a machine restart.
 >
-> **Compaction handoff:** no in-flight work; tree clean after the loop-893
-> commit. **Unblocked owner-requested work is complete:** loop 893 added
-> `external_provider` to the Terraform provider resources/data sources and
-> provider selectors/display to the dashboard; loop 892 fixed the
+> **Compaction handoff:** no in-flight work; tree clean after the loop-895
+> commit. **Unblocked owner-requested work is complete:** loop 894 added
+> Azure Flexible Server / GCP Cloud SQL / DigitalOcean database presets and
+> Azure Cache for Redis / GCP Memorystore / DigitalOcean cache presets across
+> domain/API/CLI/MCP/Terraform docs/dashboard; loop 895 refreshed the local dev
+> control plane and operator binaries to v0.4.0 and applied current CRDs; loop
+> 893 added `external_provider` to the Terraform provider resources/data
+> sources and provider selectors/display to the dashboard; loop 892 fixed the
 > Images digest-resolution race after multi-arch push (retry/validate helper,
 > workflow wiring, tests; operator dispatch run signed/attested/scanned), loop
 > 889 fixed the
@@ -16,9 +20,11 @@
 > Hetzner cpx32 (keyless release chart/images verified, public Let's Encrypt
 > TLS, stock Laravel Go build/deploy/queue/scheduler/preview/rollback/wake,
 > cleanup), and loop 891 added provider-specific external DB/cache presets
-> (`generic`/`aws-rds`/`aws-aurora`/`neon`/`planetscale` and
-> `generic`/`aws-elasticache`/`upstash`) with TLS defaults, API/CLI/MCP/CRD
-> support, tests, docs, and live verification. Docs sync is complete.
+> (`generic`/`aws-rds`/`aws-aurora`/`neon`/`planetscale`/`azure-flexible-server`/
+> `gcp-cloud-sql`/`digitalocean` and `generic`/`aws-elasticache`/`upstash`/
+> `azure-redis`/`gcp-memorystore`/`digitalocean`) with TLS defaults,
+> API/CLI/MCP/CRD/Terraform/dashboard support, tests, docs, and live
+> verification. Docs sync is complete.
 > **`v0.4.0` is released** (tag `v0.4.0` on `d1753a01`, Release workflow
 > `51160932887`; `stratus-acceptance` chart `0.4.0` revision 18; backups
 > `/root/stratus-backup-20261222T202414Z.sql`,
@@ -37,10 +43,10 @@
 > green on `8bd6dc1`; Images dispatch `51239649032` (`images=operator`) green
 > with keyless signature/SBOM/vulnerability scan. Temporary `stratus-v040-probe`
 > server/firewall deleted; only `stratus-acceptance` remains. Local disk
-> ~4.2 GiB free after local cleanup (disposable Cargo build cache, Stratus
-> `target/` and temp test outputs, and dangling Docker images removed; local
-> kind 6 pods, 0 Jobs/CronJobs, apps `[siren]`, dev health `0.3.0`; acceptance
-> host health `0.4.0`). **No unblocked Stratus repo work remains**; blocked items:
+> ~3.5 GiB free after rebuilding the dev binaries and removing the temporary
+> build target; local kind 6 pods, 0 Jobs/CronJobs, apps `[siren]`, dev
+> control plane/operator rebuilt from main and health `0.4.0`; staging
+> HTTP/HTTPS 200; acceptance host health `0.4.0`. **No unblocked Stratus repo work remains**; blocked items:
 > public DNS-01 creds, real-cloud metadata denial, upstream Reverb Redis
 > presence, Terraform provider release/listing, time-gated vulnerability
 > exceptions.
@@ -65,6 +71,14 @@
   TLS, processed queue + scheduler, redeployed `realhost-v2`, rolled back to
   release 1, created/deleted a branch-DB preview (`preview-v1`), and woke from
   scale-to-zero in 12s. Cleaned up app, resources, server, and firewall.
+- **Loop 895 — local dev refresh:** rebuilt `/tmp/stratus-control-plane` and
+  `/tmp/stratus-operator` from main with a throwaway target dir, restarted
+  both host processes, applied current CRDs; local health `0.4.0`, apps
+  `[siren]`, staging HTTP/HTTPS 200.
+- **Loop 894 — additional external providers:** Azure Flexible Server, GCP
+  Cloud SQL, DigitalOcean database presets and Azure Cache for Redis, GCP
+  Memorystore, DigitalOcean cache presets across domain/OpenAPI/MCP/CLI/
+  dashboard/Terraform docs; live local API verification passed.
 - **Loop 893 — Terraform + dashboard provider presets:** Terraform
   `stratus_database`/`stratus_cache` resources accept `external_provider` and
   expose it on resources/data sources; dashboard external attach forms offer

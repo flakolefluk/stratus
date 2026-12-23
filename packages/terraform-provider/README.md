@@ -271,8 +271,8 @@ Managed databases update `storage_gb`, `extensions`, `retention`,
 place. External databases are attach-only: the API rejects updates and
 backup settings for them, and the provider blocks `backup_schedule` at plan
 time. `external_provider` accepts `generic`, `aws-rds`, `aws-aurora`, `neon`,
-or `planetscale`; non-generic presets validate the engine and apply safe TLS
-defaults. Changing `url` or `external_provider` replaces the attachment.
+`planetscale`, `azure-flexible-server`, `gcp-cloud-sql`, or `digitalocean`;
+non-generic presets validate the engine and apply safe TLS defaults. Changing `url` or `external_provider` replaces the attachment.
 `host` and `port` come from the database status.
 
 ### `stratus_cache`
@@ -295,8 +295,9 @@ resource "stratus_cache" "external" {
 
 Managed caches update `size_mb`, `eviction_policy`, and
 `sleep_after_seconds`. External caches are attach-only. `external_provider`
-accepts `generic`, `aws-elasticache`, or `upstash`; Upstash requires a
-`rediss://` URL. Changing `url` or `external_provider` replaces the attachment.
+accepts `generic`, `aws-elasticache`, `upstash`, `azure-redis`,
+`gcp-memorystore`, or `digitalocean`; Upstash and Azure Cache for Redis require
+a `rediss://` URL. Changing `url` or `external_provider` replaces the attachment.
 
 ### `stratus_bucket`
 
