@@ -20,6 +20,7 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 WORKFLOW = ROOT / ".github" / "workflows" / "images.yml"
 RELEASE_WORKFLOW = ROOT / ".github" / "workflows" / "release.yml"
 COSIGN_RELEASE = ROOT / "scripts" / "cosign-release.sh"
+RESOLVE_DIGEST = ROOT / "scripts" / "resolve-image-digest.sh"
 CHART_SIGN = ROOT / "scripts" / "chart-sign.sh"
 CHART_PUBLISH = ROOT / "scripts" / "chart-publish.sh"
 ASSEMBLE_RELEASE = ROOT / "scripts" / "assemble-release.sh"
@@ -135,9 +136,10 @@ def main() -> int:
     ci_workflow = CI_WORKFLOW.read_text()
     provider_workflow = PROVIDER_WORKFLOW.read_text()
     cleanup_workflow = GHCR_CLEANUP_WORKFLOW.read_text()
-    scripts = [COSIGN_RELEASE, CHART_SIGN, CHART_PUBLISH]
+    scripts = [COSIGN_RELEASE, RESOLVE_DIGEST, CHART_SIGN, CHART_PUBLISH]
 
     check(executable(COSIGN_RELEASE), "cosign-release.sh should be executable")
+    check(executable(RESOLVE_DIGEST), "resolve-image-digest.sh should be executable")
     check(executable(CHART_SIGN), "chart-sign.sh should be executable")
     check(executable(VERIFY_RELEASE_TAG), "verify-release-tag.py should be executable")
     check(executable(VERIFY_RELEASE), "verify-release.py should be executable")
@@ -156,6 +158,8 @@ def main() -> int:
     check("buildcache-${{ matrix.arch }}" in workflow and "buildcache-${{ matrix.tag }}-${{ matrix.arch }}" in workflow, "cache refs should be scoped per image and arch")
     check("ubuntu-24.04-arm" in workflow and SETUP_QEMU not in workflow, "Images should build arm64 natively on ubuntu-24.04-arm")
     check("containerimage.digest" in workflow, "image jobs should sign the merged manifest digest")
+    check(workflow.count("scripts/resolve-image-digest.sh") == 4, "every merge step should resolve its digest with retry/validation")
+    check("imagetools inspect --format" not in workflow, "merge steps should not read the pushed digest directly without retry")
     check("dist/build-${{ matrix.name }}.json" in workflow, "first-party builds should record buildx metadata")
     check("dist/build-rust-base.json" in workflow, "rust base build should record buildx metadata")
     check("dist/build-php-${{ matrix.tag }}.json" in workflow, "php base builds should record buildx metadata")
@@ -592,6 +596,59 @@ def main() -> int:
 
     for script in scripts + [ASSEMBLE_RELEASE]:
         check(subprocess.run(["bash", "-n", str(script)]).returncode == 0, f"{script.name} has invalid shell syntax")
+
+    with tempfile.TemporaryDirectory() as tmp:
+        tmp_path = pathlib.Path(tmp)
+        attempts = tmp_path / "attempts"
+        docker_stub = tmp_path / "docker-retry"
+        docker_stub.write_text(
+            "#!/usr/bin/env bash\n"
+            f"count=$(cat {str(attempts)!r} 2>/dev/null || echo 0)\n"
+            "count=$((count + 1))\n"
+            f"printf '%s' \"$count\" > {str(attempts)!r}\n"
+            "if [ \"$count\" -lt 3 ]; then\n"
+            "  echo 'not found' >&2\n"
+            "  exit 1\n"
+            "fi\n"
+            "printf '%s\\n' '" + DIGEST + "'\n"
+        )
+        docker_stub.chmod(0o755)
+        result = subprocess.run(
+            [str(RESOLVE_DIGEST), "ghcr.io/flakolefluk/stratus/operator:sha-test"],
+            env={
+                **os.environ,
+                "STRATUS_DOCKER": str(docker_stub),
+                "STRATUS_DIGEST_ATTEMPTS": "5",
+                "STRATUS_DIGEST_DELAY_SECONDS": "0",
+            },
+            text=True,
+            capture_output=True,
+        )
+        check(result.returncode == 0, f"resolve-image-digest should retry: {result.stderr}")
+        check(result.stdout.strip() == DIGEST, f"unexpected resolved digest: {result.stdout!r}")
+        check(attempts.read_text().strip() == "3", "resolve-image-digest should stop after success")
+        check("attempt 1/5" in result.stderr and "attempt 2/5" in result.stderr, "retry attempts should be logged")
+
+        bad_stub = tmp_path / "docker-bad"
+        bad_stub.write_text("#!/usr/bin/env bash\nprintf '%s\\n' 'sha256:not-a-digest'\n")
+        bad_stub.chmod(0o755)
+        result = subprocess.run(
+            [str(RESOLVE_DIGEST), "ghcr.io/flakolefluk/stratus/operator:sha-test"],
+            env={
+                **os.environ,
+                "STRATUS_DOCKER": str(bad_stub),
+                "STRATUS_DIGEST_ATTEMPTS": "2",
+                "STRATUS_DIGEST_DELAY_SECONDS": "0",
+            },
+            text=True,
+            capture_output=True,
+        )
+        check(result.returncode != 0, "resolve-image-digest should reject an invalid digest")
+        check(result.stdout.strip() == "", "invalid digest should not be printed")
+        check("could not resolve a sha256 digest" in result.stderr, "failure should explain the missing digest")
+
+        result = subprocess.run([str(RESOLVE_DIGEST)], text=True, capture_output=True)
+        check(result.returncode == 2, "resolve-image-digest without a reference should fail with usage")
 
     with tempfile.TemporaryDirectory() as tmp:
         tmp_path = pathlib.Path(tmp)

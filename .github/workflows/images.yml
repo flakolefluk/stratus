@@ -320,7 +320,7 @@ jobs:
             -t "$image:sha-${GITHUB_SHA}" \
             "$image@$amd64" \
             "$image@$arm64"
-          digest="$(docker buildx imagetools inspect --format '{{.Manifest.Digest}}' "$image:sha-${GITHUB_SHA}" | tr -d '\r\n')"
+          digest="$(bash scripts/resolve-image-digest.sh "$image:sha-${GITHUB_SHA}")"
           printf '{"containerimage.digest":"%s"}\n' "$digest" > "dist/build-${{ matrix.name }}.json"
       - name: Sign and verify ${{ matrix.name }} (keyless)
         id: sign
@@ -442,7 +442,7 @@ jobs:
             -t "$image:1.100-trixie" \
             "$image@$amd64" \
             "$image@$arm64"
-          digest="$(docker buildx imagetools inspect --format '{{.Manifest.Digest}}' "$image:1.100-trixie" | tr -d '\r\n')"
+          digest="$(bash scripts/resolve-image-digest.sh "$image:1.100-trixie")"
           printf '{"containerimage.digest":"%s"}\n' "$digest" > dist/build-rust-base.json
       - name: Sign and verify Rust 1.100 base image (keyless)
         id: sign
@@ -561,7 +561,7 @@ jobs:
             -t "$image:${{ matrix.tag }}" \
             "$image@$amd64" \
             "$image@$arm64"
-          digest="$(docker buildx imagetools inspect --format '{{.Manifest.Digest}}' "$image:${{ matrix.tag }}" | tr -d '\r\n')"
+          digest="$(bash scripts/resolve-image-digest.sh "$image:${{ matrix.tag }}")"
           printf '{"containerimage.digest":"%s"}\n' "$digest" > "dist/build-php-${{ matrix.tag }}.json"
       - name: Sign and verify PHP ${{ matrix.tag }} base image (keyless)
         id: sign
@@ -680,7 +680,7 @@ jobs:
             -t "$image:${{ matrix.tag }}" \
             "$image@$amd64" \
             "$image@$arm64"
-          digest="$(docker buildx imagetools inspect --format '{{.Manifest.Digest}}' "$image:${{ matrix.tag }}" | tr -d '\r\n')"
+          digest="$(bash scripts/resolve-image-digest.sh "$image:${{ matrix.tag }}")"
           printf '{"containerimage.digest":"%s"}\n' "$digest" > "dist/build-go-${{ matrix.tag }}.json"
       - name: Sign and verify Go ${{ matrix.tag }} base image (keyless)
         id: sign
