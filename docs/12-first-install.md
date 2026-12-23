@@ -357,6 +357,47 @@ stratus cache-create siren --name siren-cache --external \
   --provider upstash --url 'rediss://:pass@example.upstash.io:6379/0'
 ```
 
+### Gateway rate limits
+
+The gateway enforces a global per-host + client-IP token bucket configured by
+the chart values `gateway.rateLimit.rps` (default `50`) and
+`gateway.rateLimit.burst` (default `100`). Per-environment
+`rateLimitPerSecond` / `rateLimitBurst` (`env-update
+--rate-limit-per-second/--rate-limit-burst`) only **tighten** that ceiling:
+the effective limit is the lower of the two. Raising the per-environment value
+above the gateway global limit has no effect; raise `gateway.rateLimit` at
+install/upgrade time when an environment needs a higher global ceiling.
+
+### Prebuilt images and deploy commands
+
+Platform-built images fall back to the runtime default deploy command
+(migrations) on every deploy. Prebuilt image deploys (`env-create --image` or
+`deploy --image`) are opt-in because their binary layout is unknown: they
+**do not inherit** the runtime default. Set the environment's deploy command
+explicitly (`env-update <env> --deploy-command '...'` or `env-create
+--deploy-command '...'`) when the image needs migrations; doctor and the
+deploy API/CLI return a warning when a prebuilt image has no deploy command.
+
+### External SQS queues
+
+Queue workers can attach to an existing SQS queue instead of the managed
+Valkey queue (Stratus does not provision SQS):
+
+```sh
+stratus queue-create siren --name siren-sqs-worker --environment production \
+  --backend sqs \
+  --queue-url 'https://sqs.us-east-1.amazonaws.com/123456789012/siren-jobs' \
+  --region us-east-1 \
+  --access-key-id "$AWS_ACCESS_KEY_ID" \
+  --secret-access-key "$AWS_SECRET_ACCESS_KEY"
+```
+
+Optional `--endpoint` targets a compatible API such as LocalStack. The
+credentials are stored in the `<queue>-sqs` Secret; the operator injects
+`SQS_QUEUE_URL`, `SQS_REGION`, `QUEUE_BACKEND=sqs`, `AWS_ACCESS_KEY_ID`, and
+`AWS_SECRET_ACCESS_KEY` into the worker Deployment. Queue depth, history,
+autoscaling, and alerts use the SQS API for SQS-backed queues.
+
 ## 8. Verify
 
 ```sh

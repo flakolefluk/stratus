@@ -288,6 +288,7 @@
 | `REDIS_URL` | Managed/external Cache env secret (`services/operator/src/resources.rs`, `apps/control-plane/src/http/handlers/caches.rs`) |
 | `REDIS_HOST`, `REDIS_PORT`, `REDIS_PASSWORD`, `REDIS_DB`, `REDIS_CACHE_DB` | Derived Laravel aliases next to `REDIS_URL`; `REDIS_CACHE_DB=1` for the default DB |
 | `REVERB_*`, `VITE_REVERB_*`, `PUSHER_*` | Managed Reverb attach (`apps/control-plane/src/services/reverb.rs`) |
+| `SQS_QUEUE_URL`, `SQS_REGION`, `QUEUE_BACKEND`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | External SQS queue worker attach (`services/operator/src/resources.rs`, `apps/control-plane/src/http/handlers/queues.rs`); credentials come from `<queue>-sqs` |
 
 External database/cache provider presets (`provider` on create) are stored as
 `spec.externalProvider`: `generic` leaves the URL unchanged; `aws-rds`,

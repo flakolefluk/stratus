@@ -476,10 +476,11 @@ async fn deploy(
         .and_then(serde_json::Value::as_bool)
         .unwrap_or(false);
     let applied_variables = crate::services::environments::variables_from_spec(&spec);
-    let variables = crate::services::config_staging::effective_env(
-        &applied_variables,
-        &crate::services::config_staging::pending(&environment),
-    );
+    let staged = crate::services::config_staging::pending(&environment);
+    let variables = crate::services::config_staging::effective_env(&applied_variables, &staged);
+    let warnings: Vec<String> = prebuilt_deploy_warning(form.image.as_deref(), &staged, &spec)
+        .into_iter()
+        .collect();
     let secrets =
         crate::services::secrets::EnvironmentSecrets::with_client(cluster.client.clone(), cluster.namespace.clone());
     let secret_keys = crate::services::environments::env_from_secret_keys(&secrets, &environment.slug, &spec).await;
@@ -620,10 +621,38 @@ async fn deploy(
             "approval_id": approval.id,
             "approval_digest": approval.digest,
             "approval_expires_at": approval.expires_at,
+            "warnings": warnings,
         }));
     }
 
-    start_deployment(application, environment, deployment_id, form.image, commit).await
+    start_deployment(application, environment, deployment_id, form.image, commit, warnings).await
+}
+
+/// Warn when a prebuilt image is deployed without an explicit deploy command.
+/// Prebuilt images are opt-in because their binary layout is unknown.
+fn prebuilt_deploy_warning(
+    image: Option<&str>,
+    pending: &serde_json::Value,
+    spec: &serde_json::Value,
+) -> Option<String> {
+    let image = image?.trim();
+    if image.is_empty() {
+        return None;
+    }
+    let has_command = match pending.get("deployCommand") {
+        Some(serde_json::Value::String(command)) => !command.trim().is_empty(),
+        Some(serde_json::Value::Null) => false,
+        _ => spec
+            .get("deployCommand")
+            .and_then(serde_json::Value::as_str)
+            .is_some_and(|command| !command.trim().is_empty()),
+    };
+    if has_command {
+        return None;
+    }
+    Some(format!(
+        "Prebuilt image {image} has no deployCommand; migrations will not run before rollout. Set deployCommand on the environment if the app needs migrations."
+    ))
 }
 
 /// Git commit SHAs are 7-40 hex characters.
@@ -644,6 +673,7 @@ async fn start_deployment(
     deployment_id: i64,
     image: Option<String>,
     commit: Option<String>,
+    warnings: Vec<String>,
 ) -> Result<serde_json::Value, Response> {
     // Reload the row: a rollback stages the release's config just before this
     // call, and the release must capture it.
@@ -819,6 +849,7 @@ async fn start_deployment(
         "deployment_id": deployment_id,
         "status": "queued",
         "environment": environment.slug,
+        "warnings": warnings,
     }))
 }
 
@@ -899,7 +930,7 @@ pub async fn approve(Params(deployment): Params<String>) -> Response {
     )
     .await;
 
-    match start_deployment(application, environment, deployment.id, image, commit).await {
+    match start_deployment(application, environment, deployment.id, image, commit, Vec::new()).await {
         Ok(body) => Json(body).into_response(),
         Err(response) => response,
     }
@@ -1011,6 +1042,23 @@ mod tests {
         assert!(!valid_commit("ad74f5"));
         assert!(!valid_commit("zad74f58"));
         assert!(!valid_commit(""));
+    }
+
+    #[test]
+    fn prebuilt_deploy_warns_without_an_explicit_command() {
+        let spec = json!({});
+        let pending = json!({});
+        assert!(prebuilt_deploy_warning(Some("registry/siren:1"), &pending, &spec).is_some());
+        assert!(prebuilt_deploy_warning(None, &pending, &spec).is_none());
+
+        let with_command = json!({ "deployCommand": "/usr/local/bin/siren migrate --force" });
+        assert!(prebuilt_deploy_warning(Some("registry/siren:1"), &pending, &with_command).is_none());
+
+        let staged = json!({ "deployCommand": "php artisan migrate --force" });
+        assert!(prebuilt_deploy_warning(Some("registry/siren:1"), &staged, &spec).is_none());
+
+        let cleared = json!({ "deployCommand": null });
+        assert!(prebuilt_deploy_warning(Some("registry/siren:1"), &cleared, &with_command).is_some());
     }
 
     #[test]

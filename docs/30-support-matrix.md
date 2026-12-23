@@ -27,9 +27,10 @@ build commands, ports, health checks, and env injection.
 | Environments, replicas, autoscale, awake windows, pause/maintenance | done | |
 | Previews + DB branching | done | GitHub/GitLab/Bitbucket webhooks |
 | Postgres (CNPG), MySQL, Valkey, queues, buckets, Reverb | done | CNPG/MySQL install paths verified |
+| External SQS queues | done | `queue-create --backend sqs --queue-url ... --region ... [--endpoint ...] --access-key-id ... --secret-access-key ...` (or API/MCP equivalent) attaches workers to an existing SQS queue without provisioning; operator injects `SQS_QUEUE_URL`, `SQS_REGION`, `QUEUE_BACKEND=sqs`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` from `<queue>-sqs`; depth/scale hints use SQS `GetQueueAttributes` |
 | Backups/restore/verify/clone/schedules, PITR, read replicas | done | |
 | Domains, TLS (local CA/ACME), HTTP/3? | done (no HTTP/3) | ACME chart issuer |
-| Routes, auth, rate limits, cache, gzip, security headers | done | |
+| Routes, auth, rate limits, cache, gzip, security headers | done | gateway global per-host/client limit (`gateway.rateLimit.rps`/`burst`) is a ceiling; per-environment limits only tighten it |
 | Metrics, logs, route traffic, wake history | done | Prometheus endpoint |
 | Capacity planning for apps/environments/previews | done | `scripts/capacity-plan.py`, `docs/35` |
 | Audit, audit webhooks, retention | done | integrity checkpoints |

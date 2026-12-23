@@ -3,6 +3,8 @@
 //! The operator turns a `Preview` into a derived `Environment`; the control
 //! plane only owns the request-shaped object.
 
+use std::collections::BTreeSet;
+
 use kube::api::{Api, ApiResource, DeleteParams, DynamicObject, Patch, PatchParams};
 use laravel::prelude::*;
 use serde_json::json;
@@ -313,15 +315,24 @@ pub async fn sync_comment(preview: &Preview) {
 pub async fn delete_preview(application: &Application, preview: Preview) -> Result<(), String> {
     let name = stratus_domain::preview::environment_name(&application.slug, preview.pull_request as u64);
     let _ = crate::services::preview_build::cancel_for_environment(preview.environment_id).await;
+    let mut hosts = vec![preview.host.clone()];
 
     if let Ok(scope) = crate::services::clusters::ResourceScope::for_application(application).await {
         let target = scope.previews();
-        if let Ok(Some(spec)) = target.spec(&name).await
-            && let Some(branch_url) = spec.pointer("/env/DATABASE_URL").and_then(serde_json::Value::as_str)
-            && BranchUrl::parse(branch_url).is_some_and(|url| is_branch_database(&url.database))
-        {
-            let branches = scope.preview_branches();
-            let _ = branches.drop_branch(&name, branch_url).await;
+        if let Ok(Some(spec)) = target.spec(&name).await {
+            if let Some(list) = spec.get("hosts").and_then(serde_json::Value::as_array) {
+                hosts.extend(
+                    list.iter()
+                        .filter_map(serde_json::Value::as_str)
+                        .map(ToString::to_string),
+                );
+            }
+            if let Some(branch_url) = spec.pointer("/env/DATABASE_URL").and_then(serde_json::Value::as_str)
+                && BranchUrl::parse(branch_url).is_some_and(|url| is_branch_database(&url.database))
+            {
+                let branches = scope.preview_branches();
+                let _ = branches.drop_branch(&name, branch_url).await;
+            }
         }
 
         target.delete(&name).await?;
@@ -339,6 +350,17 @@ pub async fn delete_preview(application: &Application, preview: Preview) -> Resu
         .map_err(|error| error.to_string())?
     {
         environment.delete().await.map_err(|error| error.to_string())?;
+    }
+
+    let mut seen = BTreeSet::new();
+    for hostname in hosts {
+        let hostname = hostname.trim().trim_end_matches('.').to_ascii_lowercase();
+        if hostname.is_empty() || !seen.insert(hostname.clone()) {
+            continue;
+        }
+        if let Err(error) = crate::services::certificates::remove(&hostname).await {
+            tracing::warn!(%error, %hostname, "certificate removal failed");
+        }
     }
 
     notifications::event(

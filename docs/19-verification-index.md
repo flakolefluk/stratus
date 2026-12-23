@@ -521,6 +521,7 @@
 | 894 | Additional external provider presets (2026-12-23) | 16760 |
 | 895 | Local dev stack refresh to v0.4.0 (2026-12-23) | 16783 |
 | 896 | Fix provider alias test after memorystore preset (2026-12-23) | 16797 |
+| 897 | Siren validation feedback: rate-limit ceiling, prebuilt warning, cert cleanup, SQS docs (2026-12-23) | 16802 |
 
 The handoff and live state are in `docs/08-current-state.md`; the fleet
 runbook is `docs/14-agent-fleet-operations.md` and the failure-recovery runbook

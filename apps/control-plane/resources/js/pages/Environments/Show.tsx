@@ -864,7 +864,10 @@ export default function EnvironmentShow({
                                         <option value="false">disabled</option>
                                     </Select>
                                 </Field>
-                                <Field label="Rate limit (req/s)">
+                                <Field
+                                    label="Rate limit (req/s)"
+                                    help="Only tightens the gateway global ceiling; raising it above gateway.rateLimit has no effect."
+                                >
                                     <Input
                                         type="number"
                                         name="rate_limit_per_second"
@@ -872,7 +875,10 @@ export default function EnvironmentShow({
                                         defaultValue={spec.rateLimitPerSecond ?? 0}
                                     />
                                 </Field>
-                                <Field label="Rate burst">
+                                <Field
+                                    label="Rate burst"
+                                    help="Only tightens the gateway global burst ceiling."
+                                >
                                     <Input
                                         type="number"
                                         name="rate_limit_burst"

@@ -272,6 +272,7 @@ stratus database-backup-delete siren-db <backup>
 stratus database-delete <database>
 stratus queues <application>
 stratus queue-create <application> --name siren-worker --environment staging --min-workers 1 --max-workers 3 --alert-depth 100 [--idempotency-key KEY]
+stratus queue-create siren --name siren-sqs --environment production --backend sqs --queue-url https://sqs.us-east-1.amazonaws.com/123456789012/siren-jobs --region us-east-1 --access-key-id "$AWS_ACCESS_KEY_ID" --secret-access-key "$AWS_SECRET_ACCESS_KEY"
 stratus queue-delete <queue>
 stratus metrics
 stratus audit --limit 50

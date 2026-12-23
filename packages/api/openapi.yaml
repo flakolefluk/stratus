@@ -4332,13 +4332,39 @@ paths:
                 min_workers:
                   type: integer
                   default: 1
+                alert_depth:
+                  type: integer
+                  description: Alert when backlog depth reaches this value (0 disables).
+                fifo:
+                  type: boolean
+                keep_awake:
+                  type: boolean
                 command:
                   type: array
                   items:
                     type: string
+                backend:
+                  type: string
+                  enum: [redis, sqs]
+                  default: redis
+                  description: Backlog backend. `sqs` attaches workers to an existing SQS queue; Stratus does not provision SQS.
+                queue_url:
+                  type: string
+                  description: SQS queue URL (required when backend is sqs).
+                region:
+                  type: string
+                  description: AWS region of the SQS queue (required when backend is sqs).
+                endpoint:
+                  type: string
+                  description: Override the SQS API endpoint (for example LocalStack).
+                access_key_id:
+                  type: string
+                  description: AWS access key ID stored in `<queue>-sqs` (required when backend is sqs).
+                secret_access_key:
+                  type: string
+                  description: AWS secret access key stored in `<queue>-sqs` (write-only; required when backend is sqs).
       responses:
         "200":
-          description: Created
           description: Created
           content:
             application/json:
@@ -8895,7 +8921,7 @@ components:
             type: string
         deploy_command:
           type: string
-          description: One-shot command run before the new image takes traffic
+          description: One-shot command run before the new image takes traffic. Prebuilt image deploys require an explicit command; runtime defaults apply only to platform-built images.
         require_approval:
           type: boolean
           description: Hold deployments until an approver releases them
@@ -8979,7 +9005,15 @@ components:
             type: string
         deploy_command:
           type: string
-          description: One-shot command run before the new image takes traffic
+          description: One-shot command run before the new image takes traffic. Prebuilt image deploys require an explicit command; runtime defaults apply only to platform-built images.
+        rate_limit_per_second:
+          type: integer
+          minimum: 0
+          description: Per-environment requests per second (0 clears). This bucket only tightens the gateway global per-host/client limit; raising it above the global ceiling has no effect.
+        rate_limit_burst:
+          type: integer
+          minimum: 0
+          description: Per-environment token bucket burst (0 clears). This bucket only tightens the gateway global per-host/client limit.
         require_approval:
           type: boolean
           description: Hold deployments until an approver releases them
@@ -9487,7 +9521,7 @@ components:
       properties:
         image:
           type: string
-          description: Deploy an existing image instead of building one.
+          description: Deploy an existing image instead of building one. Prebuilt images do not inherit the runtime deploy command; set deployCommand on the environment first if the app needs migrations.
         commit:
           type: string
           minLength: 7
@@ -11568,6 +11602,11 @@ components:
           type: [string, "null"]
         status:
           type: [string, "null"]
+        warnings:
+          type: array
+          items:
+            type: string
+          description: Non-fatal advisories about the queued deployment (for example a prebuilt image with no deployCommand).
     Approval:
       type: object
       required: [id, kind, subject, digest, summary, status, requested_by, expires_at, created_at, updated_at]

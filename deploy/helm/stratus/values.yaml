@@ -264,6 +264,8 @@ gateway:
         # route53 only.
         region: us-east-1
   rateLimit:
+    # Global per-host + client-IP token bucket. Per-environment rate limits
+    # only tighten this ceiling; raise these values to allow higher limits.
     rps: 50
     burst: 100
   cache:

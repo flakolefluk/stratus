@@ -339,6 +339,7 @@ Object storage is always external (S3/R2) in v0.1.
 | `ingress.host` | `console.apps.example.com` | Console hostname |
 | `ingress.clusterIssuer` | `""` | ClusterIssuer for console TLS; falls back to `gateway.tls.certManagerIssuer`, the chart ACME issuer, then a self-signed Issuer |
 | `gateway.service.type` | `ClusterIP` | Gateway Service type; use `LoadBalancer`/`NodePort` with `gateway.edgeRouting.enabled=false` for a direct cloud LB/external proxy |
+| `gateway.rateLimit.rps` / `gateway.rateLimit.burst` | `50` / `100` | Gateway global per-host + client-IP token bucket; a hard ceiling that per-environment limits can only tighten |
 | `gateway.edgeRouting.enabled` | `true` | Render Traefik HTTP catch-all and TLS passthrough catch-all to the gateway when `ingress.enabled` is true |
 | `gateway.edgeRouting.httpEntryPoint` | `web` | Traefik HTTP entrypoint for the gateway catch-all |
 | `gateway.edgeRouting.httpsEntryPoint` | `websecure` | Traefik HTTPS entrypoint for TLS passthrough |

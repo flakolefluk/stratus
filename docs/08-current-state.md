@@ -1,10 +1,10 @@
 # Current state and session handoff
 
-> Snapshot: **2026-12-23** (loop 896). Local kind + live Hetzner host validation environment.
+> Snapshot: **2026-12-23** (loop 897). Local kind + live Hetzner host validation environment.
 > This file is the source of truth for resuming work after a context
 > compaction or a machine restart.
 >
-> **Compaction handoff:** no in-flight work; tree clean after the loop-896
+> **Compaction handoff:** no in-flight work; tree clean after the loop-897
 > commit. **Unblocked owner-requested work is complete:** loop 896 fixed the
 > cache provider alias test after `memorystore` became a valid preset; loop 894 added
 > Azure Flexible Server / GCP Cloud SQL / DigitalOcean database presets and
@@ -25,7 +25,10 @@
 > `gcp-cloud-sql`/`digitalocean` and `generic`/`aws-elasticache`/`upstash`/
 > `azure-redis`/`gcp-memorystore`/`digitalocean`) with TLS defaults,
 > API/CLI/MCP/CRD/Terraform/dashboard support, tests, docs, and live
-> verification. Docs sync is complete.
+> verification. **Siren validation feedback (loop 897):** documented gateway
+> global rate-limit ceiling vs per-env tightening, added prebuilt-image deploy
+> warnings/API `warnings`/CLI output, fixed environment/preview certificate
+> cleanup, and documented external SQS queue workers. Docs sync is complete.
 > **`v0.4.0` is released** (tag `v0.4.0` on `d1753a01`, Release workflow
 > `51160932887`; `stratus-acceptance` chart `0.4.0` revision 18; backups
 > `/root/stratus-backup-20261222T202414Z.sql`,
@@ -34,7 +37,7 @@
 > page) at `https://production.apps.49-12-105-22.sslip.io`; preview comment
 > flow verified; Siren repo loop harness at `../laravel-rust` commit `2343833`
 > (not touched this pass).
-> **Verification:** domain tests **78**, control-plane tests **425**,
+> **Verification:** domain tests **78**, control-plane tests **426**,
 > operator/CLI/MCP `cargo check`, domain/control-plane/operator clippy,
 > `cargo fmt --check`, `packages/terraform-provider` `go test ./...`/`go vet`/
 > `gofmt -l`, dashboard `npm run types:check`/`npm run build`,
@@ -72,6 +75,11 @@
   TLS, processed queue + scheduler, redeployed `realhost-v2`, rolled back to
   release 1, created/deleted a branch-DB preview (`preview-v1`), and woke from
   scale-to-zero in 12s. Cleaned up app, resources, server, and firewall.
+- **Loop 897 — Siren validation feedback:** rate-limit docs/UX clarified
+  (global ceiling; env-only tightening), prebuilt deploy warnings added across
+  API/CLI/OpenAPI/doctor/docs, environment/preview certificate cleanup fixed
+  and live-verified, SQS queue worker docs added (README/docs/12/16/17/30/CLI/
+  OpenAPI); control-plane tests **426 passed**.
 - **Loop 896 — provider alias test fix:** updated control-plane cache handler test to use `oracle-cache` as unknown and cover Azure Cache for Redis/`memorystore` aliases; control-plane lib tests **425 passed**.
 - **Loop 895 — local dev refresh:** rebuilt `/tmp/stratus-control-plane` and
   `/tmp/stratus-operator` from main with a throwaway target dir, restarted

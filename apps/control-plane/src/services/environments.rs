@@ -3,7 +3,7 @@
 //! The control plane owns the request-shaped object; the operator turns it into
 //! a Deployment and Service.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use k8s_openapi::api::apps::v1::Deployment as K8sDeployment;
@@ -484,12 +484,25 @@ impl EnvironmentTarget {
             return Ok(());
         }
 
+        let hosts = self.hosts(name).await.unwrap_or_default();
+
         environments
             .delete(name, &DeleteParams::default())
             .await
             .map_err(|error| error.to_string())?;
 
         audit::record("environment.deleted", "environment", name, json!({})).await;
+
+        let mut seen = BTreeSet::new();
+        for host in hosts {
+            let host = host.trim().trim_end_matches('.').to_ascii_lowercase();
+            if host.is_empty() || !seen.insert(host.clone()) {
+                continue;
+            }
+            if let Err(error) = crate::services::certificates::remove(&host).await {
+                tracing::warn!(%error, %host, "certificate removal failed");
+            }
+        }
 
         Ok(())
     }

@@ -235,6 +235,8 @@ async fn main() -> anyhow::Result<()> {
         .and_then(|value| value.parse::<f64>().ok())
         .unwrap_or(100.0)
         .max(1.0);
+    // Global per-host + client-IP ceiling. Per-environment limits below only
+    // tighten this bucket; they cannot raise an environment above it.
     let limiter = (per_second > 0.0).then(|| Arc::new(RateLimiter::new(per_second, burst)));
     if limiter.is_some() {
         info!(per_second, burst, "gateway rate limiting enabled");
@@ -587,6 +589,8 @@ async fn route_request(State(state): State<AppState>, request: Request) -> Respo
         return response;
     }
 
+    // Per-environment limiter: secondary to the global ceiling above, so the
+    // effective rate is min(global, target).
     if let Some((per_second, burst)) = target.rate_limit {
         let key = format!("{}:{per_second}:{burst}", target.environment);
         let limiter = {

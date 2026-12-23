@@ -469,7 +469,7 @@ enum Command {
     Deploy {
         /// Environment slug; falls back to `env` in `.stratus`.
         environment: Option<String>,
-        /// Deploy an existing image instead of building one.
+        /// Deploy an existing image instead of building one (prebuilt images do not inherit the runtime deploy command; set one with `env-update --deploy-command`).
         #[arg(long)]
         image: Option<String>,
         /// Build this commit instead of the branch head.
@@ -1437,6 +1437,7 @@ enum Command {
         branch: String,
         #[arg(long)]
         host: Option<String>,
+        /// Prebuilt image to deploy (does not inherit the runtime deploy command; set --deploy-command if migrations are needed).
         #[arg(long)]
         image: Option<String>,
         /// Managed resource to link, repeatable: --resource siren-db
@@ -1448,7 +1449,7 @@ enum Command {
         /// Scheduler command, split on whitespace.
         #[arg(long)]
         scheduler_command: Option<String>,
-        /// One-shot command run before the new image takes traffic.
+        /// One-shot command run before the new image takes traffic (required for prebuilt images that need migrations).
         #[arg(long)]
         deploy_command: Option<String>,
         /// One-shot command run after the new image is live.
@@ -2268,10 +2269,10 @@ enum Command {
         /// Maximum request body bytes (0 clears).
         #[arg(long)]
         max_body_bytes: Option<u64>,
-        /// Per-environment requests per second (0 clears).
+        /// Per-environment requests per second (0 clears); tightens the gateway global ceiling, never raises it.
         #[arg(long)]
         rate_limit_per_second: Option<u32>,
-        /// Per-environment token bucket burst.
+        /// Per-environment token bucket burst; only tightens the gateway global ceiling.
         #[arg(long)]
         rate_limit_burst: Option<u32>,
         /// Redirect plain HTTP to HTTPS.
@@ -3065,6 +3066,8 @@ struct DeployResponse {
     approval_digest: Option<String>,
     #[serde(default)]
     approval_expires_at: Option<String>,
+    #[serde(default)]
+    warnings: Vec<String>,
 }
 
 #[tokio::main]
@@ -4411,6 +4414,9 @@ async fn run(cli: Cli, client: Client, config: &RepoConfig) -> anyhow::Result<()
                     )
                     .await?;
                 println!("deployment {} {}", response.deployment_id, response.status);
+                for warning in &response.warnings {
+                    println!("warning: {warning}");
+                }
 
                 if !no_wait {
                     follow_deployment(&client, &environment.slug, response.deployment_id, cli.json).await?;
@@ -4445,6 +4451,9 @@ async fn run(cli: Cli, client: Client, config: &RepoConfig) -> anyhow::Result<()
                 println!("{}", serde_json::to_string_pretty(&response)?);
             } else {
                 println!("deployment {} {}", response.deployment_id, response.status);
+                for warning in &response.warnings {
+                    println!("warning: {warning}");
+                }
             }
 
             if response.status == "awaiting_approval" {

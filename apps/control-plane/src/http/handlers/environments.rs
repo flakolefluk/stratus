@@ -2804,6 +2804,18 @@ pub async fn destroy(environment: Environment) -> Response {
         let _ = store.delete(&name).await;
     }
 
+    if let Ok(domains) = Domain::query()
+        .filter(Domain::environment_id.eq(environment.id))
+        .get()
+        .await
+    {
+        for domain in domains {
+            if let Err(error) = crate::services::certificates::remove(&domain.hostname).await {
+                tracing::warn!(%error, hostname = %domain.hostname, "certificate removal failed");
+            }
+        }
+    }
+
     // The Reverb CR is not owned by the Environment, so delete it explicitly.
     // The hourly orphan sweep catches anything left behind by a failed call.
     let _ = crate::services::reverb::remove_for(&environment).await;

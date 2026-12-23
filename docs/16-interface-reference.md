@@ -1370,3 +1370,15 @@ Rust/TS clients.
 | Webhooks | `org-webhook-test`, `notification-deliveries` |
 | Agent setup | `mcp-config`, `usage-api-spikes`, `doctor` |
 
+## Queue backends
+
+Queue workers default to the environment's managed Valkey/Redis backend. The
+queue-create API (`POST /applications/{application}/queues`, CLI `queue-create`,
+MCP `create_queue`) also accepts an external SQS backend: `backend: "sqs"`,
+`queue_url`, `region`, optional `endpoint`, `access_key_id`, and
+`secret_access_key`. Stratus does not provision SQS; it stores the credentials
+in `<queue>-sqs` and the operator injects `SQS_QUEUE_URL`, `SQS_REGION`,
+`QUEUE_BACKEND=sqs`, `AWS_ACCESS_KEY_ID`, and `AWS_SECRET_ACCESS_KEY` into the
+worker Deployment. Depth, history, autoscaling, and alerts read SQS queue
+attributes (`GetQueueAttributes`) for SQS-backed queues.
+

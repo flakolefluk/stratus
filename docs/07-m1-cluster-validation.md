@@ -16798,3 +16798,42 @@ temporary server `stratus-v040-probe` and firewall deleted; only
 
 - **Finding:** CI run `51346750579` failed `http::handlers::caches::tests::provider_presets_validate_cache_tls` because `memorystore` became a valid alias for `gcp-memorystore`, while the handler test still expected it to be rejected as unknown.
 - **Fix:** updated the handler test to use `oracle-cache` as the unknown provider and added Azure Cache for Redis (`rediss://` accepted, `redis://` rejected) and `memorystore` alias coverage. `cargo fmt --check` and local control-plane lib tests **425 passed**.
+
+## Siren validation feedback: rate-limit ceiling, prebuilt deploy warning, cert cleanup, SQS docs (2026-12-23, loop 897)
+
+- **Gateway rate limits (intentional):** the global per-host + client-IP bucket
+  (`gateway.rateLimit.rps`/`burst`, default 50/100) is a hard platform ceiling;
+  per-environment `rateLimitPerSecond`/`rateLimitBurst` only tighten it (the
+  effective limit is `min(global, env)`). Raising an env above the global
+  ceiling has no effect. Documented in OpenAPI (`UpdateEnvironment` also gained
+  the previously missing rate-limit fields), CLI/MCP help, dashboard field
+  hints, docs/12/17/30, README, chart values/README, and gateway code comments.
+  No precedence change.
+- **Prebuilt images (intentional opt-in):** prebuilt image deploys do not
+  inherit the runtime default `deployCommand` because their binary layout is
+  unknown; platform-built images still fall back to the runtime default. Added
+  a deploy-time warning: `DeployAccepted`/awaiting-approval responses now carry
+  `warnings` (for example a prebuilt image with no deployed or staged
+  `deployCommand`), and CLI `deploy`/`ship` print warnings. Doctor's existing
+  `prebuilt_deploy_command` warning remains; OpenAPI, CLI help, and docs/12
+  explain setting `--deploy-command`.
+- **Certificate cleanup (bug fixed):** deleting an Environment CR now removes
+  each host's cert-manager Certificate first and then its target Secret via
+  `certificates::remove` (`EnvironmentTarget::delete` captures CR hosts before
+  deletion). Direct environment deletion also cleans Domain-row hosts; preview
+  deletion cleans the preview host + Preview CR hosts; application cascade
+  continues cleaning domains, and now CR hosts/preview hosts too.
+- **SQS documentation gap:** documented external SQS queue workers in README,
+  docs/12, docs/17 (injected `SQS_QUEUE_URL`, `SQS_REGION`, `QUEUE_BACKEND`,
+  `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`), docs/30, docs/16, CLI README,
+  and the OpenAPI `createQueue` schema (`backend`, `queue_url`, `region`,
+  `endpoint`, `access_key_id`, `secret_access_key`, plus `alert_depth`, `fifo`,
+  `keep_awake`). No queue behavior changes; credentials live in `<queue>-sqs`
+  and SQS is never provisioned.
+- **Verification:** control-plane lib tests **426 passed** (including
+  `prebuilt_deploy_warns_without_an_explicit_command`), `cargo fmt --check`,
+  dashboard `npm run types:check`/`npm run build`, OpenAPI YAML parse; live
+  local API deploy of a prebuilt image returned the warning; local kind env
+  delete removed a dummy cert-manager Certificate
+  `stratus-cert-loop897-apps-siren-local` and its target Secret; throwaway app,
+  CRs, certs, and deployments cleaned up; `make docs-check`, `git diff --check`.
