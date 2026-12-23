@@ -47,6 +47,7 @@ type databaseModel struct {
 	PoolSize          types.Int64  `tfsdk:"pool_size"`
 	ReadReplicas      types.Int64  `tfsdk:"read_replicas"`
 	External          types.Bool   `tfsdk:"external"`
+	ExternalProvider  types.String `tfsdk:"external_provider"`
 	URL               types.String `tfsdk:"url"`
 	Host              types.String `tfsdk:"host"`
 	Port              types.Int64  `tfsdk:"port"`
@@ -135,6 +136,12 @@ func (r *databaseResource) Schema(_ context.Context, _ resource.SchemaRequest, r
 					boolplanmodifier.RequiresReplace(),
 				},
 			},
+			"external_provider": schema.StringAttribute{
+				Description:   "External database provider preset (`generic`, `aws-rds`, `aws-aurora`, `neon`, or `planetscale`).",
+				Optional:      true,
+				Computed:      true,
+				PlanModifiers: replace,
+			},
 			"url": schema.StringAttribute{
 				Description:   "Connection URL for an external database (`postgres://` or `mysql://`). Write-only.",
 				Optional:      true,
@@ -203,6 +210,7 @@ func (r *databaseResource) Create(ctx context.Context, req resource.CreateReques
 		ReadReplicas:      int64Pointer(plan.ReadReplicas),
 		External:          boolPointer(plan.External),
 		URL:               stringPointer(plan.URL),
+		Provider:          stringPointer(plan.ExternalProvider),
 	}
 
 	database, err := r.client.CreateDatabase(ctx, plan.Application.ValueString(), input)
@@ -315,6 +323,7 @@ func applyDatabase(ctx context.Context, database *client.Database, model *databa
 	model.Version = types.StringValue(spec.Version)
 	model.StorageGb = types.Int64Value(spec.StorageGb)
 	model.External = types.BoolValue(spec.External)
+	model.ExternalProvider = stringValue(spec.ExternalProvider)
 	model.Retention = int64Value(spec.Retention)
 	model.BackupSchedule = stringValue(spec.BackupSchedule)
 	model.SleepAfterSeconds = int64Value(spec.SleepAfterSeconds)

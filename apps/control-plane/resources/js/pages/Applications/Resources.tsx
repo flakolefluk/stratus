@@ -9,6 +9,7 @@ import {
     PageHeader,
     Panel,
     PanelHeader,
+    Select,
     StatusBadge,
 } from '../../components/ui';
 
@@ -23,7 +24,8 @@ function details(resource: Resource): string {
 
     if (spec.engine) {
         if (spec.external) {
-            return `external ${spec.engine} · ${spec.externalHost ?? '?'}:${spec.externalPort ?? '?'}${
+            const provider = spec.externalProvider ? ` (${spec.externalProvider})` : '';
+            return `external ${spec.engine}${provider} · ${spec.externalHost ?? '?'}:${spec.externalPort ?? '?'}${
                 spec.paused ? ' · paused' : ''
             }`;
         }
@@ -33,7 +35,8 @@ function details(resource: Resource): string {
     }
 
     if (spec.external) {
-        return `external redis · ${spec.externalHost ?? '?'}:${spec.externalPort ?? '?'}${
+        const provider = spec.externalProvider ? ` (${spec.externalProvider})` : '';
+        return `external redis${provider} · ${spec.externalHost ?? '?'}:${spec.externalPort ?? '?'}${
             spec.paused ? ' · paused' : ''
         }`;
     }
@@ -287,6 +290,15 @@ export default function ApplicationResources({
                                         required
                                     />
                                 </Field>
+                                <Field label="Provider" className="w-44">
+                                    <Select name="provider" defaultValue="generic">
+                                        <option value="generic">Generic</option>
+                                        <option value="aws-rds">AWS RDS</option>
+                                        <option value="aws-aurora">AWS Aurora</option>
+                                        <option value="neon">Neon</option>
+                                        <option value="planetscale">PlanetScale</option>
+                                    </Select>
+                                </Field>
                                 <Field
                                     label="Connection URL"
                                     className="min-w-[260px] flex-[2]"
@@ -367,6 +379,13 @@ export default function ApplicationResources({
                                         placeholder="shared-cache"
                                         required
                                     />
+                                </Field>
+                                <Field label="Provider" className="w-44">
+                                    <Select name="provider" defaultValue="generic">
+                                        <option value="generic">Generic</option>
+                                        <option value="aws-elasticache">AWS ElastiCache</option>
+                                        <option value="upstash">Upstash</option>
+                                    </Select>
                                 </Field>
                                 <Field
                                     label="Connection URL"

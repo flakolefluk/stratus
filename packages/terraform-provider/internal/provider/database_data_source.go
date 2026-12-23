@@ -29,6 +29,7 @@ type databaseDataSourceModel struct {
 	Engine            types.String `tfsdk:"engine"`
 	Version           types.String `tfsdk:"version"`
 	External          types.Bool   `tfsdk:"external"`
+	ExternalProvider  types.String `tfsdk:"external_provider"`
 	StorageGB         types.Int64  `tfsdk:"storage_gb"`
 	Extensions        types.List   `tfsdk:"extensions"`
 	Retention         types.Int64  `tfsdk:"retention"`
@@ -55,6 +56,7 @@ func (d *databaseDataSource) Schema(_ context.Context, _ datasource.SchemaReques
 			"engine":              schema.StringAttribute{Computed: true},
 			"version":             schema.StringAttribute{Computed: true},
 			"external":            schema.BoolAttribute{Computed: true},
+			"external_provider":   schema.StringAttribute{Computed: true},
 			"storage_gb":          schema.Int64Attribute{Computed: true},
 			"extensions":          schema.ListAttribute{ElementType: types.StringType, Computed: true},
 			"retention":           schema.Int64Attribute{Computed: true},
@@ -101,6 +103,7 @@ func (d *databaseDataSource) Read(ctx context.Context, req datasource.ReadReques
 	config.Engine = types.StringValue(database.Spec.Engine)
 	config.Version = types.StringValue(database.Spec.Version)
 	config.External = types.BoolValue(database.Spec.External)
+	config.ExternalProvider = stringValue(database.Spec.ExternalProvider)
 	config.StorageGB = types.Int64Value(database.Spec.StorageGb)
 	extensions, diags := types.ListValueFrom(ctx, types.StringType, database.Spec.Extensions)
 	resp.Diagnostics.Append(diags...)

@@ -63,18 +63,20 @@ resource "stratus_reverb" "probe" {
 }
 
 resource "stratus_database" "probe" {
-  application = stratus_application.probe.slug
-  name        = "tfprobe-db"
-  external    = true
-  url         = "postgres://probe:probe@127.0.0.1:5432/probe"
+  application       = stratus_application.probe.slug
+  name              = "tfprobe-db"
+  external          = true
+  external_provider = "neon"
+  url               = "postgres://probe:probe@127.0.0.1:5432/probe"
 }
 
 resource "stratus_cache" "probe" {
-  application     = stratus_application.probe.slug
-  name            = "tfprobe-cache"
-  external        = true
-  url             = "redis://127.0.0.1:6379"
-  eviction_policy = %q
+  application       = stratus_application.probe.slug
+  name              = "tfprobe-cache"
+  external          = true
+  external_provider = "aws-elasticache"
+  url               = "redis://127.0.0.1:6379"
+  eviction_policy   = %q
 }
 
 resource "stratus_queue" "probe" {
@@ -228,8 +230,10 @@ resource "stratus_organization_secret" "probe" {
 					resource.TestCheckResourceAttr("stratus_reverb.probe", "replicas", "1"),
 					resource.TestCheckResourceAttrSet("stratus_reverb.probe", "host"),
 					resource.TestCheckResourceAttr("stratus_database.probe", "version", "external"),
+					resource.TestCheckResourceAttr("stratus_database.probe", "external_provider", "neon"),
 					resource.TestCheckResourceAttr("stratus_database.probe", "host", "127.0.0.1"),
 					resource.TestCheckResourceAttr("stratus_database.probe", "port", "5432"),
+					resource.TestCheckResourceAttr("stratus_cache.probe", "external_provider", "aws-elasticache"),
 					resource.TestCheckResourceAttr("stratus_cache.probe", "host", "127.0.0.1"),
 					resource.TestCheckResourceAttr("stratus_cache.probe", "port", "6379"),
 					resource.TestCheckResourceAttr("stratus_bucket.probe", "region", "us-east-1"),
@@ -267,7 +271,9 @@ resource "stratus_organization_secret" "probe" {
 					resource.TestCheckResourceAttr("data.stratus_preview.probe", "pull_request", "99"),
 					resource.TestCheckResourceAttr("data.stratus_preview.probe", "host", "pr-99.two.local"),
 					resource.TestCheckResourceAttr("data.stratus_database.probe", "version", "external"),
+					resource.TestCheckResourceAttr("data.stratus_database.probe", "external_provider", "neon"),
 					resource.TestCheckResourceAttr("data.stratus_database.probe", "host", "127.0.0.1"),
+					resource.TestCheckResourceAttr("data.stratus_cache.probe", "external_provider", "aws-elasticache"),
 					resource.TestCheckResourceAttr("data.stratus_cache.probe", "eviction_policy", "allkeys-lru"),
 					resource.TestCheckResourceAttr("data.stratus_cache.probe", "port", "6379"),
 					resource.TestCheckResourceAttr("data.stratus_queue.probe", "queue_name", "default"),

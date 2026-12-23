@@ -223,3 +223,47 @@ func TestManagedResourcePaths(t *testing.T) {
 		}
 	}
 }
+
+func TestManagedResourceProviderInputs(t *testing.T) {
+	var bodies []map[string]any
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			t.Fatalf("method = %s", r.Method)
+		}
+		var body map[string]any
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			t.Fatalf("decode body: %v", err)
+		}
+		bodies = append(bodies, body)
+		w.Header().Set("Content-Type", "application/json")
+		provider, _ := body["provider"].(string)
+		switch r.URL.Path {
+		case "/api/applications/probe/databases":
+			_ = json.NewEncoder(w).Encode(Database{Name: "probe-db", Spec: DatabaseSpec{Application: "probe", Engine: "postgres", Version: "external", External: true, ExternalProvider: &provider}})
+		case "/api/applications/probe/caches":
+			_ = json.NewEncoder(w).Encode(Cache{Name: "probe-cache", Spec: CacheSpec{Application: "probe", EvictionPolicy: "allkeys-lru", External: true, ExternalProvider: &provider}})
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer server.Close()
+
+	api := New(server.URL, "token")
+	ctx := context.Background()
+	external := true
+	databaseURL := "postgres://probe:probe@127.0.0.1:5432/probe"
+	neon := "neon"
+	database, err := api.CreateDatabase(ctx, "probe", CreateDatabaseInput{Name: "probe-db", External: &external, URL: &databaseURL, Provider: &neon})
+	if err != nil || database == nil || database.Spec.ExternalProvider == nil || *database.Spec.ExternalProvider != "neon" {
+		t.Fatalf("database = %+v, %v", database, err)
+	}
+	cacheURL := "rediss://:pw@cache.example.test:6379/0"
+	upstash := "upstash"
+	cache, err := api.CreateCache(ctx, "probe", CreateCacheInput{Name: "probe-cache", External: &external, URL: &cacheURL, Provider: &upstash})
+	if err != nil || cache == nil || cache.Spec.ExternalProvider == nil || *cache.Spec.ExternalProvider != "upstash" {
+		t.Fatalf("cache = %+v, %v", cache, err)
+	}
+	if len(bodies) != 2 || bodies[0]["provider"] != "neon" || bodies[1]["provider"] != "upstash" {
+		t.Fatalf("bodies = %#v", bodies)
+	}
+}

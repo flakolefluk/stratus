@@ -107,8 +107,10 @@ export default function CacheShow({
                         <p className="ui-eyebrow">External cache</p>
                         <h1 className="ui-title">{resource.name}</h1>
                         <p className="ui-subtitle">
-                            external redis · {spec.externalHost ?? '?'}:
-                            {spec.externalPort ?? '?'} · {status?.ready ? 'ready' : 'attached'}
+                            external redis
+                            {spec.externalProvider ? ` (${spec.externalProvider})` : ''} ·{' '}
+                            {spec.externalHost ?? '?'}:{spec.externalPort ?? '?'} ·{' '}
+                            {status?.ready ? 'ready' : 'attached'}
                         </p>
                     </div>
                 </div>
@@ -121,6 +123,8 @@ export default function CacheShow({
                         />
                         <div className="ui-panel-body">
                             <dl className="ui-kv">
+                                <dt>Provider</dt>
+                                <dd className="ui-mono">{spec.externalProvider ?? 'generic'}</dd>
                                 <dt>Host</dt>
                                 <dd className="ui-mono">{spec.externalHost ?? '?'}</dd>
                                 <dt>Port</dt>

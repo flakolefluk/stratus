@@ -16738,3 +16738,21 @@ temporary server `stratus-v040-probe` and firewall deleted; only
   and policy gate. Operator `sha-04ef25bc69f3293057dccbacf249ae139696f4c9`
   digest `sha256:f9f2e603efd13d19c3ecc17a865f1e8ecadeece7ceaeb3211c5a91c10d416068`
   verified with cosign.
+
+## Terraform provider and dashboard external provider presets (2026-12-23, loop 893)
+
+- **Terraform provider:** `stratus_database` and `stratus_cache` resources now
+  accept `external_provider` (optional/computed, replace-on-change) and send
+  `provider` on create; both resources and data sources expose
+  `external_provider` from `spec.externalProvider`. Updated
+  `internal/client` specs/create inputs, README examples, and the live
+  acceptance config (Neon database + ElastiCache cache). Added unit tests for
+  request bodies/response mapping, schema attributes, and provider mapping.
+- **Dashboard:** external database attach form offers `generic`, `aws-rds`,
+  `aws-aurora`, `neon`, and `planetscale`; external cache attach form offers
+  `generic`, `aws-elasticache`, and `upstash`. Resource lists and database/cache
+  detail pages display the selected provider; rebuilt `public/build` assets.
+- **Verification:** `go test ./...`, `go vet ./...`, and `gofmt -l` clean in
+  `packages/terraform-provider`; `npm run types:check` and `npm run build` in
+  `apps/control-plane`; local control plane serves the rebuilt `app` asset 200
+  containing the new provider options; `make docs-check` and `git diff --check`.

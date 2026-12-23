@@ -18,6 +18,7 @@ type Database struct {
 type DatabaseSpec struct {
 	Application       string   `json:"application"`
 	External          bool     `json:"external"`
+	ExternalProvider  *string  `json:"externalProvider"`
 	Engine            string   `json:"engine"`
 	Version           string   `json:"version"`
 	StorageGb         int64    `json:"storageGb"`
@@ -51,6 +52,7 @@ type CreateDatabaseInput struct {
 	ReadReplicas      *int64   `json:"read_replicas,omitempty"`
 	External          *bool    `json:"external,omitempty"`
 	URL               *string  `json:"url,omitempty"`
+	Provider          *string  `json:"provider,omitempty"`
 }
 
 // Cache is a managed or attached Redis/Valkey resource.
@@ -66,6 +68,7 @@ type CacheSpec struct {
 	SizeMb            int64   `json:"sizeMb"`
 	EvictionPolicy    string  `json:"evictionPolicy"`
 	External          bool    `json:"external"`
+	ExternalProvider  *string `json:"externalProvider"`
 	SleepAfterSeconds *int64  `json:"sleepAfterSeconds"`
 	Host              *string `json:"-"`
 }
@@ -86,6 +89,7 @@ type CreateCacheInput struct {
 	SleepAfterSeconds *int64  `json:"sleep_after_seconds,omitempty"`
 	External          *bool   `json:"external,omitempty"`
 	URL               *string `json:"url,omitempty"`
+	Provider          *string `json:"provider,omitempty"`
 }
 
 // Bucket is an external S3 bucket attached to an application.

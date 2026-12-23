@@ -120,7 +120,11 @@ export default function DatabaseShow({
                     <p className="ui-eyebrow">Database</p>
                     <h1 className="ui-title">{resource.name}</h1>
                     <p className="ui-subtitle">
-                        {spec.engine} {spec.version} ·{' '}
+                        {spec.engine} {spec.version}
+                        {spec.external && spec.externalProvider
+                            ? ` · ${spec.externalProvider}`
+                            : ''}{' '}
+                        ·{' '}
                         {status?.sleeping ? 'asleep' : status?.ready ? 'ready' : 'provisioning'}
                         {status?.host ? ` · ${status.host}:${status.port}` : ''}
                     </p>
@@ -166,6 +170,14 @@ export default function DatabaseShow({
                     />
                     <div className="ui-panel-body">
                         <dl className="ui-kv">
+                            {spec.external ? (
+                                <>
+                                    <dt>Provider</dt>
+                                    <dd className="ui-mono">
+                                        {spec.externalProvider ?? 'generic'}
+                                    </dd>
+                                </>
+                            ) : null}
                             <dt>Storage</dt>
                             <dd>{spec.storageGb} GB</dd>
                             <dt>Extensions</dt>

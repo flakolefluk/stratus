@@ -201,7 +201,9 @@ ElastiCache attach through the generic external database/cache resources;
 provider presets (`aws-rds`, `aws-aurora`, `neon`, `planetscale`,
 `aws-elasticache`, `upstash`) validate the engine/URL and apply safe TLS
 defaults (`sslmode=require`, `ssl-mode=REQUIRED`, or `rediss://` for Upstash),
-persisting `spec.externalProvider`. A dedicated MySQL operator is not built.
+persisting `spec.externalProvider`; the Terraform provider and dashboard
+forms/detail pages expose the same presets (loop 893). A dedicated MySQL
+operator is not built.
 
 ---
 

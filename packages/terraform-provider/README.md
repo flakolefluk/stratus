@@ -258,10 +258,11 @@ resource "stratus_database" "main" {
 }
 
 resource "stratus_database" "external" {
-  application = stratus_application.web.slug
-  name        = "shared-db"
-  external    = true
-  url         = var.database_url # write-only, sensitive
+  application       = stratus_application.web.slug
+  name              = "shared-db"
+  external          = true
+  external_provider = "neon" # default: generic
+  url               = var.database_url # write-only, sensitive
 }
 ```
 
@@ -269,7 +270,10 @@ Managed databases update `storage_gb`, `extensions`, `retention`,
 `backup_schedule`, `sleep_after_seconds`, `pool_size`, and `read_replicas` in
 place. External databases are attach-only: the API rejects updates and
 backup settings for them, and the provider blocks `backup_schedule` at plan
-time. `host` and `port` come from the database status.
+time. `external_provider` accepts `generic`, `aws-rds`, `aws-aurora`, `neon`,
+or `planetscale`; non-generic presets validate the engine and apply safe TLS
+defaults. Changing `url` or `external_provider` replaces the attachment.
+`host` and `port` come from the database status.
 
 ### `stratus_cache`
 
@@ -281,15 +285,18 @@ resource "stratus_cache" "main" {
 }
 
 resource "stratus_cache" "external" {
-  application = stratus_application.web.slug
-  name        = "shared-redis"
-  external    = true
-  url         = var.redis_url # write-only, sensitive
+  application       = stratus_application.web.slug
+  name              = "shared-redis"
+  external          = true
+  external_provider = "upstash" # default: generic
+  url               = var.redis_url # write-only, sensitive
 }
 ```
 
 Managed caches update `size_mb`, `eviction_policy`, and
-`sleep_after_seconds`. External caches are attach-only.
+`sleep_after_seconds`. External caches are attach-only. `external_provider`
+accepts `generic`, `aws-elasticache`, or `upstash`; Upstash requires a
+`rediss://` URL. Changing `url` or `external_provider` replaces the attachment.
 
 ### `stratus_bucket`
 
@@ -411,7 +418,8 @@ build commands, notification/log/build settings, and approval webhook URL;
 `stratus_cluster`, `stratus_domain`, and `stratus_preview` expose their
 registered/attached metadata and status; `stratus_database`, `stratus_cache`,
 `stratus_queue`, and `stratus_bucket` expose their specs, endpoints, readiness,
-and policy fields without managing them; `stratus_token` exposes a token
+and policy fields (including `external_provider` for attached resources)
+without managing them; `stratus_token` exposes a token
 summary (never the plaintext), the expanded `stratus_organization` data source
 exposes quotas, alerts, retention, and API policy, the variables/secrets data
 sources expose non-secret values or key names only, and the deployment/doctor

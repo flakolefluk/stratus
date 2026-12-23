@@ -1,11 +1,16 @@
 package provider
 
 import (
+	"context"
 	"testing"
 
+	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/providerserver"
+	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/hashicorp/terraform-plugin-go/tfprotov6"
+
+	"github.com/flakolefluk/stratus/packages/terraform-provider/internal/client"
 )
 
 // testAccProtoV6ProviderFactories serves the provider to acceptance tests.
@@ -110,5 +115,84 @@ func TestApprovalWebhookPatchClearsNullAndEmpty(t *testing.T) {
 	}
 	if empty["approval_webhook_secret"] != "" {
 		t.Fatalf("empty secret = %v", empty["approval_webhook_secret"])
+	}
+}
+
+func TestExternalProviderMapping(t *testing.T) {
+	neon := "neon"
+	database := client.Database{
+		Name: "probe-db",
+		Spec: client.DatabaseSpec{
+			Application:      "probe",
+			Engine:           "postgres",
+			Version:          "external",
+			External:         true,
+			ExternalProvider: &neon,
+		},
+	}
+	var databaseModelValue databaseModel
+	if diags := applyDatabase(context.Background(), &database, &databaseModelValue); diags.HasError() {
+		t.Fatalf("applyDatabase diagnostics: %v", diags)
+	}
+	if databaseModelValue.ExternalProvider.ValueString() != "neon" {
+		t.Fatalf("database external_provider = %q", databaseModelValue.ExternalProvider.ValueString())
+	}
+
+	managed := client.Database{
+		Name: "managed-db",
+		Spec: client.DatabaseSpec{Application: "probe", Engine: "postgres", Version: "17"},
+	}
+	var managedModel databaseModel
+	if diags := applyDatabase(context.Background(), &managed, &managedModel); diags.HasError() {
+		t.Fatalf("applyDatabase managed diagnostics: %v", diags)
+	}
+	if !managedModel.ExternalProvider.IsNull() {
+		t.Fatalf("managed database external_provider = %v, want null", managedModel.ExternalProvider)
+	}
+
+	upstash := "upstash"
+	cache := client.Cache{
+		Name: "probe-cache",
+		Spec: client.CacheSpec{
+			Application:      "probe",
+			EvictionPolicy:   "allkeys-lru",
+			External:         true,
+			ExternalProvider: &upstash,
+		},
+	}
+	var cacheModelValue cacheModel
+	if diags := applyCache(&cache, &cacheModelValue); diags.HasError() {
+		t.Fatalf("applyCache diagnostics: %v", diags)
+	}
+	if cacheModelValue.ExternalProvider.ValueString() != "upstash" {
+		t.Fatalf("cache external_provider = %q", cacheModelValue.ExternalProvider.ValueString())
+	}
+}
+
+func TestExternalProviderSchemaAttributes(t *testing.T) {
+	ctx := context.Background()
+
+	var databaseResourceSchema resource.SchemaResponse
+	NewDatabaseResource().Schema(ctx, resource.SchemaRequest{}, &databaseResourceSchema)
+	if _, ok := databaseResourceSchema.Schema.Attributes["external_provider"]; !ok {
+		t.Fatal("stratus_database schema is missing external_provider")
+	}
+
+	var cacheResourceSchema resource.SchemaResponse
+	NewCacheResource().Schema(ctx, resource.SchemaRequest{}, &cacheResourceSchema)
+	if _, ok := cacheResourceSchema.Schema.Attributes["external_provider"]; !ok {
+		t.Fatal("stratus_cache schema is missing external_provider")
+	}
+
+	var databaseDataSourceSchema datasource.SchemaResponse
+	NewDatabaseDataSource().Schema(ctx, datasource.SchemaRequest{}, &databaseDataSourceSchema)
+	if _, ok := databaseDataSourceSchema.Schema.Attributes["external_provider"]; !ok {
+		t.Fatal("stratus_database data source schema is missing external_provider")
+	}
+
+	var cacheDataSourceSchema datasource.SchemaResponse
+	NewCacheDataSource().Schema(ctx, datasource.SchemaRequest{}, &cacheDataSourceSchema)
+	if _, ok := cacheDataSourceSchema.Schema.Attributes["external_provider"]; !ok {
+		t.Fatal("stratus_cache data source schema is missing external_provider")
 	}
 }

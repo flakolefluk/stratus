@@ -29,6 +29,7 @@ type cacheDataSourceModel struct {
 	SizeMB            types.Int64  `tfsdk:"size_mb"`
 	EvictionPolicy    types.String `tfsdk:"eviction_policy"`
 	External          types.Bool   `tfsdk:"external"`
+	ExternalProvider  types.String `tfsdk:"external_provider"`
 	SleepAfterSeconds types.Int64  `tfsdk:"sleep_after_seconds"`
 	Host              types.String `tfsdk:"host"`
 	Port              types.Int64  `tfsdk:"port"`
@@ -49,6 +50,7 @@ func (d *cacheDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, 
 			"size_mb":             schema.Int64Attribute{Computed: true},
 			"eviction_policy":     schema.StringAttribute{Computed: true},
 			"external":            schema.BoolAttribute{Computed: true},
+			"external_provider":   schema.StringAttribute{Computed: true},
 			"sleep_after_seconds": schema.Int64Attribute{Computed: true},
 			"host":                schema.StringAttribute{Computed: true},
 			"port":                schema.Int64Attribute{Computed: true},
@@ -89,6 +91,7 @@ func (d *cacheDataSource) Read(ctx context.Context, req datasource.ReadRequest, 
 	config.SizeMB = types.Int64Value(cache.Spec.SizeMb)
 	config.EvictionPolicy = types.StringValue(cache.Spec.EvictionPolicy)
 	config.External = types.BoolValue(cache.Spec.External)
+	config.ExternalProvider = stringValue(cache.Spec.ExternalProvider)
 	config.SleepAfterSeconds = int64Value(cache.Spec.SleepAfterSeconds)
 	if cache.Status != nil {
 		config.Host = stringValue(cache.Status.Host)

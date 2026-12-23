@@ -38,6 +38,7 @@ type cacheModel struct {
 	EvictionPolicy    types.String `tfsdk:"eviction_policy"`
 	SleepAfterSeconds types.Int64  `tfsdk:"sleep_after_seconds"`
 	External          types.Bool   `tfsdk:"external"`
+	ExternalProvider  types.String `tfsdk:"external_provider"`
 	URL               types.String `tfsdk:"url"`
 	Host              types.String `tfsdk:"host"`
 	Port              types.Int64  `tfsdk:"port"`
@@ -96,6 +97,12 @@ func (r *cacheResource) Schema(_ context.Context, _ resource.SchemaRequest, resp
 					boolplanmodifier.RequiresReplace(),
 				},
 			},
+			"external_provider": schema.StringAttribute{
+				Description:   "External cache provider preset (`generic`, `aws-elasticache`, or `upstash`).",
+				Optional:      true,
+				Computed:      true,
+				PlanModifiers: replace,
+			},
 			"url": schema.StringAttribute{
 				Description:   "Connection URL for an external cache (`redis://` or `rediss://`). Write-only.",
 				Optional:      true,
@@ -143,6 +150,7 @@ func (r *cacheResource) Create(ctx context.Context, req resource.CreateRequest, 
 		SleepAfterSeconds: int64Pointer(plan.SleepAfterSeconds),
 		External:          boolPointer(plan.External),
 		URL:               stringPointer(plan.URL),
+		Provider:          stringPointer(plan.ExternalProvider),
 	})
 	if err != nil {
 		resp.Diagnostics.AddError("Could not create cache", err.Error())
@@ -243,6 +251,7 @@ func applyCache(cache *client.Cache, model *cacheModel) diag.Diagnostics {
 	model.SizeMb = types.Int64Value(spec.SizeMb)
 	model.EvictionPolicy = types.StringValue(spec.EvictionPolicy)
 	model.External = types.BoolValue(spec.External)
+	model.ExternalProvider = stringValue(spec.ExternalProvider)
 	model.SleepAfterSeconds = int64Value(spec.SleepAfterSeconds)
 
 	if cache.Status != nil {
