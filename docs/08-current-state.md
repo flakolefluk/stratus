@@ -1,36 +1,100 @@
 # Current state and session handoff
 
-> Snapshot: **2026-12-22** (loop 888). Local kind + live Hetzner host validation environment.
+> Snapshot: **2026-12-22** (loop 888 + compaction prep). Local kind + live Hetzner host validation environment.
 > This file is the source of truth for resuming work after a context
 > compaction or a machine restart.
 >
-> **Compaction handoff:** no in-flight work; tree clean after loop 888.
-> **`v0.4.0` is released** (annotated tag `v0.4.0` on `d1753a01`, Release
-> workflow `51160932887` success, GitHub Release `Stratus 0.4.0` with 7 assets,
-> not draft/prerelease; bundle verified offline: manifest, SHA256SUMS, SBOM 845
-> components, secret scan clean over 854 files; GHCR `0.4.0` digests match the
-> manifest: chart `87094137…`, control-plane `b03264f4…`, operator `c33d1751…`,
-> gateway `d659cbfe…`, wake-proxy `d530f48c…`, mcp `fd9f66d1…`, base `go`
-> `9671f664…`; keyless release signatures verified for chart + five images).
-> **Acceptance host:** `stratus-acceptance` upgraded from v0.3.0 to published
-> chart `0.4.0` revision 18 with v0.4.0 digest-pinned images; migration init
-> `No pending migrations found.`; webhook secret hash unchanged `ad3c3a4e…`;
-> sealing key `e993663f…`; data preserved (1 application, 1 environment, 13
-> deployments, 0 previews, 149 audit rows, 1 API token); production still
-> `siren:manual-25`; console `/up` 200, `/api/health` version `0.4.0`, Siren
-> `/`, `/feed`, `/up` 200. Backups: `/root/stratus-backup-20261222T202414Z.sql`
-> (sha256 `62e4e21f…`), `/root/stratus-values.yaml.bak-v040`. **Next
-> candidate:** no unblocked v0.5 scope defined; remaining work is blocked
-> (shared Reverb presence upstream, public DNS-01 creds, real-cloud metadata
-> denial, Terraform provider release/listing, time-gated vulnerability
-> exceptions) or optional follow-ups. Verification through loop 888:
-> control-plane tests **423**, domain tests **73**, stock-go `go test ./...`
-> **7**, `make docs-check`, release scripts/tests, CI `51154694359` and Images
-> `51154694473` green on `d1753a01`; local kind 6 default pods, 0 Jobs/CronJobs,
-> apps `[siren]`, health 401/200 `version 0.3.0`, staging HTTP/HTTPS 200; local
-> disk **~3.8 GiB free**; host root ~13 GiB free; only `stratus-acceptance`
-> server/firewall remain. See **v0.4.0 release and acceptance host upgrade**
-> and **Next actions** below.
+> **Compaction handoff:** no in-flight work; tree clean at `3c2f5108` plus this
+> handoff commit. **`v0.4.0` is released** (annotated tag `v0.4.0` on
+> `d1753a01`, Release workflow `51160932887` success, GitHub Release
+> `Stratus 0.4.0` with 7 assets; bundle verified offline: SBOM 845 components,
+> secret scan clean 854 files; GHCR `0.4.0` digests match; keyless signatures
+> verified; `stratus-acceptance` on published chart `0.4.0` revision 18 with
+> data preserved, backups `/root/stratus-backup-20261222T202414Z.sql` and
+> `/root/stratus-values.yaml.bak-v040`). **Siren dogfood:** PR #5 merged as
+> `2c7a617`; preview comment went `building` → `ready` → `Stratus preview
+> removed.`, preview host 404; push deploy 27 succeeded; production now runs
+> `siren:manual-27` (Laravel Rust 0.4.0 + root status page) at
+> `https://production.apps.49-12-105-22.sslip.io` (`/up` 200, `/` 200,
+> `/api/version` 0.4.0). Siren repo also has its own loop harness now
+> (`../laravel-rust`, commit `2343833`: AGENTS loops, docs/07/08/09/19,
+> `scripts/ralph.sh`). **Next work requested by owner (prepared for compaction):**
+> 1. fix the Stratus build-cache PVC lifecycle bug found on Siren PR #5; and
+> 2. complete the optional follow-ups (provider-specific external DB/cache
+> adapters, published v0.4.0 from-scratch fresh-host acceptance, and docs
+> sync). See **Pending work for next loop** below. Verification through loop
+> 888: control-plane tests **423**, domain tests **73**, stock-go `go test
+> ./...` **7**, `make docs-check`, release scripts/tests, CI `51154694359` and
+> Images `51154694473` green on `d1753a01`; local kind 6 default pods, 0
+> Jobs/CronJobs, apps `[siren]`, health 401/200 `version 0.3.0`, staging
+> HTTP/HTTPS 200; local disk **~1.4 GiB free** (tight; do not start large
+> local builds); host root ~13 GiB free (before Siren preview build); only
+> `stratus-acceptance` server/firewall remain. Blocked: public DNS-01 creds,
+> real-cloud metadata denial, upstream Reverb Redis presence, Terraform
+> provider release/listing, time-gated vulnerability exceptions. See
+> **Pending work for next loop**, **v0.4.0 release and acceptance host
+> upgrade**, and **Next actions** below.
+
+## Pending work for next loop (prepared for compaction, 2026-12-22)
+
+Owner asked to do items 1 and 2 next:
+
+### 1. Fix build-cache PVC lifecycle on existing installs
+
+- **Finding from Siren PR #5:** preview build Job `siren-build-manual-26`
+  stayed `Pending` with `persistentvolumeclaim "stratus-build-cache" not
+  found`. `default/stratus-build-cache` was missing on `stratus-acceptance`
+  after the v0.4 upgrade. The chart creates it only as a `pre-install` hook
+  with `helm.sh/resource-policy: keep`
+  (`deploy/helm/stratus/templates/build-cache.yaml`), so an existing release
+  never recreates it if it is deleted or missing.
+- **Temporary host fix already applied:** created the PVC on the acceptance
+  host with
+  `helm template stratus deploy/helm/stratus -n stratus-system -f /root/stratus-values.yaml --show-only templates/build-cache.yaml | kubectl apply -f -`;
+  it bound to a new 10Gi local-path PV and Siren build manual-26 (cold ~18m)
+  and push deploy manual-27 succeeded. `stratus-build-cache` now exists and is
+  Bound; Siren preview/push builds work again.
+- **Needed product fix:** make the chart/control plane self-heal or provide a
+  supported recreate path that keeps `helm install --wait` and
+  `helm upgrade --wait` from blocking on a `WaitForFirstConsumer` PVC. Options
+  to evaluate: control-plane startup reconciliation that ensures the configured
+  `STRATUS_BUILD_CACHE_PVC` exists (it already has PVC patch RBAC; may need
+  `get`/`create`), or a safe pre-upgrade mechanism that creates only when
+  absent (do not delete existing cache). Update `scripts/chart-check.sh`
+  (currently asserts pre-install hook + keep), `docs/12-first-install.md`,
+  `deploy/helm/stratus/README.md`, and add a live/offline test.
+- **Host current state:** `stratus-acceptance` has `default/stratus-build-cache`
+  Bound, `stratus-buildkit-cache` and other PVCs unchanged; host disk ~8 GiB
+  free after the cold Siren build (check `df -h /` before further builds).
+  Local disk ~1.4 GiB free.
+
+### 2. Optional follow-ups
+
+- **Provider-specific external DB/cache adapters:** docs/10 notes external
+  RDS/Neon/Aurora and ElastiCache attach through the generic external
+  database/cache URL resources; provider-specific adapters (and a dedicated
+  MySQL operator) are not built. Scope is not yet defined — inspect
+  `apps/control-plane/src/http/handlers/{databases,caches}.rs`,
+  `crates/domain/src/resources.rs`, and docs/10 before deciding the smallest
+  useful adapter slice (likely provider-aware URL validation/defaults/TLS
+  options or docs/tests rather than a full cloud control-plane integration).
+- **Published v0.4.0 from-scratch fresh-host acceptance:** loop 885 fresh-host
+  acceptance used main images and the acceptance host was upgraded from v0.3.0
+  to v0.4.0; run a clean temporary Hetzner cpx32 fresh install from the
+  **published** v0.4.0 OCI chart (`sha256:87094137…`) + release-manifest
+  digests (bundle at `/tmp/stratus-release-v0.4.0`), verify keyless release
+  signatures, public Let's Encrypt TLS, stock-go/Siren smoke, cleanup server +
+  firewall. Previous runbooks: docs/07 loops 868/885. Use current owner IP for
+  temporary firewall SSH (local IP changed from 45.239.211.71 to
+  186.40.45.226 earlier; `stratus-acceptance` SSH firewall is still pinned to
+  the old IP and direct SSH may time out until updated).
+- **Docs sync:** docs/08 top now reflects `siren:manual-27`; historical loop
+  888 record still says manual-25 at upgrade time (accurate). Check
+  docs/10/18/31/38 for any remaining stale Siren `manual-25`/pre-PR-#5 text
+  and update in the next docs pass. Also ensure Siren's own loop docs/harness
+  (`../laravel-rust` commit `2343833`) stay in sync with Stratus dogfood
+  changes.
+
 
 ## v0.4.0 release and acceptance host upgrade (2026-12-22, loop 888)
 
