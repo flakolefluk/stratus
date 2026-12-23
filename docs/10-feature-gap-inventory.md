@@ -22,7 +22,7 @@
 | **v0.2** | ship it to a stranger | **Released:** `v0.2.0` tagged and published 2026-12-22 (release prep + HA/leader-election commit; kind + real-host upgrade rehearsals and multi-node/HA validation passed; bundle verified, GHCR digests match, `make ghcr-rehearsal` passed) | none |
 | **v0.3** | PHP/Laravel preview + agent fleet | **Released:** `v0.3.0` tagged and published 2026-12-22 (tag `v0.3.0` on `43803db8`, Release workflow `51100214893`; PHP/Laravel runtime + fresh-host acceptance/fixes, cost model, audit/usage exports + retention tiers, acceptance host upgraded with data preserved) | none |
 | **v0.4** | Laravel Go runtime | **Released:** `v0.4.0` tagged and published 2026-12-22 (tag `v0.4.0` on `d1753a01`, Release workflow `51160932887`; Laravel Go runtime Phases 0–10, fresh-host acceptance loop 885, staged runtime-default fix loop 886, release prep loop 887, acceptance host upgraded to v0.4.0 revision 18 with data preserved) | none |
-| **v0.5** | external providers + validation polish | **Prepared:** `v0.5.0` external DB/cache provider presets, prebuilt deploy warnings, cert cleanup fix, build-cache PVC fix, Images digest retry, SQS docs (tag/Release awaiting owner approval) | none |
+| **v0.5** | external providers + validation polish | **Released:** `v0.5.0` tagged and published 2026-12-23 (tag `v0.5.0` on `6204cbca`, Release workflow `51389866324`; external DB/cache provider presets, prebuilt deploy warnings, cert cleanup fix, build-cache PVC fix, Images digest retry, SQS docs; acceptance host upgraded from v0.4.0 to revision 19 with data preserved) | none |
 | **v1.0** | multi-target parity | shared Reverb presence, real-cloud metadata denial test, real DNS-01 provider proof | upstream crate, real host, DNS creds |
 
 **Real-host status:** Stratus ran the complete v0.1.0 acceptance on a real
@@ -40,8 +40,8 @@ chart + main images, backup/restore, no-op + pending migration phases and
 rollbacks). Multi-node/HA validation passed on a temporary 3-node
 embedded-etcd k3s cluster (loop 866: CNPG 3 instances, operator leader
 election, Postgres/operator/node failure drills, scheduler single-runner
-locks). The acceptance host now runs published v0.4.0 (revision 18, data
-preserved). Public DNS-01 on an owner domain remains blocked on domain/DNS
+locks). The acceptance host now runs published v0.5.0 (revision 19, upgraded
+from v0.4.0 with data preserved; loop 898). Public DNS-01 on an owner domain remains blocked on domain/DNS
 credentials.
 Fresh-host PHP/Laravel acceptance on published v0.2.0 passed (loop 868) and
 its three findings were fixed (loop 869). Fresh-host Laravel Go acceptance on
@@ -187,7 +187,7 @@ v0.64.0`; v0.4.0 version bump/docs/release notes/upgrade notes/CHANGELOG
 digests match, keyless signatures verified, and `stratus-acceptance` upgraded
 to chart `0.4.0` revision 18 with data preserved (loop 888).
 
-### v0.5 — External managed providers and validation fixes (release prepared)
+### v0.5 — External managed providers and validation fixes (released)
 Provider presets for external databases/caches (`aws-rds`, `aws-aurora`,
 `neon`, `planetscale`, `azure-flexible-server`, `gcp-cloud-sql`,
 `digitalocean`; cache `aws-elasticache`, `upstash`, `azure-redis`,
@@ -196,8 +196,10 @@ and `spec.externalProvider` across API/CLI/MCP/CRD/Terraform/dashboard (loops
 891/893/894/896); prebuilt image deploy `warnings`; gateway global rate-limit
 ceiling documented; cert-manager Certificate + TLS Secret cleanup on
 environment/preview/app deletion; build-cache PVC `pre-install,pre-upgrade`
-hook; Images digest resolution retry; external SQS worker docs. Release
-prepared loop 898 (tag `v0.5.0` + Release workflow pending owner approval).
+hook; Images digest resolution retry; external SQS worker docs. Released
+2026-12-23 (loop 898): tag `v0.5.0` on `6204cbca`, Release workflow
+`51389866324`, GitHub Release with 7 assets, bundle/GHCR/signatures verified,
+acceptance host upgraded from v0.4.0 to revision 19 with data preserved.
 
 ### v1.0 — Multi-target
 Done: multi-cluster targets (cluster-aware deploy/commands/secrets/routing,
@@ -269,7 +271,9 @@ operator is not built.
    (committed fixture + live build/deploy/rollback/wake)~~ Done loop 877.
    ~~v0.4 Phase 5 (queues and workers)~~ Done loop 878. ~~v0.4 Phase 6
    (scheduler and wake capture)~~ Done loop 879. Next: v0.4 Phase 7 (doctor
-   rules + runtime summary).
+   rules + runtime summary). ~~v0.4 complete and released (loops 872-888);
+   v0.5 external provider presets + Siren validation fixes + release (loops
+   891-898).~~
 3. **Owner domain + DNS credentials** → public DNS-01/custom-domain proof.
 4. **Upstream Reverb presence** (or contribute Redis-backed presence) for
    horizontal WebSockets.

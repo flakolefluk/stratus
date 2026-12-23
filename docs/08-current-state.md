@@ -1,64 +1,56 @@
 # Current state and session handoff
 
-> Snapshot: **2026-12-23** (loop 897 + compaction prep). Local kind + live Hetzner host validation environment.
+> Snapshot: **2026-12-23** (loop 898). Local kind + live Hetzner host validation environment.
 > This file is the source of truth for resuming work after a context
 > compaction or a machine restart.
 >
-> **v0.5.0 release prep (loop 898):** version bumped to `0.5.0` across Cargo
-> manifests/lockfiles, Helm charts/values/installer, OpenAPI/client metadata,
-> dashboard fallback, and release/upgrade scripts/tests; v0.5.0 release notes,
-> upgrade notes, roadmap/gap inventory/support matrix/release docs/README/
-> CHANGELOG refreshed. Owner approved the release; tag `v0.5.0`, Release
-> workflow, and the acceptance-host upgrade follow in loop 898.
->
-> **Compaction handoff:** no in-flight work; tree clean at `acc42544` plus this
-> handoff commit. **`v0.4.0` is released** (annotated tag `v0.4.0` on
-> `d1753a01`, Release workflow `51160932887` success, GitHub Release
-> `Stratus 0.4.0` with 7 assets; bundle verified offline; GHCR digests match;
-> keyless release signatures verified; `stratus-acceptance` on published chart
-> `0.4.0` revision 18 with data preserved, backups
-> `/root/stratus-backup-20261222T202414Z.sql` and
-> `/root/stratus-values.yaml.bak-v040`). **Siren dogfood/production:**
-> `siren:manual-27` at `https://production.apps.49-12-105-22.sslip.io` (`/up`
-> 200, `/` 200, `/api/health` version `0.4.0`); Siren repo has loop harness at
-> `../laravel-rust` (not modified by this repo).
-> **Siren validation feedback closed (loop 897):** replied to Siren session
-> `ses_d5f71911cffeM3FCFDcKQyEP1m`; Siren recorded the response as commit
-> `ec904f6` in `../laravel-rust`. Outcomes: gateway global rate limit is an
-> intentional hard ceiling (per-env only tightens); prebuilt image deploys
-> require an explicit deploy command and now warn via API `warnings`/CLI/doctor;
-> environment/preview deletion now removes cert-manager Certificates and TLS
-> secrets; external SQS queue workers are documented across README/docs/16/17/
-> 30/CLI/OpenAPI. `stratus-acceptance` remains on v0.4.0 until the next release
-> / upgrade, so the old cert-leak behavior still applies there for now.
-> **Completed in this pass:** loop 897 (Siren feedback), loop 896 (cache
-> provider alias test fix), loop 895 (local dev binaries/CRDs refreshed to
-> 0.4.0), loop 894 (Azure/GCP/DigitalOcean provider presets), loop 893
-> (Terraform + dashboard provider presets), loop 892 (Images digest retry),
-> loop 891 (external DB/cache provider presets), loop 890 (published v0.4.0
-> fresh-host acceptance), loop 889 (build-cache PVC lifecycle fix). Details in
-> `docs/07` and `docs/19`.
+> **Compaction handoff:** no in-flight work; tree clean at the v0.5.0 release
+> record commit. **`v0.5.0` is released** (annotated tag `v0.5.0` on
+> `6204cbca`, Release workflow `51389866324` success, GitHub Release
+> `Stratus 0.5.0` with 7 assets; bundle verified offline; GHCR digests match;
+> keyless release signatures + SBOM attestation verified; `stratus-acceptance`
+> on published chart `0.5.0` revision 19 upgraded from v0.4.0 with data
+> preserved; backups `/root/stratus-backup-20261223T171114Z.sql`,
+> `/root/stratus-values.yaml.bak-v050`, and
+> `/root/stratus-secrets-backup-20261223T171115Z.yaml`).
+> **v0.5.0 contents:** external database/cache provider presets
+> (`spec.externalProvider`, API/OpenAPI/CLI/MCP/CRD/Terraform/dashboard),
+> prebuilt deploy warnings, gateway rate-limit ceiling docs/UX, cert-manager
+> Certificate + target Secret cleanup on environment/preview deletion,
+> build-cache PVC `pre-install,pre-upgrade` hook, Images digest retry, external
+> SQS queue worker docs, and regenerated Rust API client
+> (`DeployAccepted.warnings`). No new control-plane migrations.
+> **Siren dogfood/production:** `siren:manual-28` at
+> `https://production.apps.49-12-105-22.sslip.io` (`/up` 200, `/` 200);
+> console `/api/health` version `0.5.0`; Siren repo at `../laravel-rust` (not
+> modified by this repo). Siren validation feedback was answered in loop 897
+> (Siren recorded commit `ec904f6`).
 > **Verification:** domain tests **78**, control-plane tests **426**,
-> operator/CLI/MCP `cargo check`, domain/control-plane/operator clippy,
-> `cargo fmt --check`, `packages/terraform-provider` `go test ./...`/`go vet`/
-> `gofmt -l`, dashboard `npm run types:check`/`npm run build`,
-> `scripts/chart-check.sh`, `make docs-check`, YAML parse checks,
-> `scripts/test-release-publishing.py`, `scripts/test-release-dry-run.py`,
-> `scripts/check-action-pins.py`, and `git diff --check`. CI `51361365060`
-> green on `acc42544`; Images `51359854926` green on `7cfe689e` (control-plane,
-> gateway, mcp builds/publish/sign/attest/scan). Live local kind verified
-> prebuilt deploy warning and env-delete Certificate/Secret cleanup; local dev
-> control plane/operator binaries rebuilt from main and health `0.4.0`.
-> **Environment:** temporary `stratus-v040-probe` server/firewall deleted; only
-> `stratus-acceptance` server/firewall remain. Local disk ~3.5 GiB free; local
-> kind 6 pods, 0 Jobs/CronJobs, apps `[siren]`, staging HTTP/HTTPS 200;
-> port-forwards 55432/56379/18084/18443 running. **No unblocked Stratus repo
-> work remains**; blocked items: public DNS-01 creds, real-cloud metadata
-> denial, upstream Reverb Redis presence, Terraform provider release/listing,
-> time-gated vulnerability exceptions, dedicated MySQL operator.
+> dashboard `npm run types:check`/`npm run build`, `make docs-check`,
+> `scripts/chart-check.sh`, `helm template`, YAML parse, `cargo fmt --check`,
+> regenerated Rust client no-diff, `scripts/test-release-publishing.py`,
+> `scripts/test-ghcr-rehearsal.py`, `scripts/test-upgrade-rehearsal.py`,
+> `scripts/test-release-dry-run.py`, `scripts/test-k3s-installer.sh`,
+> `scripts/verify-release.py`, cosign verifies (5 images + chart + SBOM), and
+> `git diff --check`. CI `51383837272` green and Images `51383837259` green on
+> `6204cbca`; Release workflow `51389866324` green.
+> **Environment:** only `stratus-acceptance` server/firewall remain (host disk
+> 15G free). Local disk ~1.1 GiB free; local dev binaries still run v0.4.0
+> (refresh when needed); local kind 6 pods, 0 Jobs/CronJobs, apps `[siren]`,
+> staging HTTP/HTTPS 200; port-forwards 55432/56379/18084/18443 running.
+> **No unblocked Stratus repo work remains**; blocked items: public DNS-01
+> creds, real-cloud metadata denial, upstream Reverb Redis presence, Terraform
+> provider release/listing, time-gated vulnerability exceptions, dedicated
+> MySQL operator.
 
-## Completed loops 889-897 (2026-12-22/23)
+## Completed loops 889-898 (2026-12-22/23)
 
+- **Loop 898 — v0.5.0 release and acceptance host upgrade:** prepared, tagged,
+  and published `v0.5.0` (release commit `6204cbca`, Release workflow
+  `51389866324`, 7-asset GitHub Release, bundle/GHCR/signatures verified); upgraded `stratus-acceptance` from chart `0.4.0` revision 18 to
+  chart `0.5.0` revision 19 with data, secrets, certs, and Siren
+  `siren:manual-28` preserved; live health `0.5.0` and provider validation
+  probe verified; details in `docs/07` loop 898.
 - **Loop 889 — build-cache PVC lifecycle:** `deploy/helm/stratus/templates/build-cache.yaml`
   uses `helm.sh/hook: pre-install,pre-upgrade` with `helm.sh/resource-policy:
   keep`; missing `stratus-build-cache` PVCs are recreated on `helm upgrade`

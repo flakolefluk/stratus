@@ -1,13 +1,15 @@
 # Release notes
 
-## v0.5.0 — 2026-12-23 (release prepared; tag/Release pending owner approval)
+## v0.5.0 — 2026-12-23
 
 **Stratus v0.5.0 — External managed providers and validation fixes** adds
 first-class external database/cache provider presets across the API, CLI, MCP,
 CRDs, Terraform provider, and dashboard, plus deploy warnings and correctness
-fixes from Siren validation and post-release follow-ups. Release artifacts are
-prepared (version bump, notes, upgrade notes); the `v0.5.0` tag and GitHub
-Release await owner approval.
+fixes from Siren validation and post-release follow-ups. Published 2026-12-23
+(annotated tag `v0.5.0` on `6204cbca`, Release workflow `51389866324`; GitHub
+Release `Stratus 0.5.0` with 7 assets; bundle verified offline; GHCR digests
+match; keyless release signatures and SBOM attestation verified; acceptance
+host upgraded from v0.4.0 with data preserved in loop 898).
 
 ### Highlights
 

@@ -16838,3 +16838,56 @@ temporary server `stratus-v040-probe` and firewall deleted; only
   `stratus-cert-loop897-apps-siren-local` and its target Secret; throwaway app,
   CRs, certs, and deployments cleaned up; regenerated `packages/api-client/rust`
   for `DeployAccepted.warnings`; `make docs-check`, `git diff --check`.
+
+## v0.5.0 release and acceptance host upgrade (2026-12-23, loop 898)
+
+- **Release prep (`6204cbca`):** owner approved the 0.5 release; bumped
+  workspace/crate/client versions and lockfiles, Helm chart `0.5.0`/appVersion
+  and default image tags, installer defaults, OpenAPI `info.version`,
+  dashboard fallback + rebuilt assets, and release/upgrade script tests to
+  `0.5.0`; added v0.5.0 release notes + upgrade notes (external DB/cache
+  provider presets, prebuilt deploy warnings, rate-limit ceiling docs, cert
+  cleanup, build-cache PVC hook, Images digest retry, SQS docs; no new
+  migrations; additive `spec.externalProvider` CRD field); refreshed
+  README/roadmap/gap inventory/support matrix/release docs/CHANGELOG.
+  Verification: `make docs-check`, `scripts/chart-check.sh`, `helm template`,
+  YAML parse, dashboard `npm run types:check`/`npm run build`, `cargo fmt
+  --check`, regenerated Rust API client (no diff after `cargo fmt`),
+  `scripts/test-release-publishing.py`, `test-ghcr-rehearsal.py`,
+  `test-upgrade-rehearsal.py`, `test-release-dry-run.py`,
+  `test-k3s-installer.sh`, `git diff --check`. CI `51383837272` green; Images
+  `51383837259` green on `6204cbca`.
+- **Published:** annotated tag `v0.5.0` on `6204cbca`; Release workflow
+  `51389866324` success (17:06:00-17:09:52Z); GitHub Release `Stratus 0.5.0`
+  with 7 assets. Bundle `/tmp/stratus-release-v0.5.0/stratus-0.5.0-release.tar.gz`
+  verified offline (`verify-release.py --expect-version 0.5.0 --expect-tag
+  v0.5.0 --expect-commit 6204cbca…`: manifest, SHA256SUMS, bundle; SBOM 845
+  components; secret scan clean 856 files). GHCR `0.5.0` digests match the
+  manifest: chart `sha256:960ab1e1…`, control-plane `a2ea2645…`, operator
+  `c944797e…`, gateway `4bde9ac2…`, wake-proxy `361a155f…`, mcp `79f6634d…`;
+  verified all six keyless release signatures and the control-plane SBOM
+  attestation with the `release.yml@refs/tags/v0.5.0` identity.
+- **Acceptance host upgrade:** backed up Postgres
+  `/root/stratus-backup-20261223T171114Z.sql` (2,951,217 bytes, sha256
+  `3b9498c5…`), values `/root/stratus-values.yaml.bak-v050`, and secret
+  `/root/stratus-secrets-backup-20261223T171115Z.yaml` (0600); checked out
+  host repo at tag `v0.5.0` (`6204cbca`); updated values to v0.5.0 chart/image
+  digests; applied CRDs server-side (`externalProvider: string` present on
+  Database/Cache CRDs); `helm upgrade stratus … --version 0.5.0 --atomic
+  --timeout 10m` from chart `stratus-0.5.0` to revision 19. Migrate init:
+  `No pending migrations found.` All 8 system pods Running (old pods
+  terminated); operator leader Lease moved to new pod and reconciled
+  `siren-queue`/`siren-cache`/`production`/`siren-db`; gateway routes
+  `count=2`; console TLS `stratus-console-tls` Ready True (expires
+  2027-03-21T01:21:37Z); host disk 15G free.
+- **Preservation and live verification:** baseline == after: organizations 1,
+  applications 1, environments 1, deployments 15, api tokens 1, audit logs
+  197, migrations 101; `STRATUS_SECRET_KEY` sha256 `640ab4cd…` and `APP_KEY`
+  sha256 `f93cacbd…` unchanged; CRs unchanged (1 environment, 1 database, 1
+  cache, 1 queue, 1 reverb). Console `/api/health` 200
+  `{"status":"ok","database":true,"organizations":1,"version":"0.5.0"}`,
+  `/llms.txt` 200, `/` 302, `/mcp` route alive; `siren:manual-28` production
+  `/up` 200 and `/` 200; live external-provider probe `POST
+  /api/applications/siren/databases` with `provider=oracle` returned 422
+  listing the supported presets and left the database list unchanged
+  (`siren-db`). Only `stratus-acceptance` server/firewall remain.

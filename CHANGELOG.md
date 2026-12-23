@@ -5,6 +5,7 @@
 
 ## 2026-12-23
 
+- Record v0.5.0 release and acceptance host upgrade
 - Prepare v0.5.0 release (pending owner approval)
 - Prepare compaction handoff after loop 897
 - Regenerate Rust client for deploy warnings

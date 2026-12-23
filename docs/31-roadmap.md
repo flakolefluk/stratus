@@ -199,7 +199,7 @@ logs/usage, doctor, API/CLI/MCP/dashboard, and a fresh-host acceptance.
 - **Out of scope:** shared Reverb presence across replicas (upstream-blocked),
   Node/Python/Ruby runtimes, Laravel Cloud-only services.
 
-## v0.5 — External managed providers and validation fixes (release prepared 2026-12-23)
+## v0.5 — External managed providers and validation fixes (released 2026-12-23)
 
 **Goal:** attach existing managed databases/caches with provider presets and
 close post-v0.4 validation feedback without changing runtime contracts.
@@ -214,9 +214,12 @@ close post-v0.4 validation feedback without changing runtime contracts.
   target Secret cleanup on environment/preview/app deletion, and external SQS
   queue worker docs (loop 897); regenerated Rust API client for
   `DeployAccepted.warnings` (loop 897).
-- **Release status:** **`v0.5.0` release prepared 2026-12-23** (version bump,
-  release notes, upgrade notes, CHANGELOG, CI); tag `v0.5.0` and Release
-  workflow await owner approval.
+- **Release status:** **`v0.5.0` released 2026-12-23** (annotated tag `v0.5.0`
+  on `6204cbca`, Release workflow `51389866324` success, GitHub Release with
+  7 assets; bundle verified offline, GHCR digests match, keyless release
+  signatures and SBOM attestation verified, and `stratus-acceptance` upgraded
+  from v0.4.0 to chart `0.5.0` revision 19 with data preserved). No new
+  control-plane migrations; additive `spec.externalProvider` CRD field.
 - **Out of scope:** shared Reverb presence across replicas (upstream-blocked),
   dedicated MySQL operator, Node/Python/Ruby runtimes, Laravel Cloud-only
   services.
