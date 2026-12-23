@@ -27,9 +27,10 @@
 > `cargo fmt --check`, `scripts/chart-check.sh`, `make docs-check`, YAML parse
 > checks, and `git diff --check`. Temporary `stratus-v040-probe`
 > server/firewall deleted; only `stratus-acceptance` remains. Local disk
-> ~0.5 GiB free (tight; avoid local builds); local kind 6 pods, 0
-> Jobs/CronJobs, apps `[siren]`, dev health `0.3.0`; acceptance host health
-> `0.4.0`. **No unblocked Stratus repo work remains**; blocked items:
+> ~4.2 GiB free after local cleanup (disposable Cargo build cache, Stratus
+> `target/` and temp test outputs, and dangling Docker images removed; local
+> kind 6 pods, 0 Jobs/CronJobs, apps `[siren]`, dev health `0.3.0`; acceptance
+> host health `0.4.0`). **No unblocked Stratus repo work remains**; blocked items:
 > public DNS-01 creds, real-cloud metadata denial, upstream Reverb Redis
 > presence, Terraform provider release/listing, time-gated vulnerability
 > exceptions.
