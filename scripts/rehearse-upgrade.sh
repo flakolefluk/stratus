@@ -5,7 +5,7 @@
 #
 # By default installs the published v0.1.0 OCI chart from GHCR with its
 # digest-pinned release images (verifying their keyless signatures), then
-# upgrades a temporary 0.4.0 chart copy built from the current repository.
+# upgrades a temporary 0.5.0 chart copy built from the current repository.
 # Set STRATUS_UPGRADE_V01_SOURCE=local to use the repo chart and kind
 # `stratus/*:local` images instead (offline/local-image path).
 #
@@ -42,7 +42,7 @@ PORT="${STRATUS_UPGRADE_PORT:-18011}"
 PG_URL="${STRATUS_UPGRADE_PG_URL:-postgres://postgres:postgres@stratus-postgres.default.svc.cluster.local:5432/${DATABASE}?sslmode=disable}"
 VALKEY_URL="${STRATUS_UPGRADE_REDIS_URL:-redis://stratus-valkey.default.svc.cluster.local:6379}"
 V02_TAG="${STRATUS_UPGRADE_V02_TAG:-v0.2}"
-V02_VERSION="${STRATUS_UPGRADE_V02_VERSION:-0.4.0}"
+V02_VERSION="${STRATUS_UPGRADE_V02_VERSION:-0.5.0}"
 V01_SOURCE="${STRATUS_UPGRADE_V01_SOURCE:-published}"
 V01_VERSION="${STRATUS_UPGRADE_V01_VERSION:-0.1.0}"
 GHCR_REGISTRY="${STRATUS_GHCR_REGISTRY:-ghcr.io/flakolefluk/stratus}"

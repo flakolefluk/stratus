@@ -88,7 +88,7 @@ if [ -x "$ROOT/scripts/preflight.sh" ]; then
 fi
 
 gateway_tls_secret="${STRATUS_GATEWAY_TLS_SECRET:-${RELEASE}-console-tls}"
-helm_args="--set domain=$DOMAIN --set ingress.host=console.$DOMAIN --set secrets.dashboardPassword=$STRATUS_DASHBOARD_PASSWORD --set gateway.tls.enabled=true --set gateway.tls.secretName=$gateway_tls_secret --set image.tag=${STRATUS_IMAGE_TAG:-0.4.0} --set operator.image.tag=${STRATUS_IMAGE_TAG:-0.4.0} --set gateway.image.tag=${STRATUS_IMAGE_TAG:-0.4.0} --set operator.wakeProxyImage.tag=${STRATUS_IMAGE_TAG:-0.4.0} --set mcp.image.tag=${STRATUS_IMAGE_TAG:-0.4.0}"
+helm_args="--set domain=$DOMAIN --set ingress.host=console.$DOMAIN --set secrets.dashboardPassword=$STRATUS_DASHBOARD_PASSWORD --set gateway.tls.enabled=true --set gateway.tls.secretName=$gateway_tls_secret --set image.tag=${STRATUS_IMAGE_TAG:-0.5.0} --set operator.image.tag=${STRATUS_IMAGE_TAG:-0.5.0} --set gateway.image.tag=${STRATUS_IMAGE_TAG:-0.5.0} --set operator.wakeProxyImage.tag=${STRATUS_IMAGE_TAG:-0.5.0} --set mcp.image.tag=${STRATUS_IMAGE_TAG:-0.5.0}"
 if [ -n "${STRATUS_IMAGE_DIGEST:-}" ]; then
     helm_args="$helm_args --set image.repository=${STRATUS_IMAGE_REPOSITORY:-ghcr.io/flakolefluk/stratus/control-plane} --set image.digest=$STRATUS_IMAGE_DIGEST"
 elif [ -n "${STRATUS_IMAGE_REPOSITORY:-}" ]; then

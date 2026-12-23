@@ -2,7 +2,7 @@
 
 **An open-source Laravel Cloud.** Environments, previews, managed resources, scale-to-zero, and a first-class CLI/API/MCP — on infrastructure you own.
 
-> Status: **v0.4.0 released** (2026-12-22) with Laravel Rust, Laravel PHP, and Laravel Go as the three supported runtimes. Siren (Laravel Rust) deploys, serves, broadcasts through a control-plane-provisioned Reverb server, and uses managed Postgres/Valkey/queues; previews, backups, roles, audit, autoscaling, SSO, importers, and a dashboard are wired end to end. Real-host acceptance passed for Laravel Rust (v0.1.0/v0.2.0/v0.3.0), Laravel PHP (v0.2.0), and Laravel Go (main images and published v0.4.0). Multi-arch runtime, PHP, and Go base images publish to `ghcr.io/flakolefluk/stratus/*` from the public repository's `Images` workflow. Git-source builds run in an in-cluster Job with a shared BuildKit cache. Remaining hardening: shared Reverb presence, public DNS-01 on an owner domain, and real-cloud metadata denial.
+> Status: **v0.5.0 release prepared** (2026-12-23; tag/Release pending owner approval) with Laravel Rust, Laravel PHP, and Laravel Go as the three supported runtimes. Adds external database/cache provider presets, prebuilt deploy warnings, certificate cleanup on environment/preview deletion, and build-cache/Images fixes. Siren (Laravel Rust) deploys, serves, broadcasts through a control-plane-provisioned Reverb server, and uses managed Postgres/Valkey/queues; previews, backups, roles, audit, autoscaling, SSO, importers, and a dashboard are wired end to end. Real-host acceptance passed for Laravel Rust (v0.1.0/v0.2.0/v0.3.0), Laravel PHP (v0.2.0), and Laravel Go (main images and published v0.4.0). Multi-arch runtime, PHP, and Go base images publish to `ghcr.io/flakolefluk/stratus/*` from the public repository's `Images` workflow. Git-source builds run in an in-cluster Job with a shared BuildKit cache. Remaining hardening: shared Reverb presence, public DNS-01 on an owner domain, and real-cloud metadata denial.
 
 ---
 
@@ -156,7 +156,8 @@ Dashboard / CLI / API / MCP
 | **v0.1** | Walking skeleton | Deploy **Siren (Laravel Rust)** from GitHub to a k3s VPS with TLS, logs, Postgres+pgvector, Redis, Reverb, and a Rust CLI. |
 | **v0.2** | Real environment | Workers, scheduler, Postgres/Valkey, env vars/secrets, health checks, rollback, previews. |
 | **v0.3** | Second runtime | Laravel PHP (FPM/Octane), cost model, scaled exports, retention tiers. |
-| **v0.4** | Third runtime | Laravel Go (Go 1.27+, single binary, Inertia/Vite, queues, scheduler, previews) — released 2026-12-22. |
+| **v0.4** | Third runtime | Laravel Go (Go 1.27+, single binary, Inertia/Vite, queues, scheduler, previews). Released 2026-12-22. |
+| **v0.5** | External providers | External DB/cache provider presets, deploy warnings, certificate cleanup, build-cache PVC fix — release prepared 2026-12-23; tag/Release pending owner approval. |
 | **v1.0** | Multi-target | Multi-cluster K8s, HA Postgres, SSO, importers, Terraform (external provider presets shipped). |
 
 Detailed milestones and acceptance criteria are in the plan.

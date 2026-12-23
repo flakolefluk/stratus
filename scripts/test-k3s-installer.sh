@@ -93,7 +93,7 @@ fi
 run_install
 args_missing "registry.enabled=false"
 args_missing "buildkit.enabled=false"
-args_contain "mcp.image.tag=0.4.0"
+args_contain "mcp.image.tag=0.5.0"
 
 run_install STRATUS_MCP_IMAGE_DIGEST=sha256:$(printf '5%.0s' {1..64})
 args_contain "mcp.image.repository=ghcr.io/flakolefluk/stratus/mcp"

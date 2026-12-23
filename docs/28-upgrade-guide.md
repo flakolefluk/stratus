@@ -52,6 +52,17 @@ runs on every pod start, so migrations must stay idempotent.
 
 ## 3. Compatibility notes (current)
 
+- **External provider presets (v0.5.0).** External database/cache creation
+  accepts a provider preset (databases: `generic`, `aws-rds`, `aws-aurora`,
+  `neon`, `planetscale`, `azure-flexible-server`, `gcp-cloud-sql`,
+  `digitalocean`; caches: `generic`, `aws-elasticache`, `upstash`,
+  `azure-redis`, `gcp-memorystore`, `digitalocean`) that validates the
+  engine/URL, applies TLS defaults, and persists `spec.externalProvider` on the
+  CR. Re-apply the v0.5.0 CRDs before using the field; no new migrations.
+  Deploy responses may include `warnings` (for example a prebuilt image
+  without `deployCommand`). The build-cache PVC is now a
+  `pre-install,pre-upgrade` hook with `resource-policy: keep` (existing claims
+  survive upgrades; a missing PVC is recreated).
 - **Laravel Go runtime (v0.4.0).** Go 1.27+ Laravel Go applications
   (`go.laravel.com v0.5.0`) are supported as the third runtime alongside
   Laravel Rust and Laravel PHP. The release adds the `go:1.27-trixie` base
@@ -121,14 +132,14 @@ release images from GHCR, verifies their keyless release-workflow signatures,
 and installs the chart digest-pinned in a probe namespace with auth disabled
 only for the throwaway probe. It seeds an
 organization/application/token/org secret, backs up and restores the database,
-upgrades the current repository chart (`0.4.0`; override with
+upgrades the current repository chart (`0.5.0`; override with
 `STRATUS_UPGRADE_V02_VERSION`) with the published images retagged `v0.2`,
-checks the migrate init container (a no-op for v0.4.0; applying the v0.3.0
-retention-tier migration when upgrading from v0.1/v0.2), keys, and data, rolls
+checks the migrate init container (a no-op for v0.4.0 and v0.5.0; applying
+the v0.3.0 retention-tier migration when upgrading from v0.1/v0.2), keys, and data, rolls
 back, then repeats with one simulated pending migration and verifies that
 rollback leaves the migrated schema in place. It cleans up its release,
-namespace, databases, and image tags on exit. v0.4.0 adds no new migrations,
-so the no-op path is the expected production upgrade path from v0.3.0.
+namespace, databases, and image tags on exit. v0.5.0 adds no new migrations,
+so the no-op path is the expected production upgrade path from v0.3.0/v0.4.0.
 
 Use `STRATUS_UPGRADE_V01_SOURCE=local` to install the repository chart with
 kind `stratus/*:local` images instead (offline/local-image path).
@@ -147,7 +158,7 @@ For a real Linux host with k3s (fresh Ubuntu/Debian), run the host rehearsal:
 It downloads the published v0.1.0 release manifest, verifies the chart and all
 five release images keyless with cosign, installs the published chart with
 bundled CloudNativePG Postgres + Valkey, seeds an org/application/token/org
-secret, backs up and restores the database, upgrades to the repository `0.4.0`
+secret, backs up and restores the database, upgrades to the repository `0.5.0`
 chart, checks the migrate init container path and rollback, then simulates one
 pending migration and verifies forward-only rollback. By default the v0.2
 phase reuses the v0.1.0 image digests; pass `STRATUS_UPGRADE_V02_CP_DIGEST`,
@@ -184,7 +195,7 @@ For a multi-node install (3+ nodes, bundled CNPG with `postgres.instances=3`,
 - Update the CLI/MCP binaries together with the API client.
 - Check `docs/16-interface-reference.md` for new operations/tools.
 - If you use pinned clients, update `allowed_clients` patterns for new client
-  versions (`stratus-mcp/0.4.0` etc.).
+  versions (`stratus-mcp/0.5.0` etc.).
 - Re-test an approval retry (`--approval`/`_approval`) after upgrading.
 
 ## 7. Post-upgrade checks

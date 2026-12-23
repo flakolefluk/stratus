@@ -15,7 +15,7 @@
   `ghcr.io/flakolefluk/stratus/*` with SBOM/secret-scan artifacts and keyless
   attestations; the chart publishes unique `<chart>-dev.g<sha>` prereleases
   (loop 826/827/829, ADR-0008). Publishing and release procedures are
-  documented in `docs/38-releasing-and-publishing.md`; `v0.1.0`, `v0.2.0`, `v0.3.0`, and `v0.4.0` are released.
+  documented in `docs/38-releasing-and-publishing.md`; `v0.1.0`, `v0.2.0`, `v0.3.0`, `v0.4.0`, and `v0.5.0` are released.
   Manual dispatch of `images.yml` supports `images=<targets>` and
   `force_all=true` so recovery rebuilds only what is needed (loop 842).
   Optional base-image digest pinning reads `release.base_images` from a

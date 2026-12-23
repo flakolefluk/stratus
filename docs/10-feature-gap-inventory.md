@@ -1,7 +1,7 @@
 # Feature gap inventory — distance to feature complete
 
-> Snapshot at **loop 891 (2026-12-22)**, status-verified against the tree,
-> live kind validation, the published `v0.1.0`–`v0.4.0` releases, the
+> Snapshot at **loop 898 (2026-12-23)**, status-verified against the tree,
+> live kind validation, the published `v0.1.0`–`v0.5.0` releases, the
 > published-chart upgrade rehearsals (kind + real host), the published v0.4.0
 > from-scratch fresh-host acceptance (loop 890), and the 3-node multi-node/HA
 > validation.
@@ -22,6 +22,7 @@
 | **v0.2** | ship it to a stranger | **Released:** `v0.2.0` tagged and published 2026-12-22 (release prep + HA/leader-election commit; kind + real-host upgrade rehearsals and multi-node/HA validation passed; bundle verified, GHCR digests match, `make ghcr-rehearsal` passed) | none |
 | **v0.3** | PHP/Laravel preview + agent fleet | **Released:** `v0.3.0` tagged and published 2026-12-22 (tag `v0.3.0` on `43803db8`, Release workflow `51100214893`; PHP/Laravel runtime + fresh-host acceptance/fixes, cost model, audit/usage exports + retention tiers, acceptance host upgraded with data preserved) | none |
 | **v0.4** | Laravel Go runtime | **Released:** `v0.4.0` tagged and published 2026-12-22 (tag `v0.4.0` on `d1753a01`, Release workflow `51160932887`; Laravel Go runtime Phases 0–10, fresh-host acceptance loop 885, staged runtime-default fix loop 886, release prep loop 887, acceptance host upgraded to v0.4.0 revision 18 with data preserved) | none |
+| **v0.5** | external providers + validation polish | **Prepared:** `v0.5.0` external DB/cache provider presets, prebuilt deploy warnings, cert cleanup fix, build-cache PVC fix, Images digest retry, SQS docs (tag/Release awaiting owner approval) | none |
 | **v1.0** | multi-target parity | shared Reverb presence, real-cloud metadata denial test, real DNS-01 provider proof | upstream crate, real host, DNS creds |
 
 **Real-host status:** Stratus ran the complete v0.1.0 acceptance on a real
@@ -185,6 +186,18 @@ v0.64.0`; v0.4.0 version bump/docs/release notes/upgrade notes/CHANGELOG
 `51160932887`, GitHub Release with 7 assets, bundle verified offline, GHCR
 digests match, keyless signatures verified, and `stratus-acceptance` upgraded
 to chart `0.4.0` revision 18 with data preserved (loop 888).
+
+### v0.5 — External managed providers and validation fixes (release prepared)
+Provider presets for external databases/caches (`aws-rds`, `aws-aurora`,
+`neon`, `planetscale`, `azure-flexible-server`, `gcp-cloud-sql`,
+`digitalocean`; cache `aws-elasticache`, `upstash`, `azure-redis`,
+`gcp-memorystore`, `digitalocean`) with engine/URL validation, TLS defaults,
+and `spec.externalProvider` across API/CLI/MCP/CRD/Terraform/dashboard (loops
+891/893/894/896); prebuilt image deploy `warnings`; gateway global rate-limit
+ceiling documented; cert-manager Certificate + TLS Secret cleanup on
+environment/preview/app deletion; build-cache PVC `pre-install,pre-upgrade`
+hook; Images digest resolution retry; external SQS worker docs. Release
+prepared loop 898 (tag `v0.5.0` + Release workflow pending owner approval).
 
 ### v1.0 — Multi-target
 Done: multi-cluster targets (cluster-aware deploy/commands/secrets/routing,

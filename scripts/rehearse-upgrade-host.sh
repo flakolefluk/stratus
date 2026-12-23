@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Rehearse a published v0.1.0 -> current 0.4.x upgrade on a real host.
+# Rehearse a published v0.1.0 -> current 0.5.x upgrade on a real host.
 #
 #   scripts/rehearse-upgrade-host.sh
 #
@@ -8,7 +8,7 @@
 # (kind), this installs the published v0.1.0 OCI chart with its digest-pinned
 # release images and the bundled CloudNativePG Postgres + Valkey, seeds data,
 # backs up and restores the database, then upgrades to the repository chart
-# (0.4.0 by default) pinned to the v0.2 image digests (default: the v0.1.0
+# (0.5.0 by default) pinned to the v0.2 image digests (default: the v0.1.0
 # release digests; pass STRATUS_UPGRADE_V02_*_DIGEST to exercise newer images).
 #
 # Phases:
@@ -22,7 +22,7 @@
 #
 # Environment:
 #   STRATUS_UPGRADE_V01_VERSION=0.1.0
-#   STRATUS_UPGRADE_V02_VERSION=0.4.0
+#   STRATUS_UPGRADE_V02_VERSION=0.5.0
 #   STRATUS_RELEASE_MANIFEST=...   local release-manifest.json (default: download)
 #   STRATUS_UPGRADE_V02_CP_DIGEST / _GATEWAY_DIGEST / _WAKE_PROXY_DIGEST
 #   STRATUS_UPGRADE_VERIFY_SIGNATURES=1
@@ -43,7 +43,7 @@ DATABASE="${STRATUS_UPGRADE_DATABASE:-stratus}"
 RESTORE_DATABASE="${STRATUS_UPGRADE_RESTORE_DATABASE:-stratus_restore}"
 PORT="${STRATUS_UPGRADE_PORT:-18011}"
 V01_VERSION="${STRATUS_UPGRADE_V01_VERSION:-0.1.0}"
-V02_VERSION="${STRATUS_UPGRADE_V02_VERSION:-0.4.0}"
+V02_VERSION="${STRATUS_UPGRADE_V02_VERSION:-0.5.0}"
 GHCR_REGISTRY="${STRATUS_GHCR_REGISTRY:-ghcr.io/flakolefluk/stratus}"
 CHART_REPO="${GHCR_REGISTRY}/charts/stratus"
 COSIGN="${STRATUS_COSIGN:-cosign}"

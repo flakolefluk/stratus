@@ -3,6 +3,22 @@
 > Generated from the git history (most recent 400 commits). Loop numbers
 > appear in `docs/07-m1-cluster-validation.md`; the handoff is in `docs/08`.
 
+## 2026-12-23
+
+- Prepare v0.5.0 release (pending owner approval)
+- Prepare compaction handoff after loop 897
+- Regenerate Rust client for deploy warnings
+- Address Siren validation feedback: rate-limit UX, prebuilt warnings, cert cleanup, SQS docs
+- Fix cache provider alias test
+- Add Azure, GCP, and DigitalOcean provider presets and refresh local dev
+- Add external provider presets to Terraform and dashboard
+- Record Images digest retry fix and verification
+- Retry image digest resolution after multi-arch push
+- Record local cleanup and free disk
+- Add external DB/cache provider presets and record v0.4.0 fresh-host acceptance
+- Fix build-cache PVC recreation on chart upgrades
+- Prepare compaction handoff for build-cache and follow-up work
+
 ## 2026-12-22
 
 - Record v0.4.0 release and acceptance host upgrade

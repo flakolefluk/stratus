@@ -4,6 +4,13 @@
 > This file is the source of truth for resuming work after a context
 > compaction or a machine restart.
 >
+> **v0.5.0 release prep (loop 898):** version bumped to `0.5.0` across Cargo
+> manifests/lockfiles, Helm charts/values/installer, OpenAPI/client metadata,
+> dashboard fallback, and release/upgrade scripts/tests; v0.5.0 release notes,
+> upgrade notes, roadmap/gap inventory/support matrix/release docs/README/
+> CHANGELOG refreshed. Owner approved the release; tag `v0.5.0`, Release
+> workflow, and the acceptance-host upgrade follow in loop 898.
+>
 > **Compaction handoff:** no in-flight work; tree clean at `acc42544` plus this
 > handoff commit. **`v0.4.0` is released** (annotated tag `v0.4.0` on
 > `d1753a01`, Release workflow `51160932887` success, GitHub Release

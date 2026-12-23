@@ -1,5 +1,103 @@
 # Release notes
 
+## v0.5.0 — 2026-12-23 (release prepared; tag/Release pending owner approval)
+
+**Stratus v0.5.0 — External managed providers and validation fixes** adds
+first-class external database/cache provider presets across the API, CLI, MCP,
+CRDs, Terraform provider, and dashboard, plus deploy warnings and correctness
+fixes from Siren validation and post-release follow-ups. Release artifacts are
+prepared (version bump, notes, upgrade notes); the `v0.5.0` tag and GitHub
+Release await owner approval.
+
+### Highlights
+
+- **External DB/cache provider presets:** external database and cache creation
+  accepts `provider` (`crates/domain/src/external.rs`), validates engine/URL
+  compatibility, applies safe TLS defaults, persists `spec.externalProvider`
+  on the CR, and is exposed in OpenAPI, CLI `--provider`, MCP schemas/
+  descriptions/handlers, the operator CRD, Terraform `external_provider`
+  resources/data sources, and dashboard attach forms/detail pages.
+  - Database presets: `generic`, `aws-rds`, `aws-aurora`, `neon`,
+    `planetscale`, `azure-flexible-server`, `gcp-cloud-sql`, `digitalocean`
+    (Postgres defaults `sslmode=require`; MySQL defaults `ssl-mode=REQUIRED`).
+  - Cache presets: `generic`, `aws-elasticache`, `upstash`, `azure-redis`,
+    `gcp-memorystore`, `digitalocean` (`upstash` and `azure-redis` require
+    `rediss://` TLS URLs).
+  - Stratus attaches existing external endpoints; it does not provision these
+    cloud services.
+- **Prebuilt image deploy warnings:** `DeployAccepted` and awaiting-approval
+  deploy responses include `warnings` when a prebuilt image has no applied or
+  staged `deployCommand`; CLI `deploy`/`ship` print them. Platform-built images
+  keep inheriting runtime deploy defaults; prebuilt images must set
+  `deployCommand` explicitly. Regenerated the Rust API client for the field;
+  OpenAPI, CLI help, and docs/12 explain setting it.
+- **Gateway rate-limit clarity:** documented the global per-host + client-IP
+  bucket (`gateway.rateLimit.rps`/`burst`, default 50/100) as an intentional
+  hard ceiling; per-environment `rateLimitPerSecond`/`rateLimitBurst` only
+  tighten it (effective limit = `min(global, env)`). Added the missing
+  rate-limit fields to OpenAPI `UpdateEnvironment`, plus CLI/MCP/dashboard/
+  chart/docs guidance. No precedence or behavior change.
+- **Environment/preview certificate cleanup fix:** deleting an environment now
+  removes each host's cert-manager `Certificate` first and then its target TLS
+  `Secret` (`EnvironmentTarget::delete` captures CR hosts before deletion);
+  direct environment deletion also cleans Domain-row hosts; preview deletion
+  cleans the preview host and Preview CR hosts; application cascade cleans
+  domains and CR/preview hosts too.
+- **Build-cache PVC lifecycle fix:** the build-cache PVC uses Helm hook
+  `pre-install,pre-upgrade` with `helm.sh/resource-policy: keep`, preserving
+  existing claims while recreating a missing PVC on upgrade.
+- **Images digest retry:** `scripts/resolve-image-digest.sh` retries and
+  validates the pushed multi-arch digest before signing to handle the GHCR
+  read-after-write race; all merge/sign steps in `images.yml` use it.
+- **External SQS queue worker docs:** documented attaching workers to an
+  existing SQS queue (README, docs/12/16/17/30, CLI README, OpenAPI
+  `createQueue`), including `<queue>-sqs` credentials and operator-injected
+  `SQS_QUEUE_URL`, `SQS_REGION`, `QUEUE_BACKEND=sqs`, `AWS_ACCESS_KEY_ID`,
+  `AWS_SECRET_ACCESS_KEY`, and depth/autoscale via SQS
+  `GetQueueAttributes`.
+
+### Upgrade from v0.4.0
+
+v0.5.0 adds no new control-plane database migrations. It adds one optional
+CRD field (`spec.externalProvider` on Database/Cache CRs) and changes the
+build-cache PVC Helm hook; follow `docs/28-upgrade-guide.md`:
+
+```sh
+./scripts/backup-control-plane.sh backup
+kubectl apply --server-side --force-conflicts -f deploy/helm/stratus/crds/stratus.yaml
+helm upgrade stratus oci://ghcr.io/flakolefluk/stratus/charts/stratus \
+  --version 0.5.0 -n stratus-system -f my-values.yaml --atomic --timeout 10m
+```
+
+Pin the v0.5.0 chart/images by digest from `release-manifest.json` and verify
+signatures with `scripts/cosign-release.sh verify`/`verify-sbom` (release
+workflow identity `release.yml@refs/tags/v0.5.0`). Existing
+`APP_KEY`/`STRATUS_SECRET_KEY`, webhook secrets, organizations, applications,
+deployments, and Siren production data are preserved by the chart lookup.
+Re-applying CRDs is required before the operator accepts `externalProvider`;
+existing CRs remain valid. Existing build-cache PVC claims are kept across the
+upgrade.
+
+### Compatibility and known limitations
+
+- **Runtimes:** Laravel Rust, Laravel PHP (FPM/Octane, PHP 8.5/8.6), and
+  Laravel Go (Go 1.27+, `go.laravel.com v0.5.0`, Node 24 minimum/26 default)
+  remain supported. Laravel Go is beta; pin to the tested framework version.
+- **External providers:** presets validate engine/URL and apply TLS defaults
+  only; Stratus does not provision cloud databases/caches. A dedicated MySQL
+  operator is not built; attach a managed MySQL via external provider presets.
+- **HA / multi-node:** unchanged from v0.4.0. Bundled Valkey is a single
+  replica; shared Reverb presence across replicas remains upstream-blocked.
+- **Custom domains:** public ACME HTTP-01 works on wildcard `sslip.io` hosts;
+  DNS-01 against a real provider needs domain + DNS credentials.
+- **Supply chain exceptions:** 24 documented vulnerability exceptions remain
+  until 2027-03-18 (22 npm-bundled `tar@7.5.22` advisories and trixie-unfixed
+  `libxml2`/`linux-libc-dev`); see `docs/38`.
+- **Terraform provider:** resources/data sources include `external_provider`;
+  the provider release workflow and registry listing have not been run yet.
+
+---
+
 ## v0.4.0 — 2026-12-22
 
 **Stratus v0.4.0 — Third runtime** adds the Laravel Go runtime

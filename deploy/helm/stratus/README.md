@@ -173,7 +173,7 @@ Verify a downloaded release directory and feed the SBOM to a scanner:
 ```sh
 cd dist && shasum -a 256 -c SHA256SUMS   # or sha256sum -c SHA256SUMS
 python3 -c 'import json; d=json.load(open("sbom.cdx.json")); print(d["bomFormat"], len(d["components"]))'
-tar -xzf stratus-0.4.0-release.tar.gz -C /tmp/stratus-release
+tar -xzf stratus-0.5.0-release.tar.gz -C /tmp/stratus-release
 ```
 
 The Terraform provider release workflow uses the same
@@ -313,7 +313,7 @@ Object storage is always external (S3/R2) in v0.1.
 |---|---|---|
 | `domain` | `apps.example.com` | Base domain for platform hostnames |
 | `namespace` | release namespace | Override the namespace templates use |
-| `image.repository` / `image.tag` / `image.digest` | control-plane / `0.4.0` / `""` | Control-plane and migrate init-container image; a `sha256:<64 hex>` digest overrides `tag` |
+| `image.repository` / `image.tag` / `image.digest` | control-plane / `0.5.0` / `""` | Control-plane and migrate init-container image; a `sha256:<64 hex>` digest overrides `tag` |
 | `gateway.image.digest` | `""` | Pin the gateway image by digest instead of its tag |
 | `operator.image.digest` | `""` | Pin the operator image by digest instead of its tag |
 | `operator.wakeProxyImage.digest` | `""` | Pin the wake-proxy image by digest instead of its tag |

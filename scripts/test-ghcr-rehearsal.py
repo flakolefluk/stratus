@@ -196,7 +196,7 @@ def main() -> int:
         check(result.returncode == 0, f"digest override rehearsal failed: {result.stderr}")
         calls = log.read_text().splitlines()
         check(
-            not any(c.startswith("docker ") and "control-plane:0.4.0" in c for c in calls),
+            not any(c.startswith("docker ") and "control-plane:0.5.0" in c for c in calls),
             "digest override should skip resolving the overridden image",
         )
         helm_call = [c for c in calls if c.startswith("helm upgrade --install ")][0]

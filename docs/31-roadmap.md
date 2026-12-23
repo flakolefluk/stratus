@@ -2,8 +2,8 @@
 
 > Status-driven, not date-driven. Each item links to the loop that shipped it
 > where applicable. Blocked items need a decision, credentials, or hardware.
-> Last refreshed at loop 891 (2026-12-22) after the published v0.4.0
-> fresh-host acceptance and external provider presets.
+> Last refreshed at loop 898 (2026-12-23) after the published v0.5.0
+> release and acceptance host upgrade.
 
 ## v0.1 — Laravel Rust, self-hosted (released 2026-12-22)
 
@@ -198,6 +198,28 @@ logs/usage, doctor, API/CLI/MCP/dashboard, and a fresh-host acceptance.
   control-plane migrations or CRD changes from v0.3.0.
 - **Out of scope:** shared Reverb presence across replicas (upstream-blocked),
   Node/Python/Ruby runtimes, Laravel Cloud-only services.
+
+## v0.5 — External managed providers and validation fixes (release prepared 2026-12-23)
+
+**Goal:** attach existing managed databases/caches with provider presets and
+close post-v0.4 validation feedback without changing runtime contracts.
+
+- **Shipped:** external DB/cache provider presets (`crates/domain/src/external.rs`,
+  CRD `spec.externalProvider`, API/OpenAPI/CLI `--provider`/MCP, Terraform
+  `external_provider`, dashboard selectors/detail pages; 8 database + 6 cache
+  presets with engine validation and TLS defaults; loops 891/893/894/896);
+  build-cache PVC lifecycle fix (loop 889); Images digest retry/validation
+  helper (loop 892); Siren validation feedback — rate-limit ceiling docs/UX,
+  prebuilt deploy `warnings` (API/CLI/doctor), cert-manager Certificate +
+  target Secret cleanup on environment/preview/app deletion, and external SQS
+  queue worker docs (loop 897); regenerated Rust API client for
+  `DeployAccepted.warnings` (loop 897).
+- **Release status:** **`v0.5.0` release prepared 2026-12-23** (version bump,
+  release notes, upgrade notes, CHANGELOG, CI); tag `v0.5.0` and Release
+  workflow await owner approval.
+- **Out of scope:** shared Reverb presence across replicas (upstream-blocked),
+  dedicated MySQL operator, Node/Python/Ruby runtimes, Laravel Cloud-only
+  services.
 
 ## v1.0 — stable contracts
 

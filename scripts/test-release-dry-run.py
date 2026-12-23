@@ -307,7 +307,7 @@ def main() -> int:
                 f"release dry run failed:\nstdout:\n{result.stdout}\nstderr:\n{result.stderr}",
             )
             check("manifest, SHA256SUMS, and bundle validated" in result.stdout, "dry run should validate the release artifacts")
-            check("release dry run passed for 0.4.0 (v0.4.0)" in result.stdout, "dry run should print the passed version")
+            check("release dry run passed for 0.5.0 (v0.5.0)" in result.stdout, "dry run should print the passed version")
             check(not server.manifests and not server.tags, "dry run should remove its throwaway registry repository")
 
             calls = log.read_text().splitlines()
@@ -322,7 +322,7 @@ def main() -> int:
             check(any("release-dry-run/charts/stratus@" in line for line in verify_calls), "chart digest should be verified")
 
             helm_calls = [line for line in calls if line.startswith("helm ")]
-            check(any(line.startswith("helm package deploy/helm/stratus --version 0.4.0 ") for line in helm_calls), "chart should be packaged at the explicit release version")
+            check(any(line.startswith("helm package deploy/helm/stratus --version 0.5.0 ") for line in helm_calls), "chart should be packaged at the explicit release version")
             check(any("helm push " in line and "oci://127.0.0.1:" in line and "/release-dry-run/charts" in line for line in helm_calls), "chart should be pushed to the throwaway repository")
             check(any("--plain-http" in line for line in helm_calls if "helm push " in line), "local chart push should use plain HTTP")
 

@@ -8,8 +8,10 @@
 > match, and the acceptance host upgraded to v0.3.0); **v0.4.0 was published
 > on 2026-12-22** (annotated tag `v0.4.0` on `d1753a01`, Release workflow
 > `51160932887` success, GitHub Release with 7 assets; bundle verified
-> offline, GHCR digests match, and the acceptance host upgraded to v0.4.0).
-> `main`
+> offline, GHCR digests match, and the acceptance host upgraded to v0.4.0);
+> **v0.5.0 release prepared 2026-12-23** (external provider presets and
+> validation fixes; version bump, release notes, upgrade notes; tag/Release
+> pending owner approval). `main`
 > publishes development artifacts to GHCR; semantic version tags are immutable
 > release artifacts. `.github/workflows/release.yml` implements the
 > tag-triggered release workflow. This document records how publishing works,
