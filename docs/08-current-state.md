@@ -1,61 +1,56 @@
 # Current state and session handoff
 
-> Snapshot: **2026-12-23** (loop 897). Local kind + live Hetzner host validation environment.
+> Snapshot: **2026-12-23** (loop 897 + compaction prep). Local kind + live Hetzner host validation environment.
 > This file is the source of truth for resuming work after a context
 > compaction or a machine restart.
 >
-> **Compaction handoff:** no in-flight work; tree clean after the loop-897
-> commit. **Unblocked owner-requested work is complete:** loop 896 fixed the
-> cache provider alias test after `memorystore` became a valid preset; loop 894 added
-> Azure Flexible Server / GCP Cloud SQL / DigitalOcean database presets and
-> Azure Cache for Redis / GCP Memorystore / DigitalOcean cache presets across
-> domain/API/CLI/MCP/Terraform docs/dashboard; loop 895 refreshed the local dev
-> control plane and operator binaries to v0.4.0 and applied current CRDs; loop
-> 893 added `external_provider` to the Terraform provider resources/data
-> sources and provider selectors/display to the dashboard; loop 892 fixed the
-> Images digest-resolution race after multi-arch push (retry/validate helper,
-> workflow wiring, tests; operator dispatch run signed/attested/scanned), loop
-> 889 fixed the
-> build-cache PVC lifecycle (`pre-install,pre-upgrade` hook + keep), loop 890
-> passed published v0.4.0 from-scratch fresh-host acceptance on a temporary
-> Hetzner cpx32 (keyless release chart/images verified, public Let's Encrypt
-> TLS, stock Laravel Go build/deploy/queue/scheduler/preview/rollback/wake,
-> cleanup), and loop 891 added provider-specific external DB/cache presets
-> (`generic`/`aws-rds`/`aws-aurora`/`neon`/`planetscale`/`azure-flexible-server`/
-> `gcp-cloud-sql`/`digitalocean` and `generic`/`aws-elasticache`/`upstash`/
-> `azure-redis`/`gcp-memorystore`/`digitalocean`) with TLS defaults,
-> API/CLI/MCP/CRD/Terraform/dashboard support, tests, docs, and live
-> verification. **Siren validation feedback (loop 897):** documented gateway
-> global rate-limit ceiling vs per-env tightening, added prebuilt-image deploy
-> warnings/API `warnings`/CLI output, fixed environment/preview certificate
-> cleanup, and documented external SQS queue workers. Docs sync is complete.
-> **`v0.4.0` is released** (tag `v0.4.0` on `d1753a01`, Release workflow
-> `51160932887`; `stratus-acceptance` chart `0.4.0` revision 18; backups
-> `/root/stratus-backup-20261222T202414Z.sql`,
-> `/root/stratus-values.yaml.bak-v040`). **Siren dogfood:** PR #5 merged as
-> `2c7a617`; production `siren:manual-27` (Laravel Rust 0.4.0 + root status
-> page) at `https://production.apps.49-12-105-22.sslip.io`; preview comment
-> flow verified; Siren repo loop harness at `../laravel-rust` commit `2343833`
-> (not touched this pass).
+> **Compaction handoff:** no in-flight work; tree clean at `acc42544` plus this
+> handoff commit. **`v0.4.0` is released** (annotated tag `v0.4.0` on
+> `d1753a01`, Release workflow `51160932887` success, GitHub Release
+> `Stratus 0.4.0` with 7 assets; bundle verified offline; GHCR digests match;
+> keyless release signatures verified; `stratus-acceptance` on published chart
+> `0.4.0` revision 18 with data preserved, backups
+> `/root/stratus-backup-20261222T202414Z.sql` and
+> `/root/stratus-values.yaml.bak-v040`). **Siren dogfood/production:**
+> `siren:manual-27` at `https://production.apps.49-12-105-22.sslip.io` (`/up`
+> 200, `/` 200, `/api/health` version `0.4.0`); Siren repo has loop harness at
+> `../laravel-rust` (not modified by this repo).
+> **Siren validation feedback closed (loop 897):** replied to Siren session
+> `ses_d5f71911cffeM3FCFDcKQyEP1m`; Siren recorded the response as commit
+> `ec904f6` in `../laravel-rust`. Outcomes: gateway global rate limit is an
+> intentional hard ceiling (per-env only tightens); prebuilt image deploys
+> require an explicit deploy command and now warn via API `warnings`/CLI/doctor;
+> environment/preview deletion now removes cert-manager Certificates and TLS
+> secrets; external SQS queue workers are documented across README/docs/16/17/
+> 30/CLI/OpenAPI. `stratus-acceptance` remains on v0.4.0 until the next release
+> / upgrade, so the old cert-leak behavior still applies there for now.
+> **Completed in this pass:** loop 897 (Siren feedback), loop 896 (cache
+> provider alias test fix), loop 895 (local dev binaries/CRDs refreshed to
+> 0.4.0), loop 894 (Azure/GCP/DigitalOcean provider presets), loop 893
+> (Terraform + dashboard provider presets), loop 892 (Images digest retry),
+> loop 891 (external DB/cache provider presets), loop 890 (published v0.4.0
+> fresh-host acceptance), loop 889 (build-cache PVC lifecycle fix). Details in
+> `docs/07` and `docs/19`.
 > **Verification:** domain tests **78**, control-plane tests **426**,
 > operator/CLI/MCP `cargo check`, domain/control-plane/operator clippy,
 > `cargo fmt --check`, `packages/terraform-provider` `go test ./...`/`go vet`/
 > `gofmt -l`, dashboard `npm run types:check`/`npm run build`,
 > `scripts/chart-check.sh`, `make docs-check`, YAML parse checks,
 > `scripts/test-release-publishing.py`, `scripts/test-release-dry-run.py`,
-> `scripts/check-action-pins.py`, and `git diff --check`; CI `51240755575`
-> green on `8bd6dc1`; Images dispatch `51239649032` (`images=operator`) green
-> with keyless signature/SBOM/vulnerability scan. Temporary `stratus-v040-probe`
-> server/firewall deleted; only `stratus-acceptance` remains. Local disk
-> ~3.5 GiB free after rebuilding the dev binaries and removing the temporary
-> build target; local kind 6 pods, 0 Jobs/CronJobs, apps `[siren]`, dev
-> control plane/operator rebuilt from main and health `0.4.0`; staging
-> HTTP/HTTPS 200; acceptance host health `0.4.0`. **No unblocked Stratus repo work remains**; blocked items:
-> public DNS-01 creds, real-cloud metadata denial, upstream Reverb Redis
-> presence, Terraform provider release/listing, time-gated vulnerability
-> exceptions.
+> `scripts/check-action-pins.py`, and `git diff --check`. CI `51361365060`
+> green on `acc42544`; Images `51359854926` green on `7cfe689e` (control-plane,
+> gateway, mcp builds/publish/sign/attest/scan). Live local kind verified
+> prebuilt deploy warning and env-delete Certificate/Secret cleanup; local dev
+> control plane/operator binaries rebuilt from main and health `0.4.0`.
+> **Environment:** temporary `stratus-v040-probe` server/firewall deleted; only
+> `stratus-acceptance` server/firewall remain. Local disk ~3.5 GiB free; local
+> kind 6 pods, 0 Jobs/CronJobs, apps `[siren]`, staging HTTP/HTTPS 200;
+> port-forwards 55432/56379/18084/18443 running. **No unblocked Stratus repo
+> work remains**; blocked items: public DNS-01 creds, real-cloud metadata
+> denial, upstream Reverb Redis presence, Terraform provider release/listing,
+> time-gated vulnerability exceptions, dedicated MySQL operator.
 
-## Completed loops 889-891 (2026-12-22)
+## Completed loops 889-897 (2026-12-22/23)
 
 - **Loop 889 — build-cache PVC lifecycle:** `deploy/helm/stratus/templates/build-cache.yaml`
   uses `helm.sh/hook: pre-install,pre-upgrade` with `helm.sh/resource-policy:
