@@ -1,11 +1,12 @@
 # Current state and session handoff
 
-> Snapshot: **2026-12-23** (loop 895). Local kind + live Hetzner host validation environment.
+> Snapshot: **2026-12-23** (loop 896). Local kind + live Hetzner host validation environment.
 > This file is the source of truth for resuming work after a context
 > compaction or a machine restart.
 >
-> **Compaction handoff:** no in-flight work; tree clean after the loop-895
-> commit. **Unblocked owner-requested work is complete:** loop 894 added
+> **Compaction handoff:** no in-flight work; tree clean after the loop-896
+> commit. **Unblocked owner-requested work is complete:** loop 896 fixed the
+> cache provider alias test after `memorystore` became a valid preset; loop 894 added
 > Azure Flexible Server / GCP Cloud SQL / DigitalOcean database presets and
 > Azure Cache for Redis / GCP Memorystore / DigitalOcean cache presets across
 > domain/API/CLI/MCP/Terraform docs/dashboard; loop 895 refreshed the local dev
@@ -71,6 +72,7 @@
   TLS, processed queue + scheduler, redeployed `realhost-v2`, rolled back to
   release 1, created/deleted a branch-DB preview (`preview-v1`), and woke from
   scale-to-zero in 12s. Cleaned up app, resources, server, and firewall.
+- **Loop 896 — provider alias test fix:** updated control-plane cache handler test to use `oracle-cache` as unknown and cover Azure Cache for Redis/`memorystore` aliases; control-plane lib tests **425 passed**.
 - **Loop 895 — local dev refresh:** rebuilt `/tmp/stratus-control-plane` and
   `/tmp/stratus-operator` from main with a throwaway target dir, restarted
   both host processes, applied current CRDs; local health `0.4.0`, apps

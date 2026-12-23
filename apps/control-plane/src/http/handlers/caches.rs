@@ -905,8 +905,23 @@ mod tests {
         plaintext.provider = Some("upstash".to_string());
         assert!(external_target(&plaintext).unwrap_err().contains("rediss://"));
 
+        let mut azure = form(true, Some("rediss://:pw@cache.redis.cache.windows.net:6380/0"));
+        azure.provider = Some("azure-redis".to_string());
+        assert_eq!(external_target(&azure).unwrap().unwrap().provider, "azure-redis");
+
+        let mut azure_plain = form(true, Some("redis://:pw@cache.redis.cache.windows.net:6379/0"));
+        azure_plain.provider = Some("azure".to_string());
+        assert!(external_target(&azure_plain).unwrap_err().contains("rediss://"));
+
+        let mut memorystore = form(true, Some("redis://10.0.0.3:6379"));
+        memorystore.provider = Some("memorystore".to_string());
+        assert_eq!(
+            external_target(&memorystore).unwrap().unwrap().provider,
+            "gcp-memorystore"
+        );
+
         let mut unknown = form(true, Some("redis://cache:6379"));
-        unknown.provider = Some("memorystore".to_string());
+        unknown.provider = Some("oracle-cache".to_string());
         assert!(external_target(&unknown).unwrap_err().contains("provider must be"));
     }
 }

@@ -16793,3 +16793,8 @@ temporary server `stratus-v040-probe` and firewall deleted; only
   local apps `[siren]`; staging HTTP/HTTPS 200; 6 default pods, 0
   Jobs/CronJobs; operator reconciled the loop-894 external resources and was
   restarted cleanly; transient build target removed, disk ~3.5 GiB free.
+
+## Fix provider alias test after memorystore preset (2026-12-23, loop 896)
+
+- **Finding:** CI run `51346750579` failed `http::handlers::caches::tests::provider_presets_validate_cache_tls` because `memorystore` became a valid alias for `gcp-memorystore`, while the handler test still expected it to be rejected as unknown.
+- **Fix:** updated the handler test to use `oracle-cache` as the unknown provider and added Azure Cache for Redis (`rediss://` accepted, `redis://` rejected) and `memorystore` alias coverage. `cargo fmt --check` and local control-plane lib tests **425 passed**.
