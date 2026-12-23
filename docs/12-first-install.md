@@ -326,8 +326,9 @@ or add the secret to the default ServiceAccount before installing.
 
 The tenant `stratus-build-cache` PVC is a `WaitForFirstConsumer` claim that
 stays `Pending` until the first build Job mounts it. The chart creates it as a
-`pre-install` hook with `helm.sh/resource-policy: keep`, so `helm install
---wait` does not block on it; the claim persists across upgrades and uninstalls
+`pre-install,pre-upgrade` hook with `helm.sh/resource-policy: keep`, so
+`helm install --wait` does not block on it; the claim persists across upgrades
+and uninstalls, and a missing claim is recreated on the next `helm upgrade`
 (delete it manually to drop the build cache).
 
 ## 8. Verify

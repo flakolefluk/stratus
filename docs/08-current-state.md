@@ -1,99 +1,73 @@
 # Current state and session handoff
 
-> Snapshot: **2026-12-22** (loop 888 + compaction prep). Local kind + live Hetzner host validation environment.
+> Snapshot: **2026-12-22** (loop 889). Local kind + live Hetzner host validation environment.
 > This file is the source of truth for resuming work after a context
 > compaction or a machine restart.
 >
-> **Compaction handoff:** no in-flight work; tree clean at `3c2f5108` plus this
-> handoff commit. **`v0.4.0` is released** (annotated tag `v0.4.0` on
-> `d1753a01`, Release workflow `51160932887` success, GitHub Release
-> `Stratus 0.4.0` with 7 assets; bundle verified offline: SBOM 845 components,
-> secret scan clean 854 files; GHCR `0.4.0` digests match; keyless signatures
-> verified; `stratus-acceptance` on published chart `0.4.0` revision 18 with
-> data preserved, backups `/root/stratus-backup-20261222T202414Z.sql` and
+> **Compaction handoff:** **loop 889 shipped the build-cache PVC lifecycle fix**
+> (`pre-install,pre-upgrade` hook + keep; chart-check/docs updated; minimal Helm
+> live test on kind passed; commit/push pending in this loop). Tree clean after
+> the loop-889 commit. **v0.4.0 released** (tag `v0.4.0` on `d1753a01`,
+> Release workflow `51160932887`; `stratus-acceptance` chart `0.4.0` revision
+> 18; backups `/root/stratus-backup-20261222T202414Z.sql`,
 > `/root/stratus-values.yaml.bak-v040`). **Siren dogfood:** PR #5 merged as
-> `2c7a617`; preview comment went `building` → `ready` → `Stratus preview
-> removed.`, preview host 404; push deploy 27 succeeded; production now runs
-> `siren:manual-27` (Laravel Rust 0.4.0 + root status page) at
-> `https://production.apps.49-12-105-22.sslip.io` (`/up` 200, `/` 200,
-> `/api/version` 0.4.0). Siren repo also has its own loop harness now
-> (`../laravel-rust`, commit `2343833`: AGENTS loops, docs/07/08/09/19,
-> `scripts/ralph.sh`). **Next work requested by owner (prepared for compaction):**
-> 1. fix the Stratus build-cache PVC lifecycle bug found on Siren PR #5; and
-> 2. complete the optional follow-ups (provider-specific external DB/cache
-> adapters, published v0.4.0 from-scratch fresh-host acceptance, and docs
-> sync). See **Pending work for next loop** below. Verification through loop
-> 888: control-plane tests **423**, domain tests **73**, stock-go `go test
-> ./...` **7**, `make docs-check`, release scripts/tests, CI `51154694359` and
-> Images `51154694473` green on `d1753a01`; local kind 6 default pods, 0
-> Jobs/CronJobs, apps `[siren]`, health 401/200 `version 0.3.0`, staging
-> HTTP/HTTPS 200; local disk **~1.4 GiB free** (tight; do not start large
-> local builds); host root ~13 GiB free (before Siren preview build); only
-> `stratus-acceptance` server/firewall remain. Blocked: public DNS-01 creds,
-> real-cloud metadata denial, upstream Reverb Redis presence, Terraform
-> provider release/listing, time-gated vulnerability exceptions. See
-> **Pending work for next loop**, **v0.4.0 release and acceptance host
-> upgrade**, and **Next actions** below.
+> `2c7a617`; production `siren:manual-27` (Laravel Rust 0.4.0 + root status
+> page) at `https://production.apps.49-12-105-22.sslip.io`; preview comment
+> flow verified; Siren repo loop harness at `../laravel-rust` commit `2343833`.
+> **Owner-requested work remaining (unblocked):** (1) published v0.4.0
+> from-scratch fresh-host acceptance on a temporary Hetzner cpx32 using
+> `/tmp/stratus-release-v0.4.0` (published chart digest `87094137…` + release
+> manifest digests; verify keyless signatures, public Let's Encrypt TLS,
+> stock-go/Siren smoke, cleanup; current owner IP `45.239.211.71`), and (2)
+> provider-specific external DB/cache adapters (scope first; generic external
+> URLs already work for RDS/Neon/Aurora/ElastiCache; smallest useful slice
+> likely provider-aware validation/defaults/TLS/tests). Docs sync is complete:
+> docs/08 top reflects `manual-27`; historical loop records remain accurate.
+> **Context:** ~747k tokens — at/over the 750k stop line; compact before
+> starting the next loop. Local disk ~0.9 GiB free (very tight; avoid local
+> builds); local kind 6 pods, 0 Jobs/CronJobs, apps `[siren]`, dev health
+> `0.3.0`; host `stratus-acceptance` health `0.4.0`, only server/firewall
+> remaining. Blocked: public DNS-01 creds, real-cloud metadata denial, upstream
+> Reverb Redis presence, Terraform provider release/listing, time-gated
+> vulnerability exceptions.
 
 ## Pending work for next loop (prepared for compaction, 2026-12-22)
 
-Owner asked to do items 1 and 2 next:
+### Done loop 889 — build-cache PVC lifecycle
 
-### 1. Fix build-cache PVC lifecycle on existing installs
+- `deploy/helm/stratus/templates/build-cache.yaml` now uses
+  `helm.sh/hook: pre-install,pre-upgrade` with `helm.sh/resource-policy: keep`;
+  missing `stratus-build-cache` PVCs are recreated on `helm upgrade` while
+  existing claims are preserved and `helm install --wait` still skips the
+  `WaitForFirstConsumer` wait. Updated `scripts/chart-check.sh`,
+  `docs/12-first-install.md`, chart README, docs/07/19. Minimal Helm live test
+  on kind passed. Acceptance host already had the PVC recreated manually during
+  Siren PR #5; host stays on chart 0.4.0 revision 18.
 
-- **Finding from Siren PR #5:** preview build Job `siren-build-manual-26`
-  stayed `Pending` with `persistentvolumeclaim "stratus-build-cache" not
-  found`. `default/stratus-build-cache` was missing on `stratus-acceptance`
-  after the v0.4 upgrade. The chart creates it only as a `pre-install` hook
-  with `helm.sh/resource-policy: keep`
-  (`deploy/helm/stratus/templates/build-cache.yaml`), so an existing release
-  never recreates it if it is deleted or missing.
-- **Temporary host fix already applied:** created the PVC on the acceptance
-  host with
-  `helm template stratus deploy/helm/stratus -n stratus-system -f /root/stratus-values.yaml --show-only templates/build-cache.yaml | kubectl apply -f -`;
-  it bound to a new 10Gi local-path PV and Siren build manual-26 (cold ~18m)
-  and push deploy manual-27 succeeded. `stratus-build-cache` now exists and is
-  Bound; Siren preview/push builds work again.
-- **Needed product fix:** make the chart/control plane self-heal or provide a
-  supported recreate path that keeps `helm install --wait` and
-  `helm upgrade --wait` from blocking on a `WaitForFirstConsumer` PVC. Options
-  to evaluate: control-plane startup reconciliation that ensures the configured
-  `STRATUS_BUILD_CACHE_PVC` exists (it already has PVC patch RBAC; may need
-  `get`/`create`), or a safe pre-upgrade mechanism that creates only when
-  absent (do not delete existing cache). Update `scripts/chart-check.sh`
-  (currently asserts pre-install hook + keep), `docs/12-first-install.md`,
-  `deploy/helm/stratus/README.md`, and add a live/offline test.
-- **Host current state:** `stratus-acceptance` has `default/stratus-build-cache`
-  Bound, `stratus-buildkit-cache` and other PVCs unchanged; host disk ~8 GiB
-  free after the cold Siren build (check `df -h /` before further builds).
-  Local disk ~1.4 GiB free.
+### Remaining unblocked work (after compaction)
 
-### 2. Optional follow-ups
-
-- **Provider-specific external DB/cache adapters:** docs/10 notes external
-  RDS/Neon/Aurora and ElastiCache attach through the generic external
-  database/cache URL resources; provider-specific adapters (and a dedicated
-  MySQL operator) are not built. Scope is not yet defined — inspect
-  `apps/control-plane/src/http/handlers/{databases,caches}.rs`,
-  `crates/domain/src/resources.rs`, and docs/10 before deciding the smallest
-  useful adapter slice (likely provider-aware URL validation/defaults/TLS
-  options or docs/tests rather than a full cloud control-plane integration).
-- **Published v0.4.0 from-scratch fresh-host acceptance:** loop 885 fresh-host
-  acceptance used main images and the acceptance host was upgraded from v0.3.0
-  to v0.4.0; run a clean temporary Hetzner cpx32 fresh install from the
-  **published** v0.4.0 OCI chart (`sha256:87094137…`) + release-manifest
-  digests (bundle at `/tmp/stratus-release-v0.4.0`), verify keyless release
-  signatures, public Let's Encrypt TLS, stock-go/Siren smoke, cleanup server +
-  firewall. Previous runbooks: docs/07 loops 868/885. Use current owner IP for
-  temporary firewall SSH (local IP changed from 45.239.211.71 to
-  186.40.45.226 earlier; `stratus-acceptance` SSH firewall is still pinned to
-  the old IP and direct SSH may time out until updated).
-- **Docs sync:** docs/08 top now reflects `siren:manual-27`; historical loop
-  888 record still says manual-25 at upgrade time (accurate). Check
-  docs/10/18/31/38 for any remaining stale Siren `manual-25`/pre-PR-#5 text
-  and update in the next docs pass. Also ensure Siren's own loop docs/harness
-  (`../laravel-rust` commit `2343833`) stay in sync with Stratus dogfood
-  changes.
+1. **Published v0.4.0 from-scratch fresh-host acceptance** — temporary Hetzner
+   cpx32 (`fsn1`, Ubuntu 24.04.5, 4 vCPU / 8 GB / 160 GB) + temporary firewall
+   (SSH current owner IP `45.239.211.71` + 80/443); install k3s
+   v1.37.4+k3s1 (`pod-max-pids=512`, bundled Zot mirror), Helm 3.22.2, cosign
+   3.1.7; verify published OCI chart `0.4.0` digest `87094137…` and all five
+   release image digests keyless with release-tag identity using the release
+   manifest at `/tmp/stratus-release-v0.4.0/release-manifest.json`; install
+   chart pinned by digest with ACME HTTP-01 (`stratus-acme`, ingressClass
+   traefik), bundled CNPG/Valkey/Zot/BuildKit; verify fresh install health,
+   bootstrap token, auth 401/200, Let's Encrypt console TLS; run stock-go or
+   Siren smoke (build/deploy/migrate/`/up`/`/fixture`/queue/scheduler/preview/
+   rollback/wake); cleanup app/resources/server/firewall and verify only
+   `stratus-acceptance` remains. Runbook patterns: docs/07 loops 868/885.
+2. **Provider-specific external DB/cache adapters** — scope first. Current
+   generic external URL resources support RDS/Neon/Aurora/ElastiCache. Inspect
+   `apps/control-plane/src/http/handlers/{databases,caches}.rs`,
+   `crates/domain/src/resources.rs`, and docs/10; choose a small useful slice
+   (likely provider-aware URL validation/defaults/TLS options + tests/docs,
+   not full cloud control-plane provisioning). Do not start without defining
+   the slice in the next loop.
+3. **Docs sync** — complete for manual-27/historical records; keep Siren loop
+   docs in sync if Stratus dogfood behavior changes.
 
 
 ## v0.4.0 release and acceptance host upgrade (2026-12-22, loop 888)

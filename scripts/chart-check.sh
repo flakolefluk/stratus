@@ -66,7 +66,7 @@ build_cache = docs.find { |d| d.is_a?(Hash) && d["kind"] == "PersistentVolumeCla
 raise "missing build cache PVC" unless build_cache
 raise "build cache PVC must live in the tenant namespace: #{build_cache.dig("metadata", "namespace").inspect}" unless build_cache.dig("metadata", "namespace") == "default"
 build_cache_annotations = build_cache.dig("metadata", "annotations") || {}
-raise "build cache PVC must be a pre-install hook so helm --wait does not block: #{build_cache_annotations.inspect}" unless build_cache_annotations["helm.sh/hook"] == "pre-install" && build_cache_annotations["helm.sh/resource-policy"] == "keep"
+raise "build cache PVC must be a pre-install/pre-upgrade hook so helm --wait does not block and upgrades self-heal: #{build_cache_annotations.inspect}" unless build_cache_annotations["helm.sh/hook"] == "pre-install,pre-upgrade" && build_cache_annotations["helm.sh/resource-policy"] == "keep"
 config = docs.find { |d| d.is_a?(Hash) && d["kind"] == "ConfigMap" && d.dig("metadata", "name") == "stratus-config" }
 registry = config.dig("data", "STRATUS_REGISTRY")
 raise "bundled registry host should be namespace-qualified: #{registry.inspect}" unless registry == "stratus-registry.stratus-system.svc.cluster.local:5000"

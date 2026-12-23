@@ -16624,3 +16624,17 @@ resources `[stock-go-db, stock-go-cache]`), and queue `stock-go-workers`.
   production still runs `siren:manual-25`; console `/up` 200 `ssl=0`,
   `/api/health` 200 version `0.4.0`, Siren `/`, `/feed`, `/up` 200; host root
   ~13 GiB free. Only `stratus-acceptance` server/firewall remain.
+
+## Build-cache PVC lifecycle fix (2026-12-22, loop 889)
+
+- **Fix:** `deploy/helm/stratus/templates/build-cache.yaml` now uses
+  `helm.sh/hook: pre-install,pre-upgrade` (with `resource-policy: keep`), so a
+  fresh install still skips the `WaitForFirstConsumer` readiness wait while an
+  upgrade recreates a missing `stratus-build-cache` PVC. Existing claims are
+  kept, never deleted. Updated `scripts/chart-check.sh`, `docs/12-first-install.md`,
+  and the chart README.
+- **Verification:** minimal Helm live test on kind proved a
+  `pre-install,pre-upgrade` PVC hook installs, upgrades cleanly with the
+  existing claim preserved, and cleans up; `scripts/chart-check.sh` passes all
+  renders; `git diff --check`. (Acceptance host already had the PVC recreated
+  manually during Siren PR #5; no host upgrade needed for this main-branch fix.)
