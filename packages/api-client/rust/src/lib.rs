@@ -677,6 +677,7 @@ pub struct DeployAccepted {
     pub image: Option<String>,
     pub commit: Option<String>,
     pub status: Option<String>,
+    pub warnings: Option<Vec<String>>,
 }
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct DeploymentLogSearch {

@@ -16836,4 +16836,5 @@ temporary server `stratus-v040-probe` and firewall deleted; only
   local API deploy of a prebuilt image returned the warning; local kind env
   delete removed a dummy cert-manager Certificate
   `stratus-cert-loop897-apps-siren-local` and its target Secret; throwaway app,
-  CRs, certs, and deployments cleaned up; `make docs-check`, `git diff --check`.
+  CRs, certs, and deployments cleaned up; regenerated `packages/api-client/rust`
+  for `DeployAccepted.warnings`; `make docs-check`, `git diff --check`.

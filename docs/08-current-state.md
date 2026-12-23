@@ -79,7 +79,8 @@
   (global ceiling; env-only tightening), prebuilt deploy warnings added across
   API/CLI/OpenAPI/doctor/docs, environment/preview certificate cleanup fixed
   and live-verified, SQS queue worker docs added (README/docs/12/16/17/30/CLI/
-  OpenAPI); control-plane tests **426 passed**.
+  OpenAPI); regenerated Rust API client for `DeployAccepted.warnings`;
+  control-plane tests **426 passed**.
 - **Loop 896 — provider alias test fix:** updated control-plane cache handler test to use `oracle-cache` as unknown and cover Azure Cache for Redis/`memorystore` aliases; control-plane lib tests **425 passed**.
 - **Loop 895 — local dev refresh:** rebuilt `/tmp/stratus-control-plane` and
   `/tmp/stratus-operator` from main with a throwaway target dir, restarted
