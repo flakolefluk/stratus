@@ -516,6 +516,7 @@
 | 889 | Build-cache PVC lifecycle fix (2026-12-22) | 16628 |
 | 890 | Published v0.4.0 fresh-host acceptance (2026-12-22) | 16642 |
 | 891 | Provider-specific external DB/cache adapters (2026-12-22) | 16688 |
+| 892 | Images digest resolution retry after multi-arch publish (2026-12-23) | 16717 |
 
 The handoff and live state are in `docs/08-current-state.md`; the fleet
 runbook is `docs/14-agent-fleet-operations.md` and the failure-recovery runbook

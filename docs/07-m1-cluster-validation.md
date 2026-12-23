@@ -16713,3 +16713,28 @@ temporary server `stratus-v040-probe` and firewall deleted; only
   MCP; `cargo clippy -D warnings` for domain, control-plane, and operator;
   `cargo fmt --check`; `scripts/chart-check.sh`; `make docs-check`; and YAML
   parse checks passed.
+
+## Images digest resolution retry after multi-arch publish (2026-12-23, loop 892)
+
+- **Finding:** Images run `51228813230` on `403a2877` failed only in
+  `operator (multi-arch publish)` at `Sign and verify operator (keyless)`.
+  `docker buildx imagetools create` had pushed `operator:main` and
+  `operator:sha-403a2877…`, but an immediate `imagetools inspect` returned
+  `not found` (GHCR read-after-write race). The `| tr -d` pipeline masked the
+  failed inspect, wrote an empty digest to `dist/build-operator.json`, and
+  cosign failed on `operator@`. Chart, control-plane, gateway, mcp, and all
+  amd64/arm64 builds passed.
+- **Fix:** added `scripts/resolve-image-digest.sh` (12 attempts, 2s delay,
+  validates `sha256:<64 hex>`, fails nonzero with no output). The Images
+  workflow merge steps for first-party images and rust/php/go base images now
+  resolve digests through it. `scripts/test-release-publishing.py` asserts
+  all four uses/no direct inspect and exercises retry, invalid digest, and
+  usage behavior with stub Docker binaries.
+- **Verification:** `scripts/test-release-publishing.py`,
+  `scripts/test-release-dry-run.py`, `scripts/check-action-pins.py`, and
+  `git diff --check` passed; CI `51239637480` green. Dispatched Images run
+  `51239649032` (`images=operator`) succeeded: amd64/arm64 builds, merge and
+  publish, keyless sign/verify, SBOM attestation/verify, vulnerability scan,
+  and policy gate. Operator `sha-04ef25bc69f3293057dccbacf249ae139696f4c9`
+  digest `sha256:f9f2e603efd13d19c3ecc17a865f1e8ecadeece7ceaeb3211c5a91c10d416068`
+  verified with cosign.

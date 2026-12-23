@@ -1,11 +1,14 @@
 # Current state and session handoff
 
-> Snapshot: **2026-12-22** (loop 891). Local kind + live Hetzner host validation environment.
+> Snapshot: **2026-12-23** (loop 892). Local kind + live Hetzner host validation environment.
 > This file is the source of truth for resuming work after a context
 > compaction or a machine restart.
 >
-> **Compaction handoff:** no in-flight work; tree clean after the loop-891
-> commit. **Unblocked owner-requested work is complete:** loop 889 fixed the
+> **Compaction handoff:** no in-flight work; tree clean after the loop-892
+> commit. **Unblocked owner-requested work is complete:** loop 892 fixed the
+> Images digest-resolution race after multi-arch push (retry/validate helper,
+> workflow wiring, tests; operator dispatch run signed/attested/scanned), loop
+> 889 fixed the
 > build-cache PVC lifecycle (`pre-install,pre-upgrade` hook + keep), loop 890
 > passed published v0.4.0 from-scratch fresh-host acceptance on a temporary
 > Hetzner cpx32 (keyless release chart/images verified, public Let's Encrypt
@@ -25,7 +28,10 @@
 > **Verification:** domain tests **78**, control-plane tests **425**,
 > operator/CLI/MCP `cargo check`, domain/control-plane/operator clippy,
 > `cargo fmt --check`, `scripts/chart-check.sh`, `make docs-check`, YAML parse
-> checks, and `git diff --check`. Temporary `stratus-v040-probe`
+> checks, `scripts/test-release-publishing.py`, `scripts/test-release-dry-run.py`,
+> `scripts/check-action-pins.py`, and `git diff --check`; CI `51239637480`
+> green; Images dispatch `51239649032` (`images=operator`) green with keyless
+> signature/SBOM/vulnerability scan. Temporary `stratus-v040-probe`
 > server/firewall deleted; only `stratus-acceptance` remains. Local disk
 > ~4.2 GiB free after local cleanup (disposable Cargo build cache, Stratus
 > `target/` and temp test outputs, and dangling Docker images removed; local
@@ -55,6 +61,10 @@
   TLS, processed queue + scheduler, redeployed `realhost-v2`, rolled back to
   release 1, created/deleted a branch-DB preview (`preview-v1`), and woke from
   scale-to-zero in 12s. Cleaned up app, resources, server, and firewall.
+- **Loop 892 — Images digest retry:** `scripts/resolve-image-digest.sh` retries
+  and validates the pushed multi-arch digest before signing; all four Images
+  merge steps use it; workflow tests updated. Dispatched `operator` publish
+  run `51239649032` passed build/sign/attest/scan.
 - **Loop 891 — provider-specific external DB/cache adapters:**
   `crates/domain/src/external.rs` adds provider normalization and TLS
   defaults; `CreateDatabase`/`CreateCache` accept `provider`; normalized URL
